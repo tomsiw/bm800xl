@@ -108,9 +108,26 @@ make it +5 V, which the Pico cannot tolerate.
   outputs limit current if a row is accidentally shorted, and 10 kΩ pull-ups on
   columns/console inputs help with a long ribbon. These are wiring measures,
   not voltage protection.
-- SHIFT, CONTROL and BREAK are handled through the matrix positions documented
-  below. Verify them against the actual keyboard; different keyboard revisions
-  may wire the matrix differently.
+- SHIFT, CONTROL and BREAK are **separate switches**, not matrix cells.  Their
+  RSC common and signal lines still need verification; see the modifier section
+  below.
+
+### Connector orientation
+
+The pin numbers are the Atari J8 numbering, with pin 1 at the marked end and
+pin 18 as ground. If the keyboard is turned upside down, the numbers run the
+other way; do not renumber the connector. Identify pin 18 by continuity to the
+keyboard's metal frame, and confirm the console keys: START is pin 20 and should
+connect to pin 18 while pressed.
+
+With the correct orientation, the measured pairs are:
+
+```text
+A: pins 6 and 16
+L: pins 5 and 13
+```
+
+These map to the Pico as A = GP5–GP14 and L = GP4–GP11.
 
 ## USB key mapping
 
@@ -118,12 +135,12 @@ The Pico sends the HID usage that the Pi's USB keyboard driver expects:
 
 | Atari input | HID |
 |---|---|
-| SHIFT / CONTROL | modifiers |
+| SHIFT / CONTROL | modifiers — **requires the separate modifier-line support; not yet implemented** |
 | HELP | F5 |
 | SHIFT + HELP | F12 — opens the OSD |
 | START / SELECT / OPTION | F6 / F7 / F8 |
 | RESET | F10 |
-| BREAK | F9 |
+| BREAK | F9 — **requires the separate modifier-line support; not yet implemented** |
 | CAPS | Caps Lock |
 | ATARI / inverse | Num Lock |
 | Cursor keys | arrow keys |
@@ -155,21 +172,48 @@ and build instructions.
 For an XL profile, leave GP20 open and connect a jumper between:
 
 ```text
+GP5 (physical pin 7)  ─────  GP14 (physical pin 19)
+```
+
+That is **A**: physical ribbon pins 6 and 16, logically ROW7/COL7.
+
+For a cross-check, connect:
+
+```text
 GP4 (physical pin 6)  ─────  GP11 (physical pin 15)
 ```
 
-That is **ROW7 / COL7**, the `A` key.
+That is **L**: physical ribbon pins 5 and 13, logically ROW0/COL0.
 
-For uppercase A, add the SHIFT connection:
+The connector's physical OUT/IN numbering runs opposite to the logical matrix:
+logical ROW0 is OUT7 and logical COL0 is IN7. The old assumption that A was
+GP4–GP11 was wrong; that pair is L.
 
-```text
-GP6 (physical pin 9)  ─────  GP13 (physical pin 17)
-```
+For uppercase A, the SHIFT signal is not a matrix cell; see the modifier
+section below.
 
-That is **ROW3 / COL1**, the SHIFT position. Do not use GP15 for A; GP15 is
-COL3/IN3 and would simulate the reserved BREAK position.
+## SHIFT, CONTROL and BREAK
 
-## Build and flash
+On the real 800XL keyboard these are **not matrix cells**. They are separate
+switches. The connector's pin 9 is labelled **RSC** and appears to be their
+common; the service data places SHIFT on pin 8, CONTROL on pin 5 and BREAK on
+pin 1.
+
+Verify with the keyboard disconnected:
+
+| Modifier | Test pair |
+|---|---|
+| SHIFT | pin 9 ↔ pin 8 |
+| CONTROL | pin 9 ↔ pin 5 |
+| BREAK | pin 9 ↔ pin 1 |
+
+If those pairs show continuity when the key is pressed, the adapter needs one
+GPIO for the RSC common and eight row/column pins time-multiplexed as modifier
+inputs. This is **not implemented yet**; the current firmware still treats the
+old reserved matrix cells as modifiers, so **uppercase letters and CONTROL/BREAK
+will not work correctly until that is fixed**. Verify the modifier pairs before
+the next firmware change.
+
 
 The Pico project has its own CMake configuration and build instructions in
 [`key-pico-controller/README.md`](../key-pico-controller/README.md). The result
@@ -209,22 +253,18 @@ ROW6    9       -       0       7       BACKSPACE 8         <       >
 ROW7    F       H       D       -       CAPS      G         S       A
 ```
 
-`-` means no ordinary key at that intersection. SHIFT, CONTROL and BREAK occupy
-reserved intersections:
-
-| Signal | Matrix position |
-|---|---|
-| SHIFT | R3C1 |
-| CONTROL | R4C4 |
-| BREAK | R7C3 |
+`-` means no ordinary key at that intersection. SHIFT, CONTROL and BREAK are
+**not** matrix cells on the real keyboard; they are separate switches.  The
+logical matrix above is still used for the ordinary keys, with ROW0/COL0 at
+the physical OUT7/IN7 end of the connector.
 
 `ATARI` is the inverse-video key. `CAPS` is the Atari Caps key; Shift+Caps is the
 CAPSLOCK code, exactly as on the machine.
 
-> **Verify the modifier wiring on the actual keyboard.** The matrix table and the
-> R3C1/R4C4/R7C3 positions come from the existing driver. Different XL/XE
-> keyboard revisions and connector pinouts can differ. Check continuity before
-> assuming a modifier is on a particular row/column intersection.
+> **Verify the matrix against the actual keyboard.** The table is the logical
+> layout; different XL/XE keyboard revisions and connector pinouts can differ.
+> Check continuity before assuming a key is on a particular row/column
+> intersection.
 
 ---
 

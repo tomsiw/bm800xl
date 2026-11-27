@@ -9,8 +9,12 @@ keyboard to the Pi. Select the emulator's **ATARI keyboard** mode
 
 ## Status
 
-Design and firmware skeleton. The wiring and key tables still need verification
-against the real XL and XE keyboards before the adapter is used on hardware.
+Design and firmware skeleton. The basic matrix mapping has been checked against
+one 800XL: **A is GP5–GP14** (ribbon 6–16) and **L is GP4–GP11** (ribbon 5–13).
+The XL/XE harnesses, the remaining key table, and the separate
+SHIFT/CONTROL/BREAK lines still need hardware verification. Uppercase letters
+and CONTROL/BREAK are not expected to work until the modifier-line support is
+added.
 
 ## Ribbon-order wiring
 
@@ -168,6 +172,23 @@ USB initialisation, matrix fault, USB timeout, HID timeout, report failure.
 
 On a Pico W the LED is on the wireless chip; the firmware uses it in the same
 way through the CYW43 API.
+
+## Bench test
+
+For an XL profile, leave GP20 open:
+
+```text
+A: GP5  (physical pin 7)  ─────  GP14 (physical pin 19)
+L: GP4  (physical pin 6)  ─────  GP11 (physical pin 15)
+```
+
+`A` is at ribbon pins 6 and 16; `L` is at ribbon pins 5 and 13. If the keyboard
+is upside down its numbering runs backwards; identify pin 18 (ground) and pin 20
+(START) before trusting the numbers. A good key contact measures roughly
+100–150 Ω on the keyboards checked so far; an open key measures megohms.
+
+SHIFT, CONTROL and BREAK are separate switches, not matrix cells. They need the
+RSC common and modifier-line handling that is still to be added.
 
 ## Build
 

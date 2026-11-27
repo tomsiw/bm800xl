@@ -42,6 +42,11 @@ extern const key_def_t keymap_xe[KEYBOARD_ROWS][KEYBOARD_COLS];
 /*
  * Ribbon-order mapping.
  *
+ * The keyboard's logical matrix runs opposite to the connector OUT/IN
+ * numbering: logical ROW0 is physically OUT7 and logical COL0 is physically
+ * IN7.  These arrays therefore map logical rows and columns back to the
+ * ribbon-order GPIO pins.
+ *
  * XL:
  *   GP0..GP7  = ribbon 1..8  (OUT1, OUT4, OUT6, OUT2, OUT7, OUT0, OUT3, OUT5)
  *   GP8..GP15 = ribbon 10..17 (IN4, IN6, IN2, IN7, IN5, IN1, IN0, IN3)
@@ -55,8 +60,8 @@ extern const key_def_t keymap_xe[KEYBOARD_ROWS][KEYBOARD_COLS];
 static const keyboard_profile_t s_ProfileXL =
 {
 	"XL",
-	{ 5, 0, 3, 6, 1, 7, 2, 4 },
-	{ 14, 13, 10, 15, 8, 12, 9, 11 },
+	{ 4, 2, 7, 1, 6, 3, 0, 5 },
+	{ 11, 9, 12, 8, 15, 10, 13, 14 },
 	{ 16, 17, 18, 19 },
 	keymap_xl
 };
@@ -64,8 +69,8 @@ static const keyboard_profile_t s_ProfileXL =
 static const keyboard_profile_t s_ProfileXE =
 {
 	"XE",
-	{ 14, 9, 11, 1, 10, 2, 8, 3 },
-	{ 13, 7, 4, 12, 15, 6, 0, 5 },
+	{ 3, 8, 2, 10, 1, 11, 9, 14 },
+	{ 5, 0, 6, 15, 12, 4, 7, 13 },
 	{ 16, 17, 18, 19 },
 	keymap_xe
 };
