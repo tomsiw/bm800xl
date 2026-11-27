@@ -9,12 +9,12 @@ keyboard to the Pi. Select the emulator's **ATARI keyboard** mode
 
 ## Status
 
-Design and firmware skeleton. The basic matrix mapping has been checked against
-one 800XL: **A is GP5–GP14** (ribbon 6–16) and **L is GP4–GP11** (ribbon 5–13).
-The XL/XE harnesses, the remaining key table, and the separate
-SHIFT/CONTROL/BREAK lines still need hardware verification. Uppercase letters
-and CONTROL/BREAK are not expected to work until the modifier-line support is
-added.
+Design and firmware. The basic matrix mapping has been checked against one
+800XL: **A is GP5–GP14** (ribbon 6–16) and **L is GP4–GP11** (ribbon 5–13).
+The separate SHIFT/CONTROL/BREAK path is implemented on the assumption that
+RSC is ribbon pin 9 and the switches are pins 8/5/1. The XE modifier mapping is
+assumed from the equivalent OUT lines. All of this still needs hardware
+verification.
 
 ## Ribbon-order wiring
 
@@ -46,8 +46,12 @@ skipped. `GP0..GP19` are signals; `GP20` selects the profile.
 | GP18 | 22 | OPTION |
 | GP19 | 23 | RESET |
 | GP20 | — | profile strap: open = XL |
+| GP21 | 9 | RSC — common for SHIFT/CONTROL/BREAK |
 
-Connect **ribbon pin 18 to Pico GND**. Leave pins 9, 19 and 24 unconnected.
+Connect **ribbon pin 18 to Pico GND**. Leave pins 19 and 24 unconnected.
+
+XL modifiers: SHIFT = GP7 (ribbon 8), CONTROL = GP4 (ribbon 5), BREAK = GP0
+(ribbon 1), all against RSC on GP21 (ribbon 9).
 
 > XL pin 1 is **OUT1**, not +5 V.
 
@@ -76,9 +80,13 @@ Connect **ribbon pin 18 to Pico GND**. Leave pins 9, 19 and 24 unconnected.
 | GP18 | 23 | OPTION |
 | GP19 | 24 | RESET |
 | GP20 | — | profile strap: connect to GND = XE |
+| GP21 | 20 | RSC — common for SHIFT/CONTROL/BREAK (assumed) |
 
-Connect **ribbon pin 3 to Pico GND**. Leave pins 1 (+5 V), 2 (LED) and 20
-(RSC) unconnected.
+Connect **ribbon pin 3 to Pico GND**. Leave pins 1 (+5 V/LED supply) and 2 (LED)
+unconnected.
+
+XE modifier assumption: SHIFT = GP2 (ribbon 6), CONTROL = GP3 (ribbon 7),
+BREAK = GP9 (ribbon 13), all against RSC on GP21 (ribbon 20).
 
 ## Electrical notes
 
@@ -178,17 +186,20 @@ way through the CYW43 API.
 For an XL profile, leave GP20 open:
 
 ```text
-A: GP5  (physical pin 7)  ─────  GP14 (physical pin 19)
-L: GP4  (physical pin 6)  ─────  GP11 (physical pin 15)
+A:       GP5  (pin 7)  ─────  GP14 (pin 19)
+L:       GP4  (pin 6)  ─────  GP11 (pin 15)
+SHIFT:   GP21 (pin 26) ─────  GP7  (pin 10)
+CONTROL: GP21 (pin 26) ─────  GP4  (pin 6)
+BREAK:   GP21 (pin 26) ─────  GP0  (pin 1)
 ```
 
-`A` is at ribbon pins 6 and 16; `L` is at ribbon pins 5 and 13. If the keyboard
-is upside down its numbering runs backwards; identify pin 18 (ground) and pin 20
-(START) before trusting the numbers. A good key contact measures roughly
-100–150 Ω on the keyboards checked so far; an open key measures megohms.
+> **Use GPIO numbers, not physical pin positions.** Pico physical pin 5 is
+> GP3 and physical pin 14 is GP10; that pair is **T**. `A` is GP5
+> (physical pin 7) to GP14 (physical pin 19).
 
-SHIFT, CONTROL and BREAK are separate switches, not matrix cells. They need the
-RSC common and modifier-line handling that is still to be added.
+`A` is at ribbon pins 6 and 16; `L` is at ribbon pins 5 and 13. For uppercase A,
+also connect the SHIFT pair. A good key contact measures roughly 100–150 Ω on
+the keyboards checked so far; an open key measures megohms.
 
 ## Build
 

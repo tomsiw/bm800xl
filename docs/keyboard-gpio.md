@@ -56,8 +56,12 @@ The harness follows ribbon order and skips the unused pins.
 | GP18 | 22 | OPTION |
 | GP19 | 23 | RESET |
 | GP20 | — | profile strap: **open = XL** |
+| GP21 | 9 | RSC — common for SHIFT/CONTROL/BREAK |
 
-Connect **ribbon pin 18 to Pico GND**. Leave pins 9, 19 and 24 unconnected.
+Connect **ribbon pin 18 to Pico GND**. Leave pins 19 and 24 unconnected.
+
+XL modifiers: SHIFT = GP7 (ribbon 8), CONTROL = GP4 (ribbon 5), BREAK = GP0
+(ribbon 1), all against RSC on GP21 (ribbon 9).
 
 ## XE / 65XE / 130XE harness
 
@@ -84,9 +88,13 @@ Connect **ribbon pin 18 to Pico GND**. Leave pins 9, 19 and 24 unconnected.
 | GP18 | 23 | OPTION |
 | GP19 | 24 | RESET |
 | GP20 | — | profile strap: **connect to GND = XE** |
+| GP21 | 20 | RSC — common for SHIFT/CONTROL/BREAK (assumed) |
 
-Connect **ribbon pin 3 to Pico GND**. Leave pins 1 (+5 V/LED supply), 2 (LED)
-and 20 (RSC) unconnected.
+Connect **ribbon pin 3 to Pico GND**. Leave pins 1 (+5 V/LED supply) and 2 (LED)
+unconnected.
+
+XE modifier assumption: SHIFT = GP2 (ribbon 6), CONTROL = GP3 (ribbon 7),
+BREAK = GP9 (ribbon 13), all against RSC on GP21 (ribbon 20).
 
 ### About the XE +5 V pin
 
@@ -135,12 +143,12 @@ The Pico sends the HID usage that the Pi's USB keyboard driver expects:
 
 | Atari input | HID |
 |---|---|
-| SHIFT / CONTROL | modifiers — **requires the separate modifier-line support; not yet implemented** |
+| SHIFT / CONTROL | modifiers, from the separate RSC switches |
 | HELP | F5 |
 | SHIFT + HELP | F12 — opens the OSD |
 | START / SELECT / OPTION | F6 / F7 / F8 |
 | RESET | F10 |
-| BREAK | F9 — **requires the separate modifier-line support; not yet implemented** |
+| BREAK | F9, from the separate RSC switch |
 | CAPS | Caps Lock |
 | ATARI / inverse | Num Lock |
 | Cursor keys | arrow keys |
@@ -189,30 +197,40 @@ The connector's physical OUT/IN numbering runs opposite to the logical matrix:
 logical ROW0 is OUT7 and logical COL0 is IN7. The old assumption that A was
 GP4–GP11 was wrong; that pair is L.
 
-For uppercase A, the SHIFT signal is not a matrix cell; see the modifier
-section below.
+> **Use GPIO numbers, not physical pin positions.** Pico physical pin 5 is
+> GP3 and physical pin 14 is GP10; connecting those two produces **T**, not A.
+> For A use **GP5 (physical pin 7)** and **GP14 (physical pin 19)**.
+
+For uppercase A, add the assumed modifier connection:
+
+```text
+GP21 (RSC, ribbon 9)  ─────  GP7 (SHIFT, ribbon 8)
+```
+
+together with `A` on GP5–GP14.
+
+- CONTROL: `GP21` ↔ `GP4` (ribbon 9 ↔ 5)
+- BREAK: `GP21` ↔ `GP0` (ribbon 9 ↔ 1)
 
 ## SHIFT, CONTROL and BREAK
 
 On the real 800XL keyboard these are **not matrix cells**. They are separate
-switches. The connector's pin 9 is labelled **RSC** and appears to be their
-common; the service data places SHIFT on pin 8, CONTROL on pin 5 and BREAK on
-pin 1.
+switches. The connector's pin 9 is labelled **RSC** and is their common; the
+service data places SHIFT on pin 8, CONTROL on pin 5 and BREAK on pin 1.
 
-Verify with the keyboard disconnected:
+The adapter now uses that assumption:
 
-| Modifier | Test pair |
-|---|---|
-| SHIFT | pin 9 ↔ pin 8 |
-| CONTROL | pin 9 ↔ pin 5 |
-| BREAK | pin 9 ↔ pin 1 |
+| Modifier | Ribbon test pair | Pico test pair |
+|---|---|---|
+| SHIFT | pin 9 ↔ pin 8 | GP21 ↔ GP7 |
+| CONTROL | pin 9 ↔ pin 5 | GP21 ↔ GP4 |
+| BREAK | pin 9 ↔ pin 1 | GP21 ↔ GP0 |
 
-If those pairs show continuity when the key is pressed, the adapter needs one
-GPIO for the RSC common and eight row/column pins time-multiplexed as modifier
-inputs. This is **not implemented yet**; the current firmware still treats the
-old reserved matrix cells as modifiers, so **uppercase letters and CONTROL/BREAK
-will not work correctly until that is fixed**. Verify the modifier pairs before
-the next firmware change.
+The three signal pins are also matrix row outputs, so the firmware briefly
+stops driving them, pulls them up, drives RSC LOW, reads the modifiers, then
+restores the row outputs. This is an assumption that still needs hardware
+confirmation; the XE modifier pins are likewise assumed from the OUT-line
+equivalence.
 
 
 The Pico project has its own CMake configuration and build instructions in

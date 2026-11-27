@@ -19,22 +19,24 @@
 
 #define KEYBOARD_MODE_GPIO	20
 
-#define KEYBOARD_ROW_SHIFT	3
-#define KEYBOARD_ROW_CONTROL	4
-#define KEYBOARD_ROW_BREAK	7
-
-#define KEYBOARD_COL_SHIFT	1
-#define KEYBOARD_COL_CONTROL	4
-#define KEYBOARD_COL_BREAK	3
-
 typedef struct
 {
 	const char *name;
 	uint8_t out_gpio[KEYBOARD_ROWS];
 	uint8_t in_gpio[KEYBOARD_COLS];
 	uint8_t console_gpio[KEYBOARD_CONSOLE_KEYS];
+	uint8_t rsc_gpio;
+	uint8_t shift_gpio;
+	uint8_t control_gpio;
+	uint8_t break_gpio;
 	const key_def_t (*keymap)[KEYBOARD_COLS];
 } keyboard_profile_t;
+
+#define KEYBOARD_NO_PIN		0xFF
+
+#define KEYBOARD_MODIFIER_SHIFT		0
+#define KEYBOARD_MODIFIER_CONTROL	1
+#define KEYBOARD_MODIFIER_BREAK		2
 
 extern const key_def_t keymap_xl[KEYBOARD_ROWS][KEYBOARD_COLS];
 extern const key_def_t keymap_xe[KEYBOARD_ROWS][KEYBOARD_COLS];
@@ -63,6 +65,10 @@ static const keyboard_profile_t s_ProfileXL =
 	{ 4, 2, 7, 1, 6, 3, 0, 5 },
 	{ 11, 9, 12, 8, 15, 10, 13, 14 },
 	{ 16, 17, 18, 19 },
+	21,	/* RSC: ribbon 9 */
+	7,	/* SHIFT: OUT5, ribbon 8 */
+	4,	/* CONTROL: OUT7, ribbon 5 */
+	0,	/* BREAK: OUT1, ribbon 1 */
 	keymap_xl
 };
 
@@ -72,6 +78,10 @@ static const keyboard_profile_t s_ProfileXE =
 	{ 3, 8, 2, 10, 1, 11, 9, 14 },
 	{ 5, 0, 6, 15, 12, 4, 7, 13 },
 	{ 16, 17, 18, 19 },
+	21,	/* RSC: ribbon 20 */
+	2,	/* SHIFT: OUT5, ribbon 6 (assumed) */
+	3,	/* CONTROL: OUT7, ribbon 7 (assumed) */
+	9,	/* BREAK: OUT1, ribbon 13 (assumed) */
 	keymap_xe
 };
 
@@ -84,6 +94,10 @@ static uint8_t s_Count[KEYBOARD_ROWS][KEYBOARD_COLS];
 static bool s_ConsoleRaw[KEYBOARD_CONSOLE_KEYS];
 static bool s_ConsoleStable[KEYBOARD_CONSOLE_KEYS];
 static uint8_t s_ConsoleCount[KEYBOARD_CONSOLE_KEYS];
+
+static bool s_ModifierRaw[3];
+static bool s_ModifierStable[3];
+static uint8_t s_ModifierCount[3];
 
 static bool s_bLineFault;
 
@@ -120,12 +134,17 @@ void keyboard_init (void)
 		InitializePinInput (s_pProfile->console_gpio[nKey]);
 	}
 
+	InitializePinInput (s_pProfile->rsc_gpio);
+
 	memset (s_Raw, 0, sizeof s_Raw);
 	memset (s_Stable, 0, sizeof s_Stable);
 	memset (s_Count, 0, sizeof s_Count);
 	memset (s_ConsoleRaw, 0, sizeof s_ConsoleRaw);
 	memset (s_ConsoleStable, 0, sizeof s_ConsoleStable);
 	memset (s_ConsoleCount, 0, sizeof s_ConsoleCount);
+	memset (s_ModifierRaw, 0, sizeof s_ModifierRaw);
+	memset (s_ModifierStable, 0, sizeof s_ModifierStable);
+	memset (s_ModifierCount, 0, sizeof s_ModifierCount);
 	s_bLineFault = false;
 }
 
@@ -178,6 +197,39 @@ static void ScanRaw (void)
 		sleep_us (5);
 	}
 
+	/*
+	 * SHIFT, CONTROL and BREAK are separate switches whose common is RSC.
+	 * The three signal pins are also matrix row outputs.  Stop driving those
+	 * rows, pull them up, drive RSC LOW, read them, then restore the outputs.
+	 */
+	gpio_set_dir (s_pProfile->shift_gpio, GPIO_IN);
+	gpio_pull_up (s_pProfile->shift_gpio);
+	gpio_set_dir (s_pProfile->control_gpio, GPIO_IN);
+	gpio_pull_up (s_pProfile->control_gpio);
+	gpio_set_dir (s_pProfile->break_gpio, GPIO_IN);
+	gpio_pull_up (s_pProfile->break_gpio);
+
+	gpio_put (s_pProfile->rsc_gpio, 0);
+	gpio_set_dir (s_pProfile->rsc_gpio, GPIO_OUT);
+	sleep_us (20);
+
+	s_ModifierRaw[KEYBOARD_MODIFIER_SHIFT] =
+		!gpio_get (s_pProfile->shift_gpio);
+	s_ModifierRaw[KEYBOARD_MODIFIER_CONTROL] =
+		!gpio_get (s_pProfile->control_gpio);
+	s_ModifierRaw[KEYBOARD_MODIFIER_BREAK] =
+		!gpio_get (s_pProfile->break_gpio);
+
+	gpio_set_dir (s_pProfile->rsc_gpio, GPIO_IN);
+	gpio_pull_up (s_pProfile->rsc_gpio);
+
+	gpio_set_dir (s_pProfile->shift_gpio, GPIO_OUT);
+	gpio_put (s_pProfile->shift_gpio, 1);
+	gpio_set_dir (s_pProfile->control_gpio, GPIO_OUT);
+	gpio_put (s_pProfile->control_gpio, 1);
+	gpio_set_dir (s_pProfile->break_gpio, GPIO_OUT);
+	gpio_put (s_pProfile->break_gpio, 1);
+
 	for (unsigned nKey = 0; nKey < KEYBOARD_CONSOLE_KEYS; nKey++)
 	{
 		s_ConsoleRaw[nKey] =
@@ -225,6 +277,15 @@ bool keyboard_scan (void)
 		}
 	}
 
+	for (unsigned nKey = 0; nKey < 3; nKey++)
+	{
+		if (Debounce (s_ModifierRaw[nKey], &s_ModifierStable[nKey],
+			      &s_ModifierCount[nKey]))
+		{
+			bChanged = true;
+		}
+	}
+
 	for (unsigned nKey = 0; nKey < KEYBOARD_CONSOLE_KEYS; nKey++)
 	{
 		if (Debounce (s_ConsoleRaw[nKey], &s_ConsoleStable[nKey],
@@ -259,22 +320,14 @@ static void AddKey (keyboard_report_t *pReport, uint8_t nUsage)
 	}
 }
 
-static bool IsModifierCell (unsigned nRow, unsigned nCol)
-{
-	return (nRow == KEYBOARD_ROW_SHIFT && nCol == KEYBOARD_COL_SHIFT)
-	       || (nRow == KEYBOARD_ROW_CONTROL
-		   && nCol == KEYBOARD_COL_CONTROL)
-	       || (nRow == KEYBOARD_ROW_BREAK && nCol == KEYBOARD_COL_BREAK);
-}
-
 void keyboard_build_report (keyboard_report_t *pReport)
 {
 	memset (pReport, 0, sizeof *pReport);
 
-	bool bShift = s_Stable[KEYBOARD_ROW_SHIFT][KEYBOARD_COL_SHIFT];
-	bool bControl = s_Stable[KEYBOARD_ROW_CONTROL][KEYBOARD_COL_CONTROL];
+	bool bShift = s_ModifierStable[KEYBOARD_MODIFIER_SHIFT];
+	bool bControl = s_ModifierStable[KEYBOARD_MODIFIER_CONTROL];
 	bool bHelp = s_Stable[2][1];
-	bool bBreak = s_Stable[KEYBOARD_ROW_BREAK][KEYBOARD_COL_BREAK];
+	bool bBreak = s_ModifierStable[KEYBOARD_MODIFIER_BREAK];
 
 	/*
 	 * SHIFT + HELP is the emulator's menu request.  Send F12 only, with no
@@ -305,7 +358,7 @@ void keyboard_build_report (keyboard_report_t *pReport)
 	{
 		for (unsigned nCol = 0; nCol < KEYBOARD_COLS; nCol++)
 		{
-			if (!s_Stable[nRow][nCol] || IsModifierCell (nRow, nCol))
+			if (!s_Stable[nRow][nCol])
 			{
 				continue;
 			}
