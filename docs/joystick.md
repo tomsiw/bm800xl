@@ -6,9 +6,8 @@ The emulator can feed its two Atari joystick ports from any of three interfaces:
 - **two real 9-pin Atari joysticks**, wired to the Raspberry Pi's GPIO header;
 - **keys on the USB keyboard**, bound in usbkeys.cfg — a joystick made of keys.
 
-One interface at a time. They would be competing for the same two ports, and the
-9-pin ports need the header pins the GPIO keyboard uses, so mixing them has no
-meaning and is not offered.
+One interface at a time. They would be competing for the same two ports, so
+mixing them has no meaning and is not offered.
 
 Which one is in use, and whether the two ports are swapped, is chosen in the OSD:
 **F12 → Joysticks**. Both are also settings-file keys (`JOY_INTERFACE`,
@@ -25,7 +24,7 @@ rather than a fault.
 
 | Row | Values | Effect |
 |---|---|---|
-| Interface | `USB gamepads` / `9-pin GPIO ports` / `USB keyboard keys` | which controller feeds the two ports |
+| Interface | `USB gamepads` / `9-pin GPIO ports` / `ATARI keyboard keys` | which controller feeds the two ports |
 | Swap ports | `Off` / `On` | exchanges the two |
 
 **Swapping applies immediately.** It is only a question of which controller the
@@ -67,7 +66,7 @@ is open.
 
 ## The keyboard as a joystick
 
-Choose `USB keyboard keys` as the interface and the two Atari joysticks are driven
+Choose `ATARI keyboard keys` as the interface and the two Atari joysticks are driven
 by keys on the USB keyboard, bound in `usbkeys.cfg`:
 
 ```ini
@@ -92,9 +91,8 @@ Three things are worth knowing before using it:
   and it is now the joystick. Two or more keys bound to the same direction all
   work, and the same key may also be bound to a Shift or Control variant
   separately: `U(Shift+NUM_8) = A(Joy1_Up)` is a stroke of its own.
-- **This interface needs the USB keyboard.** With `KEYBOARD=1` (the GPIO
-  keyboard) selected the kernel refuses it and says so in the log, because that
-  driver produces Atari scan codes and never touches the USB reports.
+- **This interface needs the USB keyboard.** A real Atari keyboard on the Pico
+  adapter is a USB keyboard, so it can be used as the joystick source.
 
 The keys are read by a driver of their own, which listens to the same USB reports
 as the keyboard. So the keyboard keeps working while the joystick does: a game
@@ -238,10 +236,9 @@ real microswitched stick.
 
 Select them with **F12 → Joysticks → Interface**, then switch the Pi off and on.
 
-> **Read [the pin budget](#the-pin-budget) before wiring.** These two ports and
-> the GPIO keyboard need the same pins, so they cannot both be used: with
-> `KEYBOARD=1` (the GPIO keyboard) chosen, the kernel refuses the 9-pin ports and
-> says so in the log.
+> **Read [the pin budget](#the-pin-budget) before wiring.** The 9-pin ports and
+> the Pico keyboard adapter use different hardware, so they can be used at the
+> same time: the Pico adapter takes no Pi GPIO pins.
 
 ### How the port is wired
 
@@ -273,11 +270,9 @@ HIGH and a closed one reads LOW.
 
 ### Pin assignment
 
-Port 2 uses the GPIO keyboard's pins, deliberately reused.  Port 1 uses
-GPIO 2/3 (I2C1) and GPIO 14/15 (UART); those buses must not be used while Port 1
-is active, and the serial logger stops producing output once the port is
-initialised.  The kernel still refuses to run a GPIO keyboard and the 9-pin
-ports together, because Port 1's Left pin is the keyboard's Start pin.
+Port 2 uses GPIO 17, 27, 22, 18 and 23; Port 1 uses GPIO 2/3 (I2C1) and
+GPIO 14/15 (UART). Those buses must not be used while Port 1 is active, and the
+serial logger stops producing output once the port is initialised.
 
 **Port 1**
 
@@ -303,9 +298,8 @@ one reads LOW.  GPIO 14/15 are UART TX/RX.
 | Right | GPIO 18 | 12 | 4 |
 | Fire | GPIO 23 | 16 | 6 |
 
-Port 2's pins are GPIO keyboard column pins, so the keyboard conflict remains.
-GPIO 18 is also PCM_CLK; the current HDMI audio does not use it, but PWM/I2S
-audio would.
+Port 2's pins are also PCM_CLK / GPIO 18; the current HDMI audio does not use it,
+but PWM/I2S audio would.
 
 **Ground** — any of pins 6, 9, 14, 20, 25, 30, 34, 39. Both ports' pin 8 go to
 one of these.
@@ -316,32 +310,13 @@ This is the constraint that shapes the whole design, so it is worth stating
 plainly.
 
 A 40-pin header does not have many usable GPIO pins: some are power and ground,
-and GPIO 0 and 1 are reserved by the firmware. That leaves about 26. A GPIO
-keyboard needs sixteen of them, plus four for the console switches — twenty in
-all. Two 9-pin joystick ports need ten more.
-
-**There are not enough pins for both.** So the two are mutually exclusive:
+and GPIO 0 and 1 are reserved by the firmware. That leaves about 26. Two 9-pin
+joystick ports need ten of them. The Pico keyboard adapter uses none, so the two
+do not compete for pins.
 
 | Keyboard | GPIO joysticks | USB gamepads |
 |---|---|---|
-| USB keyboard (`KEYBOARD=0`) | **yes**, both ports | yes |
-| GPIO keyboard (`KEYBOARD=1`) | no | yes |
-
-The keyboard wins when it is selected, and the kernel logs why:
-
-```
-GPIO joysticks are off while the GPIO keyboard is selected: they need the same header pins
-```
-
-The joystick pins do not all follow the keyboard's wiring any more: Port 1 uses
-GPIO 2/3/14/15 plus the keyboard's GPIO 4, while Port 2 uses the keyboard's
-GPIO 17/27/22/18/23 columns.  A ribbon can therefore no longer serve either
-function unchanged.
-
-The check is enforced, not merely documented. Each port asks the kernel which
-pins are already claimed before it configures anything, and a port whose pins are
-taken fails to initialise with a message naming the pin — rather than a keyboard
-reading nonsense and a joystick that does not work, with nothing to explain it.
+| USB keyboard or Pico keyboard adapter | **yes**, both ports | yes |
 
 ### Both kinds at once
 

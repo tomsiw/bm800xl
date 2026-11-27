@@ -2,13 +2,13 @@
 
 ## The OSD menu
 
-Press **F12** on a USB keyboard, or **Shift+Help** on an Atari keyboard wired to
-the GPIO header, to open the menu. Press it again, or press Escape from the main
-screen, to close it.
+Press **F12** on a USB keyboard, or **Shift+Help** on a real Atari keyboard
+connected through the Pico adapter, to open the menu. Press it again, or press
+Escape from the main screen, to close it.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v0.9.2                                               │
+│ BM800XL v0.9.3                                               │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -83,8 +83,7 @@ emulated machine while the menu is open.
 
 The **Warm reset**, **Power cycle** and **Close menu** rows show the effective
 shortcuts. The reset hints follow `usbkeys.cfg`: by default `<F10>`,
-`<Shift+F10>` and `<F12> / <Esc>`; a remapped reset key updates the first two,
-and a reset with no binding — including GPIO keyboard mode — shows `<unbound>`.
+`<Shift+F10>` and `<F12> / <Esc>`; a remapped reset key updates the first two.
 The reset key and Shift+reset work outside and inside the menu; inside they close
 it and perform the action. F12 opens and closes the menu.
 
@@ -129,13 +128,13 @@ thing.
 **Joysticks** — Which interface feeds the two Atari joystick ports: **USB
 gamepads**, the two **9-pin ports** on the GPIO header, or keys on the **USB
 keyboard** (bound in `usbkeys.cfg` as `Joy1_Up` and so on). One at a time, never
-more, because they would be competing for the same two ports -- and the 9-pin
-ports need the header pins the GPIO keyboard uses, while the keyboard interface
-needs the USB keyboard. The second row, **Swap ports**,
-exchanges the two: gamepad 1 then drives joystick 2 and gamepad 2 drives joystick
-1, or the same for the two 9-pin ports. Swapping applies at once; changing the
-interface needs the Pi switched off and on, because the controllers are created
-before the emulator starts, and the menu says so when you change it.
+more, because they would be competing for the same two ports. A real keyboard
+connected through the Pico adapter is a USB keyboard and can be used as the
+keyboard joystick source. The second row, **Swap ports**, exchanges the two:
+gamepad 1 then drives joystick 2 and gamepad 2 drives joystick 1, or the same for
+the two 9-pin ports. Swapping applies at once; changing the interface needs the
+Pi switched off and on, because the controllers are created before the emulator
+starts, and the menu says so when you change it.
 
 **Machine and memory** — The machine type (XL, XE, XE Game System), the RAM size,
 the video standard, and a "restore defaults" item that resets the machine
@@ -166,7 +165,7 @@ power cycle are separate items on the main screen.
 | OSD theme | Blue / Red / Green / Black / Orange / Purple / Teal / Magenta / Random | Colour of the OSD bars, cursor and central panel |
 | Continue on BRK | On / Off | 1 runs BRK as the machine does; 0 stops the frame and logs it |
 | NumPad as cursor | On / Off | Keypad arrows act as cursor keys |
-| Keyboard | USB keyboard / GPIO keyboard | Chooses the keyboard source; takes effect on the next start |
+| Keyboard | USB keyboard / ATARI keyboard | Chooses the keyboard source; takes effect on the next start. **ATARI keyboard** is the real Atari keyboard through the Pico adapter, which still appears to the Pi as a USB keyboard. |
 | User directory | `SD:` / `USB:` | Which volume the media browser starts from |
 | CPU crash | Colours+Restart / Restart / Red halt | What the emulator does after a CPU crash; the default is Colours+Restart |
 | Pause on OSD | On / Off | Stop the emulated machine while the menu is open; close the menu to resume |
@@ -373,8 +372,8 @@ The filter applies to directory names as well as files. If nothing matches, only
 the `..` row remains, with no message below it. Entering or leaving a directory
 clears the filter.
 
-This works with both the USB keyboard and a real Atari keyboard on the GPIO
-header. A joystick can navigate the filtered list but cannot type into it.
+This works with a USB keyboard and with a real Atari keyboard through the Pico
+adapter. A joystick can navigate the filtered list but cannot type into it.
 
 The directory listing is heap-backed and is no longer capped at 192 entries. A
 soft safety limit of 4096 entries or 512 KB of file names stops a pathological
@@ -789,9 +788,10 @@ On the **main OSD screen** only:
 A successful S or L closes the OSD. A failed save or load leaves it open with the
 error message.
 
-With an Atari keyboard on GPIO (Mode 2), every key behaves as it does on the
-real machine, and **Shift+Help** opens the menu. See
-[Keyboard: GPIO](keyboard-gpio.md).
+With a real Atari keyboard connected through the **Pico adapter**, the keyboard
+appears as a USB keyboard: every key behaves as it does on the real machine, and
+**Shift+Help** opens the menu. See
+[connecting a real Atari keyboard](keyboard-gpio.md).
 
 ---
 
@@ -806,10 +806,9 @@ of its action buttons fires. Which interface is in use — two USB gamepads or t
 two 9-pin ports — and whether the two ports are swapped, is chosen in the menu:
 **F12 → Joysticks**.
 
-One thing is worth knowing before choosing a keyboard: **a GPIO keyboard and the
-GPIO joystick ports need the same header pins**, so only one of the two can be
-used. USB gamepads work either way. See
-[Joysticks](joystick.md#the-pin-budget) for the pin budget and the wiring tables.
+A real Atari keyboard on the **Pico adapter** is a USB keyboard and does not
+conflict with the GPIO joystick ports. USB gamepads work either way. See
+[Joysticks](joystick.md#the-pin-budget) for the wiring tables.
 
 ---
 

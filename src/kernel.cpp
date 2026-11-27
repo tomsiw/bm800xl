@@ -721,7 +721,7 @@ boolean CAtariKernel::Initialize (void)
 	CBootLog::Get ()->RecordRuntimef (
 		"input configured: %s keyboard, numpad as cursor %s, "
 		"joysticks %s (ports %s), cassette %s",
-		m_Settings.nKeyboardMode == AtariKeyboardModeUSB ? "USB" : "GPIO",
+		m_Settings.nKeyboardMode == AtariKeyboardModeUSB ? "USB" : "Pico",
 		m_Settings.bNumpadAsCursor ? "on" : "off",
 		m_Settings.nJoystickInterface == AtariJoystickInterfaceGPIO
 			? "9-pin GPIO" : "USB gamepads",
@@ -1039,57 +1039,37 @@ void CAtariKernel::LoadKeyboardMap (void)
 
 boolean CAtariKernel::InitializeKeyboard (void)
 {
-	// The two keyboards are created by the platform-specific factories.  Only
-	// one is built, because a user has either plugged in a USB keyboard or
-	// wired up an Atari one.
-	if (m_Settings.nKeyboardMode == AtariKeyboardModeGPIO)
+	/*
+	 * Both keyboard modes now use the USB path.  KEYBOARD=0 is an ordinary USB
+	 * keyboard; KEYBOARD=1 is the real Atari keyboard through the Pico USB
+	 * adapter.  The direct-GPIO keyboard is no longer supported.
+	 */
+	m_pKeyboard = ATARI_CreateUSBKeyboard (&m_USBHCI);
+	if (m_pKeyboard == 0)
 	{
-		m_pKeyboard = ATARI_CreateGPIOKeyboard ();
-		if (m_pKeyboard == 0)
-		{
-			m_Logger.Write (FromKernel, LogPanic,
-					"The GPIO keyboard could not be created");
-			return FALSE;
-		}
-
-		// The emulator must still run if the keyboard was not wired up, so a
-		// failure to initialize is reported but not fatal.
-		if (!m_pKeyboard->Initialize ())
-		{
-			m_Logger.Write (FromKernel, LogWarning,
-					"The GPIO keyboard did not initialise; check the wiring");
-		}
+		m_Logger.Write (FromKernel, LogPanic,
+				"The USB keyboard could not be created");
+		return FALSE;
 	}
-	else
+	/*
+	 * The remapping file, read here rather than in the driver: the system
+	 * directory and the file system are the kernel's business.  It has to be
+	 * installed before Initialize(), which is what registers the drivers that
+	 * reports arrive through.
+	 */
+	LoadKeyboardMap ();
+
+	if (!m_pKeyboard->Initialize ())
 	{
-		m_pKeyboard = ATARI_CreateUSBKeyboard (&m_USBHCI);
-		if (m_pKeyboard == 0)
-		{
-			m_Logger.Write (FromKernel, LogPanic,
-					"The USB keyboard could not be created");
-			return FALSE;
-		}
-
 		/*
-		 * The remapping file, read here rather than in the driver: the
-		 * system directory and the file system are the kernel's business.
-		 * It has to be installed before Initialize(), which is what
-		 * registers the drivers that reports arrive through.
+		 * Deliberately silent.
+		 *
+		 * Start-up scans the USB bus before Circle has registered a
+		 * keyboard, so anything said here would also appear on a machine
+		 * whose keyboard works perfectly a frame later -- which is what the
+		 * old message did, and why it was not worth reading.  The frame loop
+		 * reports the real situation instead; see UpdateKeyboardStatus().
 		 */
-		LoadKeyboardMap ();
-
-		if (!m_pKeyboard->Initialize ())
-		{
-			/*
-			 * Deliberately silent.
-			 *
-			 * Start-up scans the USB bus before Circle has registered a
-			 * keyboard, so anything said here would also appear on a machine
-			 * whose keyboard works perfectly a frame later -- which is what the
-			 * old message did, and why it was not worth reading.  The frame loop
-			 * reports the real situation instead; see UpdateKeyboardStatus().
-			 */
-		}
 	}
 
 	m_pKeyboard->SetNumpadAsCursor (m_Settings.bNumpadAsCursor);
@@ -1133,22 +1113,14 @@ void CAtariKernel::ResumeEmulation (void)
  *
  * There are two kinds, and they are not alternatives to each other in the way
  * the two keyboards are: USB gamepads and the two 9-pin GPIO ports can be used
- * at the same time, because they share no hardware.
- *
- * What they cannot do is share with a GPIO keyboard.  That keyboard takes
- * sixteen header pins as outputs and inputs, and the two joystick ports need
- * pins from the same set -- the assignment deliberately follows the keyboard's
- * own wiring, because there are not enough spare pins for both.  So a GPIO
- * keyboard and GPIO joysticks are mutually exclusive, and the keyboard wins:
- * the user has explicitly asked for it, and a keyboard with no joysticks is
- * more useful than the other way round.
+ * at the same time, because they share no hardware.  The Pico keyboard adapter
+ * also uses no Pi GPIO and does not compete with the 9-pin ports.
  *
  * Nothing here is fatal.  A machine with no controller at all is a normal thing
  * to have, and one plugged in later is picked up by the drivers.
  */
 void CAtariKernel::InitializeJoysticks (void)
 {
-	boolean bGPIOKeyboard = m_Settings.nKeyboardMode == AtariKeyboardModeGPIO;
 	boolean bGPIO = m_Settings.nJoystickInterface == AtariJoystickInterfaceGPIO;
 	boolean bKeyboard = m_Settings.nJoystickInterface == AtariJoystickInterfaceKeyboard;
 
@@ -1174,30 +1146,9 @@ void CAtariKernel::InitializeJoysticks (void)
 
 	/*
 	 * One interface or the other, never both: they would be competing for the
-	 * same two Atari ports, and the 9-pin ports need the header pins the GPIO
-	 * keyboard uses.
+	 * same two Atari ports.  The Pico keyboard adapter uses USB and does not
+	 * compete with the 9-pin ports.
 	 */
-	if (bGPIO && bGPIOKeyboard)
-	{
-		m_Logger.Write (FromKernel, LogWarning,
-				"9-pin joysticks are off while the GPIO keyboard is selected: "
-				"they need the same header pins");
-		return;
-	}
-
-	/*
-	 * The keyboard joystick reads USB key reports, so it needs the USB
-	 * keyboard to be the selected one: the GPIO keyboard driver produces
-	 * Atari scan codes and never touches the USB path.
-	 */
-	if (bKeyboard && bGPIOKeyboard)
-	{
-		m_Logger.Write (FromKernel, LogWarning,
-				"The keyboard joystick needs the USB keyboard: it is off "
-				"while the GPIO keyboard is selected");
-		return;
-	}
-
 	for (unsigned n = 1; n <= ATARI_JOYSTICK_COUNT; n++)
 	{
 		CAtariJoystick *pJoystick = bGPIO
@@ -1562,12 +1513,9 @@ void CAtariKernel::RunFrame (void)
 	{
 		// Drain the menu's own key queue.
 		//
-		// Which keys the emulated machine still sees while the menu is open
-		// depends on the keyboard driver, and the two differ deliberately: the
-		// USB driver withholds every key while the menu is active, so that the
-		// arrows that move the selection do not also move the emulated cursor;
-		// the GPIO driver withholds only the keys the menu uses, so typing
-		// carries on.  See docs/keyboard-usb.md and docs/keyboard-gpio.md.
+		// The USB keyboard driver withholds every key while the menu is active,
+		// so that the arrows that move the selection do not also move the
+		// emulated cursor.  The Pico adapter uses the same USB driver.
 		for (int nGuard = 0; nGuard < 16; nGuard++)
 		{
 			TMenuKeyEvent Event;
@@ -2774,37 +2722,18 @@ const char *CAtariKernel::GetLastError (void)
 
 boolean CAtariKernel::GetResetShortcut (char *pName, unsigned nSize)
 {
-	/*
-	 * A GPIO keyboard maps every Atari key to itself and does not use
-	 * usbkeys.cfg, so F10 is not a shortcut there.  Saying so keeps the OSD
-	 * hint truthful instead of showing a key that does nothing.
-	 */
-	if (m_Settings.nKeyboardMode == AtariKeyboardModeGPIO)
-	{
-		return FALSE;
-	}
-
 	return CUSBKeyMap::Get ().GetResetShortcut (pName, nSize);
 }
 
 boolean CAtariKernel::GetPowerCycleShortcut (char *pName, unsigned nSize)
 {
-	if (m_Settings.nKeyboardMode == AtariKeyboardModeGPIO)
-	{
-		return FALSE;
-	}
-
 	return CUSBKeyMap::Get ().GetPowerCycleShortcut (pName, nSize);
 }
 
 const char *CAtariKernel::GetCloseMenuHint (void)
 {
-	/*
-	 * F12 is a USB-keyboard convenience.  A GPIO Atari keyboard has no F12,
-	 * and its menu is opened with Shift+Help and closed with Escape.
-	 */
-	return m_Settings.nKeyboardMode == AtariKeyboardModeGPIO
-		? "<Esc>" : "<F12> / <Esc>";
+	/* F12 is available on every USB keyboard, including the Pico adapter. */
+	return "<F12> / <Esc>";
 }
 
 double CAtariKernel::GetFps (void)

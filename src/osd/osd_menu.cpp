@@ -909,7 +909,7 @@ const char *CAtariMenu::KeyboardName (int nMode)
 	switch (nMode)
 	{
 	case AtariKeyboardModeUSB:  return "USB keyboard";
-	case AtariKeyboardModeGPIO: return "GPIO keyboard";
+	case AtariKeyboardModePico: return "ATARI keyboard";
 	default:                    return "?";
 	}
 }
@@ -920,7 +920,7 @@ const char *CAtariMenu::JoystickInterfaceName (int nInterface)
 	{
 	case AtariJoystickInterfaceUSB:  return "USB gamepads";
 	case AtariJoystickInterfaceGPIO: return "9-pin GPIO ports";
-	case AtariJoystickInterfaceKeyboard: return "USB keyboard keys";
+	case AtariJoystickInterfaceKeyboard: return "ATARI keyboard keys";
 	default:                         return "?";
 	}
 }
@@ -1713,7 +1713,7 @@ void CAtariMenu::AdjustSetting (int nDelta)
 
 		case 4:
 			S.nKeyboardMode = S.nKeyboardMode == AtariKeyboardModeUSB
-					? AtariKeyboardModeGPIO : AtariKeyboardModeUSB;
+					? AtariKeyboardModePico : AtariKeyboardModeUSB;
 			snprintf (m_Message, sizeof m_Message,
 				  "%s: switch the Pi off and on",
 				  KeyboardName (S.nKeyboardMode));

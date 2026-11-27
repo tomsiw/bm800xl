@@ -3,6 +3,13 @@
 A USB keyboard plugged into any Raspberry Pi USB port acts as the Atari XL/XE
 keyboard. This is the default (`KEYBOARD=0` in the settings file).
 
+This is also the path used by the **Pico adapter** for a real Atari keyboard:
+the Pico scans the original keyboard and presents itself as a standard USB HID
+keyboard. Select **ATARI keyboard** (`KEYBOARD=1`) for that adapter; ordinary USB
+keyboards use `KEYBOARD=0`. See
+[connecting a real Atari keyboard](keyboard-gpio.md) for the adapter's wiring,
+build and special-key mapping.
+
 The driver reads the keyboard's **raw HID reports** rather than the translated
 characters a normal OS would give you. That is what makes it possible to map
 every key position exactly, and to notice Shift and Control as separate states

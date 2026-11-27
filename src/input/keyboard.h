@@ -5,7 +5,9 @@
  *
  *   Mode 1  a USB keyboard plugged into any Raspberry Pi USB port, with the
  *           Atari's console keys and cursor keys mapped onto it;
- *   Mode 2  a real Atari keyboard wired to the GPIO header as a scan matrix.
+ *   Mode 2  a real Atari keyboard through the Pico USB adapter.  The adapter
+ *           scans the matrix and presents a standard USB HID keyboard, so it
+ *           uses the same USB keyboard backend.
  *
  * Both produce the same two things:
  *
@@ -79,10 +81,10 @@ public:
 	/*
 	 * Brings the keyboard up.
 	 *
-	 * For a USB keyboard this creates the device and waits, briefly, for one
-	 * to be attached.  For a GPIO keyboard it configures the pins.  Returning
-	 * FALSE is not fatal: the emulator still runs, it simply cannot be typed
-	 * into, and the user is told so.
+	 * For a USB keyboard (including the Pico adapter) this creates the device
+	 * and waits, briefly, for one to be attached.  Returning FALSE is not fatal:
+	 * the emulator still runs, it simply cannot be typed into, and the user is
+	 * told so.
 	 */
 	virtual boolean Initialize (void) = 0;
 

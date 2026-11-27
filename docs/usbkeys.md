@@ -27,8 +27,8 @@ first frame. A mapping cannot be changed while the machine runs: edit the file o
 a PC and restart the Pi.
 
 The file affects every USB keyboard attached at any time, including one plugged
-in later. It does **not** affect the GPIO keyboard (Mode 2), which is a scan
-matrix of a real Atari keyboard and has nothing to remap.
+in later. A real Atari keyboard connected through the Pico adapter is a USB
+keyboard, so these mappings apply to it as well.
 
 The card must be FAT32, the same as the rest of `SD:/ATARI`. The file may use
 LF or CRLF line endings; the emulator does not care which.
@@ -807,7 +807,6 @@ U(ScrollLock) = A(None)
 - **One function per stroke.** A stroke can mean one thing, and only Shift and
   Control can be part of it. There is no `U(Alt+A)`.
 - **F12 belongs to the emulator** and cannot be mapped.
-- **The GPIO keyboard is not affected.**
 - **The menu's keys are not affected** while the menu is open.
 - **Keys not listed in section 4 cannot be named.** The media keys, the Windows
   keys, the keypad `=` and the international keys have no names and no default

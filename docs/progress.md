@@ -289,6 +289,7 @@ carries this table; a commit cannot name its own hash.
 | `25b4280` | OSD themes were always fixed for a session, with no way to vary the look automatically | Added `OSD_THEME=RANDOM`: at each OSD opening it chooses one of the eight existing themes, avoiding an immediate repeat, and keeps it for that session.  Drawing uses a resolved active theme, so no new colours are generated. |
 | `1c9f256` | The Speedlink Competition Pro USB joystick was unrecognised and its attach details were not in the runtime log | Added the measured `ven40b-6533` mapping (axes 0/1, all four buttons as fire) and a runtime-log attach line naming the ID, report counts and selected mapping. |
 | `c7dc5f0` | The Android Competition Pro variant had no mapping | Added an explicitly unverified `ven79-181c` mapping from the SDL database: axes 0/1, fire on bits `0x1`, `0x2`, `0x8` and `0x10`. |
+| (this change) | A real Atari keyboard had to be wired directly to the Pi, consuming the GPIO header and conflicting with the 9-pin joystick ports | Added `key-pico-controller`, a Pico USB HID adapter that scans an XL or XE keyboard and presents it as a standard USB keyboard. Repurposed `KEYBOARD=1` as the ATARI keyboard mode, removed the direct-GPIO keyboard selection and documentation, added a built-in LED error-code display, and rewrote `docs/keyboard-gpio.md` around the Pico path.  Version bumped to 0.9.3. |
 | (this commit) | Several documents still described the older menu labels, two-image SD layout, browser limit and configuration details | Reviewed the documentation against the current source: corrected the main OSD diagram and key table, `Screen`/`Save states` naming, Other options order, random-theme behaviour, runtime-log controls, Competition Pro variants, three-image SD layout and image sizes.  Version bumped to 0.9.2. |
 
 ---
@@ -571,8 +572,9 @@ and erase from the Erase snapshot screen; the Joysticks screen — opening it,
 stepping the interface and the swap row, the footer messages, and the two-port
 order surviving a power cycle; the keyboard interface — `Joy1_*` keys moving `STICK(0)` while the rest of the keyboard still types, and a mapped key no longer typing its character.
 
-Not verified: GPIO keyboard, 9-pin GPIO joysticks, the second keyboard mode,
-cassette writing, hot-plugging USB storage, sound on the Zero 2 W, the Pi 5.
+Not verified: the Pico keyboard adapter and its XL/XE harnesses, 9-pin GPIO
+joysticks, cassette writing, hot-plugging USB storage, sound on the Zero 2 W, the
+Pi 5.
 
 Verified since, on a Zero 2 W, a 3B, a 3B+, a 4 and a 400: every RAM
 configuration -- 64 / 128 / 192 / 320 (RAMBO) / 320 (Compy Shop) kB -- and NTSC
@@ -721,7 +723,7 @@ with no call:
 `RunFrame()` now calls it once per frame, before anything reads the controllers,
 and reports `USB device tree changed` when it did something. Keyboard scanning
 moved out of that path: enumeration belongs to the kernel and must happen whether
-the USB or the GPIO keyboard is selected.
+the USB keyboard or the Pico keyboard adapter is selected.
 
 ### What the log says about a controller
 
@@ -768,9 +770,9 @@ the frame loop, and the probe remains the tool for that kind of detail.
 3. **Pi 5 / Pi 500.**  The image builds but has never run, and it is the only
    platform whose page-flip branch has never executed.  Rebuild
    `kernel_2712.img` after any change.
-4. **Unverified on hardware.**  The GPIO keyboard, the 9-pin joysticks, hot
-   plugging USB storage, cassette writing, and sound on a Zero 2 W (the test
-   display has no speakers).
+4. **Unverified on hardware.**  The Pico keyboard adapter and its XL/XE
+   harnesses, the 9-pin joysticks, hot plugging USB storage, cassette writing,
+   and sound on a Zero 2 W (the test display has no speakers).
 5. **Stereo needs a restart.**  The channel count belongs to the open device, and
    reopening the HDMI sink hangs on this hardware.  Understanding why would
    unlock live stereo and sample-rate changes.

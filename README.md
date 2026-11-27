@@ -49,7 +49,8 @@ unmodified.
 
 **Input**
 - *Mode 1:* a USB keyboard, with the Atari console keys and cursor keys mapped on
-- *Mode 2:* a real Atari keyboard wired to the GPIO header as a scan matrix (never tested)
+- *Mode 2:* a real Atari keyboard through the **Pico USB adapter** (`KEYBOARD=1`),
+  with the adapter presenting itself as a standard **ATARI keyboard**
 - Two joystick ports, fed by **two USB gamepads**, by **two real 9-pin joysticks**
   on the GPIO header, or by **keys on the USB keyboard** bound in `usbkeys.cfg` —
   one interface at a time, chosen in the menu, and the two ports can be swapped
@@ -270,7 +271,7 @@ second set of build products to cover no model that the 64-bit one does not.
 | [SD card setup](docs/sd-card-setup.md) | Exactly which files go where, and the `config.txt` needed |
 | [Using the emulator](docs/using.md) | OSD menu, settings file, snapshots, disk and cassette handling |
 | [Keyboard: USB](docs/keyboard-usb.md) | Complete USB key to Atari key mapping |
-| [Keyboard: GPIO](docs/keyboard-gpio.md) | Wiring a real Atari keyboard: pin table and matrix |
+| [Keyboard: a real Atari keyboard](docs/keyboard-gpio.md) | Pico USB adapter wiring and build |
 | [Joysticks](docs/joystick.md) | USB gamepads, and 9-pin Atari joysticks on GPIO |
 | [Architecture](docs/architecture.md) | How the pieces fit together, for anyone modifying it |
 | [Atari800 integration](docs/atari800-integration.md) | How the core is configured and the one change made to it |
@@ -313,6 +314,7 @@ patches/
                      The one change made to the Atari800 sources, with the reason
 probe/               Bring-up kernels: USB keyboard, gamepad, display, timing
 docs/                The manual and the reference notes listed above
+key-pico-controller/ Pico USB HID adapter for a real Atari keyboard
 src/
   kernel.cpp/.h      Main application: bring-up order and the frame loop
   main.cpp           Circle entry point
@@ -329,7 +331,7 @@ src/
     ui_stub.c          Headless stand-in for the core's own menu
   video/             Framebuffer, scaling, and the drawing primitives
   audio/             The Circle sound device
-  input/             USB and GPIO keyboards, USB gamepads, GPIO joysticks
+  input/             USB keyboard, USB gamepads, GPIO joysticks
   storage/           SD card and USB file access
   config/            Settings persistence
   osd/               The on-screen menu and its font
@@ -425,8 +427,9 @@ permitted Circle patch; the ledger records why it was needed and its scope.
 
 - **Pi 5 (and Pi 500).** Its image builds and verifies, but it has never been
   run, and it is the only platform whose page-flip branch has never executed.
-- The GPIO keyboard matrix, the 9-pin joystick ports, and hot-plugging USB
-  storage.
+- The 9-pin joystick ports, and hot-plugging USB storage.
+- The Pico real-keyboard adapter: firmware builds, but the XL/XE harnesses and
+  key tables have not been tested on hardware.
 - Cassette writing. Reading is verified for both standard and turbo tapes.
 - Sound on the Zero 2 W: the test display had no speakers, so the sound device
   refused to open, which is the correct behaviour on such a display.

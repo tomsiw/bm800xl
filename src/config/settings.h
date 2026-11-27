@@ -34,7 +34,7 @@
 enum TAtariKeyboardMode
 {
 	AtariKeyboardModeUSB = 0,	///< USB keyboard on a Pi USB port
-	AtariKeyboardModeGPIO,		///< Atari keyboard wired to the GPIO header
+	AtariKeyboardModePico,		///< real Atari keyboard through the Pico USB adapter
 	AtariKeyboardModeUnknown
 };
 

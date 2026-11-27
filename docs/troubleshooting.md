@@ -48,7 +48,7 @@ machine hangs immediately afterwards or the power is cut. **Read it on a PC**;
 that is the point of it. It is plain text:
 
 ```
-[       0 ms] BM800XL v0.9.2 emulator for Raspberry Pi
+[       0 ms] BM800XL v0.9.3 emulator for Raspberry Pi
 [       0 ms] Build: Feb 14 2026 11:02:31
 [       0 ms] --- stage: power-on (Circle started) ---
 [      12 ms] SD card interface started
@@ -194,9 +194,9 @@ Circle then writes every log message to the serial port as well, including the
 messages from before the framebuffer exists — which the on-screen report cannot
 show, because there is no screen yet at that point.
 
-The serial port shares GPIO 14/15 with the **GPIO keyboard**, so if that keyboard
-mode is selected, the two cannot be used together. With a USB keyboard they do
-not conflict.
+The serial port shares GPIO 14/15 with **9-pin joystick Port 1**. A serial console
+and a USB keyboard, including the Pico adapter, do not use those pins and can
+coexist; a serial console and Port 1 cannot.
 
 ### 6. Is the firmware actually loading the kernel?
 
@@ -401,8 +401,8 @@ GPIO joystick port 1 ready on GPIO 4, 5, 6, 8 and 9
 ```
 
 If it says the port did not initialise, the message names the pin that was
-already in use. The usual cause is that the GPIO keyboard is selected: they need
-the same header pins, and only one of the two can have them. See
+already in use. Check for another peripheral, HAT or overlay claiming that pin.
+The Pico keyboard adapter does not use the Pi GPIO header. See
 [Joysticks](joystick.md#the-pin-budget).
 
 If the port is ready but nothing moves, the wiring is the thing to check:
@@ -457,20 +457,25 @@ See [Joysticks](joystick.md#keyboard-rollover-and-ghosting) for the background.
 
 ---
 
-## The GPIO keyboard does not work
+## The Pico keyboard adapter does not work
 
-1. **Is the keyboard source set to GPIO?** F12 → the keyboard mode setting. It
-   defaults to USB.
-2. **Check the wiring against the table** in [Keyboard: GPIO](keyboard-gpio.md).
-   The single most common mistake is connecting a row line to a column line.
-3. **Check the ground.** Every switch needs a return path to ground. The Atari
-   keyboard matrix has no ground connection per key — the return lines carry the
-   signal — but the four console keys each need their own ground.
-4. **Are the pull-ups enabled?** The driver configures the column lines as inputs
-   with pull-ups. If you have wired external pull-up resistors, that is fine too,
-   but do not leave the column lines floating.
-5. **On a Pi 5**, GPIO lives behind the RP1 southbridge. The driver accounts for
-   this, but this is another area flagged as needing real-hardware verification.
+1. **Is the keyboard source set to ATARI?** F12 → Keyboard, choose **ATARI
+   keyboard**, then restart the Pi. The default is the ordinary USB keyboard.
+2. **Check USB enumeration.** The Pico should appear as a USB keyboard. If it
+   does not, try a data cable rather than a charge-only cable, and check that
+   the Pi USB port is a host port.
+3. **Decode the LED.** A steady LED means no firmware error. A blinking pattern
+   is an error code; see
+   [the Pico adapter status LED](keyboard-gpio.md#status-led).
+4. **Check the GP20 strap.** Open selects XL; grounded selects XE.
+5. **Use the correct harness.** XL and XE have different ribbon pin functions;
+   they are not interchangeable.
+6. **Check ground.** Connect the keyboard ground to Pico ground.
+7. **Check the matrix.** Verify with the bench test in
+   [the Pico adapter section](keyboard-gpio.md#bench-test-without-a-harness).
+8. **Do not connect XE pin 1 (+5 V/LED) or pin 2 (LED) to the Pico.** With an
+   isolated keyboard they are not live, but an in-circuit tap or a keyboard
+   reconnected to the Atari can make them +5 V.
 
 ---
 
@@ -655,8 +660,10 @@ The emulator writes start-up messages and any errors to the screen and to the
 serial port at **115200 baud, 8N1**.
 
 The serial console is configured by Circle's `cmdline.txt` options; on a bare
-board the UART is on GPIO 14 (TX) and GPIO 15 (RX). The GPIO keyboard does not
-use those pins, so a serial console and a GPIO keyboard can coexist.
+board the UART is on GPIO 14 (TX) and GPIO 15 (RX). The Pico adapter and a USB
+keyboard do not use those pins, so a serial console and the keyboard can coexist;
+the same pins are used by 9-pin joystick Port 1, so the serial console and Port 1
+cannot.
 
 The log tells you, in order:
 

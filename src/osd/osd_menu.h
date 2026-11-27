@@ -6,9 +6,9 @@
  * how much RAM the emulated machine has, whether it is an XL or an XE, PAL or
  * NTSC, the sound volume, and saving and loading a snapshot of the machine.
  *
- * It is opened with F12 on a USB keyboard, or Shift+Help on an Atari keyboard
- * wired to the GPIO header, and it is drawn straight into the framebuffer over
- * the emulated picture.
+ * It is opened with F12 on a USB keyboard, or Shift+Help on a real Atari
+ * keyboard through the Pico adapter, and it is drawn straight into the
+ * framebuffer over the emulated picture.
  *
  * The menu owns its own state machine rather than a table of descriptions, for
  * one reason: a menu action here is not a value to store but something to do
@@ -114,8 +114,8 @@ public:
 
 	/*
 	 * The effective reset shortcuts for the OSD hints, without angle
-	 * brackets.  FALSE means no such shortcut exists -- for example on a
-	 * GPIO keyboard, where usbkeys.cfg does not apply.
+	 * brackets.  FALSE means no such shortcut exists for the current keyboard
+	 * source.
 	 */
 	virtual boolean GetResetShortcut (char *pName, unsigned nSize) = 0;
 	virtual boolean GetPowerCycleShortcut (char *pName, unsigned nSize) = 0;

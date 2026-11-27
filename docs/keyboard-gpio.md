@@ -1,93 +1,203 @@
-# Keyboard: a real Atari keyboard on GPIO (Mode 2)
+# Keyboard: connecting a real Atari keyboard
 
-An actual Atari XL/XE keyboard can be wired to the Raspberry Pi's 40-pin header,
-giving every key the machine ever had — including SELECT, the 1200XL function
-keys and the inverse-video key.
+A real Atari XL/XE keyboard is connected through the
+[`key-pico-controller`](../key-pico-controller/README.md) adapter. The Pico scans
+the keyboard matrix and presents it to the Raspberry Pi as a standard USB HID
+keyboard.
 
-Set `KEYBOARD=1` in the settings file to use it.
+> **Direct wiring of the keyboard matrix to the Pi's GPIO header is no longer
+> supported.** The only supported way to use a real Atari keyboard is the Pico
+> adapter. The old direct-GPIO wiring is not documented here.
 
-> **This mode and the GPIO joystick ports cannot be used together.** They need
-> the same header pins, and only one of the two can have them. Selecting this
-> keyboard therefore disables the two 9-pin ports; see
-> [Joysticks](joystick.md) for the pin budget and for which combination to
-> choose. USB gamepads continue to work either way.
->
-> It also conflicts with PWM audio on machines with no 3.5 mm jack, because
-> GPIO 12 and 13 are a column and a row line here. See the note at the end.
+The Pico adapter uses **no Pi GPIO pins**, so it conflicts with neither the two
+9-pin joystick ports nor PWM audio. It works the same on every supported Pi
+model.
 
-## How the Atari keyboard works
+---
 
-The Atari keyboard is an 8×8 matrix with no diodes:
+## Hardware
 
-- the Pi drives **8 row lines** as outputs, one at a time, holding the selected
-  row LOW and the other seven HIGH;
-- it reads **8 column lines** configured as inputs with their internal pull-ups
-  enabled;
-- a LOW reading means the switch at that (row, column) intersection is closed.
+- Raspberry Pi Pico or Pico H — Pico W also works, but a plain Pico is simpler;
+- USB data cable from the Pico to the Pi;
+- a 24-pin breakout for the XL or XE ribbon;
+- separate **XL** and **XE** harnesses, because their pin functions differ.
 
-Only ever one row is driven LOW. With no diodes in the matrix, driving two rows
-at once would short two output drivers together through two closed switches.
+The Pico is powered from the Pi USB port. Do not power it from a separate supply
+while its USB port is connected to the Pi.
 
-The driver reads the whole matrix about every 10 ms, and requires a change to be
-stable for two consecutive scans (about 10–20 ms) before believing it. That is
-longer than any switch bounce and well within the 16.7 ms of a frame, so a key
-press is reported at most one frame late.
+The adapter appears to the emulator as a normal USB keyboard. Select the
+**ATARI keyboard** mode (`KEYBOARD=1`) for the real Atari keyboard; the ordinary
+USB keyboard mode is `KEYBOARD=0`. No special Pi-side driver is required.
 
-## Pin assignment
+## XL / 600XL / 800XL harness
 
-All on the 40-pin header. The rows are grouped together and the columns are
-grouped together so the wiring is easy to follow.
+The harness follows ribbon order and skips the unused pins.
 
-### Row lines (Pi outputs)
+| Pico GPIO | Ribbon pin | Function |
+|---|---:|---|
+| GP0 | 1 | OUT1 |
+| GP1 | 2 | OUT4 |
+| GP2 | 3 | OUT6 |
+| GP3 | 4 | OUT2 |
+| GP4 | 5 | OUT7 |
+| GP5 | 6 | OUT0 |
+| GP6 | 7 | OUT3 |
+| GP7 | 8 | OUT5 |
+| GP8 | 10 | IN4 |
+| GP9 | 11 | IN6 |
+| GP10 | 12 | IN2 |
+| GP11 | 13 | IN7 |
+| GP12 | 14 | IN5 |
+| GP13 | 15 | IN1 |
+| GP14 | 16 | IN0 |
+| GP15 | 17 | IN3 |
+| GP16 | 20 | START |
+| GP17 | 21 | SELECT |
+| GP18 | 22 | OPTION |
+| GP19 | 23 | RESET |
+| GP20 | — | profile strap: **open = XL** |
 
-| Signal | BCM GPIO | Physical pin |
-|---|---|---|
-| ROW 0 | GPIO 5 | 29 |
-| ROW 1 | GPIO 6 | 31 |
-| ROW 2 | GPIO 13 | 33 |
-| ROW 3 | GPIO 19 | 35 |
-| ROW 4 | GPIO 26 | 37 |
-| ROW 5 | GPIO 20 | 38 |
-| ROW 6 | GPIO 21 | 40 |
-| ROW 7 | GPIO 16 | 36 |
+Connect **ribbon pin 18 to Pico GND**. Leave pins 9, 19 and 24 unconnected.
 
-### Column lines (Pi inputs, pull-ups enabled)
+## XE / 65XE / 130XE harness
 
-| Signal | BCM GPIO | Physical pin |
-|---|---|---|
-| COL 0 | GPIO 12 | 32 |
-| COL 1 | GPIO 25 | 22 |
-| COL 2 | GPIO 24 | 18 |
-| COL 3 | GPIO 23 | 16 |
-| COL 4 | GPIO 22 | 15 |
-| COL 5 | GPIO 27 | 13 |
-| COL 6 | GPIO 17 | 11 |
-| COL 7 | GPIO 18 | 12 |
+| Pico GPIO | Ribbon pin | Function |
+|---|---:|---|
+| GP0 | 4 | IN6 |
+| GP1 | 5 | OUT3 |
+| GP2 | 6 | OUT5 |
+| GP3 | 7 | OUT7 |
+| GP4 | 8 | IN2 |
+| GP5 | 9 | IN7 |
+| GP6 | 10 | IN5 |
+| GP7 | 11 | IN1 |
+| GP8 | 12 | OUT6 |
+| GP9 | 13 | OUT1 |
+| GP10 | 14 | OUT4 |
+| GP11 | 15 | OUT2 |
+| GP12 | 16 | IN3 |
+| GP13 | 17 | IN0 |
+| GP14 | 18 | OUT0 |
+| GP15 | 19 | IN4 |
+| GP16 | 21 | START |
+| GP17 | 22 | SELECT |
+| GP18 | 23 | OPTION |
+| GP19 | 24 | RESET |
+| GP20 | — | profile strap: **connect to GND = XE** |
 
-### Console keys (separate switches to ground)
+Connect **ribbon pin 3 to Pico GND**. Leave pins 1 (+5 V/LED supply), 2 (LED)
+and 20 (RSC) unconnected.
 
-These four are not part of the matrix. Each is one side of a switch to **ground**,
-configured as an input with a pull-up and active LOW.
+### About the XE +5 V pin
 
-| Signal | BCM GPIO | Physical pin | Reported as |
-|---|---|---|---|
-| START | GPIO 4 | 7 | Start |
-| SELECT | GPIO 8 | 24 | Select |
-| OPTION | GPIO 9 | 21 | Option |
-| RESET | GPIO 10 | 19 | Warm reset |
+XE ribbon pin 1 is the supply for the keyboard's power LED, not a signal. With
+the single ribbon removed from the Atari and plugged into the Pico, it is not
+live; the Pico's 3.3 V scan is the only supply. Leave it unconnected anyway:
+an in-circuit tap, test clips on a keyboard inside a powered Atari, or
+reconnecting the keyboard to a powered Atari with the Pico still attached would
+make it +5 V, which the Pico cannot tolerate.
 
-### Ground
+## Electrical rules
 
-Any of pins 6, 9, 14, 20, 25, 30, 34, 39. The four console switches need it; the
-matrix does not.
+- The matrix is passive. The Pico drives **one row LOW at a time** and reads the
+  columns as inputs with pull-ups.
+- The matrix has no diodes, so never drive two rows LOW together.
+- Use 3.3 V logic only. Do not connect the Pico VBUS/5 V pin to the ribbon.
+- A short bench lead needs no extra components.
+- For a permanent harness, optional 330–470 Ω series resistors on the row
+  outputs limit current if a row is accidentally shorted, and 10 kΩ pull-ups on
+  columns/console inputs help with a long ribbon. These are wiring measures,
+  not voltage protection.
+- SHIFT, CONTROL and BREAK are handled through the matrix positions documented
+  below. Verify them against the actual keyboard; different keyboard revisions
+  may wire the matrix differently.
+
+## USB key mapping
+
+The Pico sends the HID usage that the Pi's USB keyboard driver expects:
+
+| Atari input | HID |
+|---|---|
+| SHIFT / CONTROL | modifiers |
+| HELP | F5 |
+| SHIFT + HELP | F12 — opens the OSD |
+| START / SELECT / OPTION | F6 / F7 / F8 |
+| RESET | F10 |
+| BREAK | F9 |
+| CAPS | Caps Lock |
+| ATARI / inverse | Num Lock |
+| Cursor keys | arrow keys |
+| `<` / `>` | Shift+`,` / Shift+`.` |
+
+Ordinary matrix keys are mapped by position, so the Atari's own Shift handling
+still decides the character.
+
+`usbkeys.cfg` applies to the adapter, because the Pi sees it as a USB keyboard.
+
+## Status LED
+
+The Pico's built-in LED is steady on when there is no error. On an error it
+blinks a group of short flashes:
+
+| Flashes | Error |
+|---:|---|
+| 1 | USB stack initialisation failed |
+| 2 | Matrix line fault |
+| 3 | USB host did not enumerate the Pico within 5 seconds |
+| 4 | HID interface not ready within 2 seconds after enumeration |
+| 5 | Repeated HID report failure |
+
+See the [project README](../key-pico-controller/README.md) for the exact timing
+and build instructions.
+
+## Bench test without a harness
+
+For an XL profile, leave GP20 open and connect a jumper between:
+
+```text
+GP4 (physical pin 6)  ─────  GP11 (physical pin 15)
+```
+
+That is **ROW7 / COL7**, the `A` key.
+
+For uppercase A, add the SHIFT connection:
+
+```text
+GP6 (physical pin 9)  ─────  GP13 (physical pin 17)
+```
+
+That is **ROW3 / COL1**, the SHIFT position. Do not use GP15 for A; GP15 is
+COL3/IN3 and would simulate the reserved BREAK position.
+
+## Build and flash
+
+The Pico project has its own CMake configuration and build instructions in
+[`key-pico-controller/README.md`](../key-pico-controller/README.md). The result
+is:
+
+```text
+key_pico_controller.uf2
+```
+
+Copy it to the Pico in BOOTSEL mode, then plug the Pico into the Pi. It appears
+as a normal USB keyboard.
+
+## Limitations
+
+- The firmware is built, but the XL/XE harnesses and key tables have not yet
+  been verified on real hardware.
+- A Pico W works, but its built-in LED is on the wireless chip and the build
+  needs the CYW43/PIO support described in the project README.
+- The Pico adapter does not conflict with the 9-pin GPIO joystick ports or PWM
+  audio, because it uses no Pi GPIO.
+
+---
 
 ## The key matrix
 
-Each cell is the Atari key at that row and column intersection. `-` means the
-intersection carries no key on a standard Atari keyboard — six of them are used
-for SHIFT, CONTROL and BREAK (see below).
+The Pico scanner uses this logical matrix:
 
-```
+```text
         COL0    COL1    COL2    COL3    COL4      COL5      COL6    COL7
 ROW0    L       J       ;       F1      F2        K         +       *
 ROW1    O       -       P       U       RETURN    I         MINUS   =
@@ -99,106 +209,34 @@ ROW6    9       -       0       7       BACKSPACE 8         <       >
 ROW7    F       H       D       -       CAPS      G         S       A
 ```
 
-`ATARI` is the inverse-video key. `CAPS` is the Atari Caps key, which is
-`CAPSTOGGLE` in the emulation core — the key that produces `CAPSLOCK` is Shift
-plus that key, exactly as on the machine.
+`-` means no ordinary key at that intersection. SHIFT, CONTROL and BREAK occupy
+reserved intersections:
 
-### The three extra signals on unused intersections
+| Signal | Matrix position |
+|---|---|
+| SHIFT | R3C1 |
+| CONTROL | R4C4 |
+| BREAK | R7C3 |
 
-SHIFT, CONTROL and BREAK are not matrix keys on real Atari hardware: the
-keyboard brings them out on their own lines, and POKEY folds them into bits 6
-and 7 of the key code. Since those lines are not part of the 8×8 matrix, each of
-these three switches is wired **between the two header pins of a reserved
-intersection** — not to ground.
+`ATARI` is the inverse-video key. `CAPS` is the Atari Caps key; Shift+Caps is the
+CAPSLOCK code, exactly as on the machine.
 
-| Signal | Matrix position | Row pin | Column pin | Physical pins | Reported as |
-|---|---|---|---|---|---|
-| SHIFT | R3C1 | GPIO 19 | GPIO 25 | 35 + 22 | Shift held |
-| CONTROL | R4C4 | GPIO 26 | GPIO 22 | 37 + 15 | Control held |
-| BREAK | R7C3 | GPIO 16 | GPIO 23 | 36 + 16 | BREAK (`ESCAPE` in the menu) |
+> **Verify the modifier wiring on the actual keyboard.** The matrix table and the
+> R3C1/R4C4/R7C3 positions come from the existing driver. Different XL/XE
+> keyboard revisions and connector pinouts can differ. Check continuity before
+> assuming a modifier is on a particular row/column intersection.
 
-Three intersections remain free for anything else you want to add: R1C1
-(GPIO 6 + 25), R5C1 (GPIO 20 + 25) and R6C1 (GPIO 21 + 25).
+---
 
-> **Important if you are re-wiring a real Atari keyboard.** A real keyboard's
-> SHIFT, CONTROL and BREAK switches are already connected to the keyboard's own
-> connector pins, not to ground. To use them here they must be re-wired to short
-> the two header pins of their reserved intersection. Do not connect them both
-> to the existing wiring and to a reserved position.
+## Troubleshooting
 
-## Opening the OSD menu
+1. Check that the Pico enumerates as a USB keyboard. The LED should be steady on
+   once enumeration succeeds.
+2. If the LED blinks, decode the flash count with the table above.
+3. Check the GP20 strap: open for XL, grounded for XE.
+4. Confirm the correct XL or XE harness; the pin functions are not interchangeable.
+5. Check that ribbon ground is connected to Pico ground.
+6. Verify one row is driven LOW at a time and that no row/column is shorted.
+7. Do not connect XE pin 1 (+5 V/LED) or pin 2 (LED) to the Pico.
 
-Hold **SHIFT and HELP** together. The menu opens on the transition, once, and
-you must release both before it can open again.
-
-Inside the menu, the cursor keys are the Atari keys the emulator is watching:
-
-| Atari key | Matrix position | Menu action |
-|---|---|---|
-| `-` | ROW1/COL6 | Up |
-| `=` | ROW1/COL7 | Down |
-| `+` | ROW0/COL6 | Left |
-| `*` | ROW0/COL7 | Right |
-| RETURN | ROW1/COL4 | Select |
-| BREAK | R7C3 (reserved) | Escape / back |
-| SPACE | ROW4/COL1 | Select |
-| BACK SPACE | ROW6/COL4 | Delete: eject an image, or erase a snapshot |
-
-That strange-looking set is not arbitrary. On an Atari XL keyboard the cursor
-arrows are wired in parallel with exactly those four intersections, which is why
-the Atari's own cursor key codes are `CTRL` combined with them: `AKEY_UP` is
-CTRL+MINUS, `AKEY_DOWN` is CTRL+EQUAL, `AKEY_LEFT` is CTRL+PLUS and `AKEY_RIGHT`
-is CTRL+ASTERISK. The emulator asks for the cursor keys, so those are the keys
-that produce them.
-
-The Delete function is CTRL+BACK SPACE on an Atari, and the menu cannot see
-modifiers, so the plain BACK SPACE key stands in while the menu is open. With the
-menu closed it still types a back space into the machine.
-
-Holding **Up** or **Down** repeats the selection after a 400 ms delay, then every
-80 ms. The other menu keys are one-shot.
-
-In GPIO keyboard mode there is no USB remapping and no F10 shortcut, so the OSD
-shows `<unbound>` for Warm reset and Power cycle; the Close menu hint is `<Esc>`.
-
-Unlike the USB driver, this one withholds **only** the keys the menu uses, so
-you can still type on the emulated machine while the menu is on screen.
-
-## When several keys are held
-
-A real keyboard reports one key at a time, so the driver has to choose. The
-order is fixed, which matters because the emulation core compares consecutive
-frames to detect a new press:
-
-1. **RESET**, so a held key can never hide a reset;
-2. **BREAK**, which means "stop what you are doing";
-3. the **first key found in scan order** — row 0 first, then left to right.
-
-SHIFT and CONTROL are never chosen as the key: they only set the shift and
-control state, so SHIFT+A is reported as `A` with shift held, exactly as the
-hardware does.
-
-## A note on GPIO 12 and 13
-
-This mapping uses GPIO 12 (pin 32) as a column line and GPIO 13 (pin 33) as a
-row line. Those are also the pins Circle's PWM audio output uses, so **audio and
-a GPIO keyboard cannot be used together on a machine whose audio comes from the
-PWM pins** — which is every model without a 3.5 mm jack (Pi Zero, Pi Zero 2 W,
-Pi 3).
-
-If you need both, change the two pin constants at the top of
-`src/input/gpio_keyboard.cpp` to free pins and update this table. The two arrays
-are named `s_RowPins` and `s_ColumnPins` and the console pins are alongside them.
-
-## Pi 5 differences
-
-On the Pi 5 the GPIO header is behind the RP1 southbridge rather than being part
-of the main SoC. The driver checks that RP1 is up before configuring anything; if
-it is not, `Initialize()` reports failure and the emulator continues without a
-keyboard rather than misbehaving. Every GPIO access on the Pi 5 is a round trip
-over PCIe, so a full matrix scan costs tens of microseconds rather than a few —
-still a tiny fraction of a frame.
-
-## If it does not work
-
-See [Troubleshooting](troubleshooting.md#the-gpio-keyboard-does-not-work).
+See also [Troubleshooting](troubleshooting.md#the-pico-keyboard-adapter-does-not-work).
