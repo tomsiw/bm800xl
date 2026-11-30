@@ -217,6 +217,12 @@ public:
 	 *	    or NULL if INDEX is out of range. */
 	const char *GetEntry (unsigned nIndex) const;
 
+	/* \return Size in bytes of a listed file, or 0 for a directory. */
+	uint32_t GetEntrySize (unsigned nIndex) const;
+
+	/* \return FatFs attributes of a listed entry, or 0. */
+	uint8_t GetEntryAttributes (unsigned nIndex) const;
+
 	/* \return TRUE if entry INDEX is a sub-directory. */
 	boolean IsEntryDirectory (unsigned nIndex) const;
 
@@ -292,6 +298,8 @@ private:
 	{
 		char	*pName;
 		boolean	bDirectory;
+		uint32_t	Size;
+		uint8_t		Attributes;
 	};
 
 	TStorageEntry *m_pEntries;

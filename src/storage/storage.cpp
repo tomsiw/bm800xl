@@ -797,6 +797,9 @@ unsigned CAtariStorage::ListInternal (const char *pVolume, const char *pDirector
 
 		m_pEntries[m_nEntryCount].pName = pName;
 		m_pEntries[m_nEntryCount].bDirectory = bIsDirectory;
+		m_pEntries[m_nEntryCount].Size =
+			bIsDirectory ? 0 : (uint32_t) FileInfo.fsize;
+		m_pEntries[m_nEntryCount].Attributes = (uint8_t) FileInfo.fattrib;
 		m_nEntryBytes += nNameBytes;
 		m_nEntryCount++;
 	}
@@ -819,6 +822,24 @@ const char *CAtariStorage::GetEntry (unsigned nIndex) const
 		return 0;
 	}
 	return m_pEntries[nIndex].pName;
+}
+
+uint32_t CAtariStorage::GetEntrySize (unsigned nIndex) const
+{
+	if (nIndex >= m_nEntryCount || m_pEntries == 0)
+	{
+		return 0;
+	}
+	return m_pEntries[nIndex].Size;
+}
+
+uint8_t CAtariStorage::GetEntryAttributes (unsigned nIndex) const
+{
+	if (nIndex >= m_nEntryCount || m_pEntries == 0)
+	{
+		return 0;
+	}
+	return m_pEntries[nIndex].Attributes;
 }
 
 boolean CAtariStorage::IsEntryDirectory (unsigned nIndex) const

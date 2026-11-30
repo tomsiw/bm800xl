@@ -44,6 +44,7 @@ struct TMenuKeyEvent
 	:	nKey (ATARI_KEY_NONE),
 		bPressed (FALSE),
 		bShift (FALSE),
+		bControl (FALSE),
 		c (0)
 	{
 	}
@@ -51,6 +52,7 @@ struct TMenuKeyEvent
 	int	nKey;
 	boolean	bPressed;
 	boolean	bShift;
+	boolean	bControl;
 	char	c;		// printable character, or 0
 };
 

@@ -1524,7 +1524,7 @@ void CAtariKernel::RunFrame (void)
 				break;
 			}
 			m_Menu.HandleKeyEvent (Event.nKey, Event.bPressed, Event.bShift,
-					       Event.c);
+					       Event.bControl, Event.c);
 			bMenuKeyHandled = TRUE;
 		}
 	}
@@ -1546,7 +1546,7 @@ void CAtariKernel::RunFrame (void)
 				break;
 			}
 			m_Menu.HandleKeyEvent (Event.nKey, Event.bPressed, Event.bShift,
-					       Event.c);
+					       Event.bControl, Event.c);
 			bMenuKeyHandled = TRUE;
 		}
 	}

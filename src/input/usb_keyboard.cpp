@@ -527,6 +527,16 @@ int CUSBAtariKeyboard::MenuKeyForUsage (unsigned nUsage, boolean bNumpadAsCursor
 		return (int) ATARI_KEY_NONE;
 	}
 
+	/*
+	 * Option is a console key and AtariKeyForUsage() deliberately returns no
+	 * matrix code for it.  The file manager needs F8 as Delete while the OSD is
+	 * open, so hand the console key to the menu as its own action.
+	 */
+	if (nUsage == USB_HID_OPTION)
+	{
+		return ATARI_KEY_OPTION;
+	}
+
 	int nKeyCode = AtariKeyForUsage (nUsage);
 
 	/*
@@ -550,6 +560,14 @@ int CUSBAtariKeyboard::MenuKeyForUsage (unsigned nUsage, boolean bNumpadAsCursor
 	case ATARI_KEY_RETURN:
 	case ATARI_KEY_ESCAPE:
 	case ATARI_KEY_SPACE:
+	case ATARI_KEY_TAB:
+	case ATARI_KEY_1:
+	case ATARI_KEY_2:
+	case ATARI_KEY_8:
+	case ATARI_KEY_ASTERISK:
+	case ATARI_KEY_HELP:
+	case ATARI_KEY_START:
+	case ATARI_KEY_OPTION:
 	/*
 	 * Delete is the menu's "remove": it ejects a mounted image, and removes a
 	 * snapshot in the snapshot browser.  It was missing from this list, so the
@@ -780,7 +798,7 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 			if (c != 0)
 			{
 				QueueMenuEvent (nEvent, ATARI_KEY_NONE, TRUE,
-						bShiftDown, c);
+						bShiftDown, bCtrlDown, c);
 				continue;
 			}
 		}
@@ -823,6 +841,7 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 			s_MenuQueue[nEvent][rnTail].nKey = nMenuKey;
 			s_MenuQueue[nEvent][rnTail].bPressed = TRUE;
 			s_MenuQueue[nEvent][rnTail].bShift = bShiftDown;
+			s_MenuQueue[nEvent][rnTail].bControl = bCtrlDown;
 			s_MenuQueue[nEvent][rnTail].c = 0;
 			rnTail = nNext;
 
@@ -869,6 +888,7 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 			s_MenuQueue[nEvent][rnTail].nKey = nMenuKey;
 			s_MenuQueue[nEvent][rnTail].bPressed = FALSE;
 			s_MenuQueue[nEvent][rnTail].bShift = bShiftDown;
+			s_MenuQueue[nEvent][rnTail].bControl = bCtrlDown;
 			s_MenuQueue[nEvent][rnTail].c = 0;
 			rnTail = nNext;
 		}
@@ -1437,7 +1457,8 @@ boolean CUSBAtariKeyboard::ConsumeMenuKeyEvent (TMenuKeyEvent *pEvent)
  * Caller holds s_SpinLock.
  */
 void CUSBAtariKeyboard::QueueMenuEvent (unsigned nEvent, int nKey,
-					boolean bPressed, boolean bShift, char c)
+					boolean bPressed, boolean bShift,
+					boolean bControl, char c)
 {
 	if (nEvent >= USB_KEYBOARD_MAX_DEVICES)
 	{
@@ -1456,6 +1477,7 @@ void CUSBAtariKeyboard::QueueMenuEvent (unsigned nEvent, int nKey,
 	s_MenuQueue[nEvent][rnTail].nKey = nKey;
 	s_MenuQueue[nEvent][rnTail].bPressed = bPressed;
 	s_MenuQueue[nEvent][rnTail].bShift = bShift;
+	s_MenuQueue[nEvent][rnTail].bControl = bControl;
 	s_MenuQueue[nEvent][rnTail].c = c;
 	rnTail = nNext;
 }

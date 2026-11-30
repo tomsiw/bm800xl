@@ -28,6 +28,7 @@
 #include <stdio.h>
 
 #include "atari_port.h"
+#include "file_manager.h"
 #include "settings.h"
 #include "storage.h"
 #include "update/updater.h"
@@ -174,7 +175,7 @@ public:
 	 * \return TRUE if the transition was used by the menu.
 	 */
 	boolean HandleKeyEvent (int nKey, boolean bPressed, boolean bShift,
-				char c = 0);
+				boolean bControl, char c = 0);
 
 	/*
 	 * Advances auto-repeat.  Called once per frame while the menu is open.
@@ -217,6 +218,7 @@ private:
 		ScreenOther,
 		ScreenBrowse,
 		ScreenRuntimeLog,
+		ScreenFileManager,
 	};
 
 	// A file browser that can be entered from any of the file settings.
@@ -532,6 +534,8 @@ private:
 	unsigned m_nLogLeft;
 	unsigned m_nLogMaxLength;
 	boolean m_bLogTruncated;
+
+	CFileManager m_FileManager;
 
 	/*
 	 * Vertical layout, derived from the font in Initialize().

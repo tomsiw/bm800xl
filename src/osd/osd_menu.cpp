@@ -92,7 +92,7 @@ static const unsigned MAX_SNAPSHOT_MEDIA	= 24;
 static const unsigned VideoItemCount		= 6;	// standard, artifacting, resolution, aspect, scanlines, factor
 static const unsigned SoundItemCount		= 3;	// enable, volume, stereo
 static const unsigned SnapshotItemCount		= 4;	// save, save new, load, erase
-static const unsigned OtherItemCount		= 10;	// static OSD, theme, BRK, numpad, keyboard, user dir, crash action, pause, view log, updates
+static const unsigned OtherItemCount		= 11;	// static OSD, theme, BRK, numpad, keyboard, user dir, crash action, pause, view log, file manager, updates
 
 static const char FromMenu[] = "menu";
 
@@ -288,6 +288,8 @@ void CAtariMenu::Initialize (CAtariVideoOut *pVideo, CAtariStorage *pStorage,
 	m_pHost = pHost;
 	m_pSettings = pSettings;
 
+	m_FileManager.Initialize (pVideo, pStorage);
+
 	if (pSettingsPath != 0)
 	{
 		CopyText (m_SettingsPath, pSettingsPath, sizeof m_SettingsPath);
@@ -394,6 +396,9 @@ void CAtariMenu::Layout (void)
 		}
 		MenuMarginY = (unsigned) nMarginY;
 	}
+
+	m_FileManager.SetBounds (MenuMarginX, MenuMarginY, MenuPanelWidth,
+				 MenuPanelHeight);
 }
 
 void CAtariMenu::Toggle (void)
@@ -509,6 +514,7 @@ void CAtariMenu::Close (void)
 	m_BrowseSearch[0] = '\0';
 	CloseRuntimeLog ();
 	ClearPendingErase (FALSE);
+	m_FileManager.Close ();
 
 	if (m_pHost != 0)
 	{
@@ -548,6 +554,11 @@ void CAtariMenu::OpenScreen (TMenuScreen Screen)
 		CloseRuntimeLog ();
 	}
 
+	if (m_Screen == ScreenFileManager && Screen != ScreenFileManager)
+	{
+		m_FileManager.Close ();
+	}
+
 	/*
 	 * Printable-key input belongs to the two screens that use it: the main
 	 * menu for shortcuts, and the browser for filtering.  This is driven by
@@ -564,6 +575,11 @@ void CAtariMenu::OpenScreen (TMenuScreen Screen)
 	m_bBackSelected = HasBackItem ();
 	m_nBrowseTop = 0;
 	m_nBrowserSelected = 0;
+
+	if (Screen == ScreenFileManager)
+	{
+		m_FileManager.Open ();
+	}
 }
 
 /* ---------------------------------------------------------------------------
@@ -617,7 +633,8 @@ unsigned CAtariMenu::GetItemCount (void) const
 boolean CAtariMenu::HasBackItem (void) const
 {
 	return m_Screen != ScreenMain && m_Screen != ScreenBrowse
-	    && m_Screen != ScreenRuntimeLog;
+	    && m_Screen != ScreenRuntimeLog
+	    && m_Screen != ScreenFileManager;
 }
 
 boolean CAtariMenu::IsItemSelected (unsigned nIndex) const
@@ -851,7 +868,8 @@ const char *CAtariMenu::GetItemLabel (unsigned nIndex) const
 		case 6: return "CPU crash";
 		case 7: return "Pause on OSD";
 		case 8: return "View runtime log";
-		case 9: return "Check for updates";
+		case 9: return "File manager";
+		case 10: return "Check for updates";
 		}
 		break;
 
@@ -1222,6 +1240,7 @@ const char *CAtariMenu::GetItemValue (unsigned nIndex) const
 		case 7: return S.bPauseOnOSD ? "On" : "Off";
 		case 8:
 		case 9:
+		case 10:
 			return "";
 		}
 		break;
@@ -2234,6 +2253,10 @@ void CAtariMenu::ActivateSelection (void)
 			OpenRuntimeLog ();
 		}
 		else if (m_nSelected == 9)
+		{
+			OpenScreen (ScreenFileManager);
+		}
+		else if (m_nSelected == 10)
 		{
 			if (m_Updater.HasFiles () && m_nUpdateFrames != 0)
 			{
@@ -3458,11 +3481,22 @@ void CAtariMenu::SaveSettings (void)
  * ------------------------------------------------------------------------- */
 
 boolean CAtariMenu::HandleKeyEvent (int nKey, boolean bPressed, boolean bShift,
-				    char c)
+				    boolean bControl, char c)
 {
 	if (!m_bOpen)
 	{
 		return FALSE;
+	}
+
+	if (m_Screen == ScreenFileManager)
+	{
+		boolean bHandled = m_FileManager.HandleKeyEvent (
+			nKey, bPressed, bShift, bControl, c);
+		if (!m_FileManager.IsOpen ())
+		{
+			OpenScreen (ScreenOther);
+		}
+		return bHandled;
 	}
 
 	/*
@@ -3576,11 +3610,16 @@ boolean CAtariMenu::HandleKeyEvent (int nKey, boolean bPressed, boolean bShift,
 		m_nRepeatKey = ATARI_KEY_NONE;
 	}
 
-	return HandleKey (nKey, FALSE, FALSE);
+	return HandleKey (nKey, bShift, bControl);
 }
 
 boolean CAtariMenu::Tick (void)
 {
+	if (m_Screen == ScreenFileManager)
+	{
+		return m_FileManager.Tick ();
+	}
+
 	if (!m_bOpen || m_nRepeatKey == ATARI_KEY_NONE)
 	{
 		return FALSE;
@@ -3602,11 +3641,20 @@ boolean CAtariMenu::Tick (void)
 
 boolean CAtariMenu::HandleKey (int nKey, boolean bShift, boolean bControl)
 {
-	(void) bControl;
-
 	if (!m_bOpen)
 	{
 		return FALSE;
+	}
+
+	if (m_Screen == ScreenFileManager)
+	{
+		boolean bHandled = m_FileManager.HandleKeyEvent (
+			nKey, TRUE, bShift, bControl, 0);
+		if (!m_FileManager.IsOpen ())
+		{
+			OpenScreen (ScreenOther);
+		}
+		return bHandled;
 	}
 
 	if (nKey == ATARI_KEY_NONE)
@@ -4185,6 +4233,14 @@ void CAtariMenu::Draw (void)
 {
 	if (!m_bOpen || m_pVideo == 0 || m_pSettings == 0)
 	{
+		return;
+	}
+
+	if (m_Screen == ScreenFileManager)
+	{
+		TMenuTheme Theme = ThemeFor (m_nActiveOsdTheme);
+		m_FileManager.SetTheme (Theme.Light, Theme.Dark);
+		m_FileManager.Draw ();
 		return;
 	}
 

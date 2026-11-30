@@ -267,7 +267,7 @@ private:
 
 	/* Adds one press/release, including an optional printable character. */
 	static void QueueMenuEvent (unsigned nEvent, int nKey, boolean bPressed,
-				    boolean bShift, char c);
+				    boolean bShift, boolean bControl, char c);
 
 	/*
 	 * The remapping table.

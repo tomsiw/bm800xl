@@ -170,6 +170,7 @@ power cycle are separate items on the main screen.
 | CPU crash | Colours+Restart / Restart / Red halt | What the emulator does after a CPU crash; the default is Colours+Restart |
 | Pause on OSD | On / Off | Stop the emulated machine while the menu is open; close the menu to resume |
 | View runtime log | — | Read `runtimelog.txt` in the OSD, scrolling with Up/Down and Left/Right |
+| File manager | — | Two-panel copy/move/delete browser for SD:/USERDATA and USB: |
 | Check for updates | — | Install kernel files from a USB drive; asks for confirmation |
 
 All CPU-crash actions clear the saved disk, cartridge and cassette paths, so a

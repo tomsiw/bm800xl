@@ -1014,7 +1014,10 @@ void CAtariVideoOut::DrawRect (unsigned nX, unsigned nY, unsigned nWidth, unsign
 		nHeight = m_nHeight - nY;
 	}
 
-	// Fill alternating bytes to get two pixels per store.
+	// Fill alternating bytes to get two pixels per store, but only when the
+	// destination is 32-bit aligned.  An odd X coordinate gives a 16-bit
+	// aligned row; casting that to u32* and storing can fault on strict
+	// alignment configurations.
 	u32 nPair = ((u32) Color << 16) | Color;
 	unsigned nPairs = nWidth / 2;
 	boolean bOdd = (nWidth & 1) != 0;
@@ -1022,12 +1025,24 @@ void CAtariVideoOut::DrawRect (unsigned nX, unsigned nY, unsigned nWidth, unsign
 	for (unsigned nRow = 0; nRow < nHeight; nRow++)
 	{
 		u16 *pRow = m_pBackBuffer + (uintptr) (nY + nRow) * m_nPitchPixels + nX;
-		u32 *pPair = (u32 *) pRow;
 
-		for (unsigned n = 0; n < nPairs; n++)
+		if (((uintptr) pRow & 3) == 0)
 		{
-			*pPair++ = nPair;
+			u32 *pPair = (u32 *) pRow;
+			for (unsigned n = 0; n < nPairs; n++)
+			{
+				*pPair++ = nPair;
+			}
 		}
+		else
+		{
+			for (unsigned n = 0; n < nWidth; n++)
+			{
+				pRow[n] = Color;
+			}
+			continue;
+		}
+
 		if (bOdd)
 		{
 			pRow[nWidth - 1] = Color;

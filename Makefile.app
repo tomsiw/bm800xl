@@ -85,6 +85,8 @@ MODULE_SRCS := \
 	src/input/keyboard_joystick.cpp \
 	src/audio/audio_out.cpp \
 	src/osd/osd_menu.cpp \
+	src/osd/file_manager.cpp \
+	src/storage/atr_disk.cpp \
 	src/osd/atari_font.cpp
 
 OBJS := $(patsubst %.cpp,$(OBJDIR)/%.o,$(patsubst %.c,$(OBJDIR)/%.o,$(APP_SRCS) $(MODULE_SRCS)))
