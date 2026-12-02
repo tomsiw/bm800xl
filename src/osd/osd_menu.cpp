@@ -288,7 +288,7 @@ void CAtariMenu::Initialize (CAtariVideoOut *pVideo, CAtariStorage *pStorage,
 	m_pHost = pHost;
 	m_pSettings = pSettings;
 
-	m_FileManager.Initialize (pVideo, pStorage);
+	m_FileManager.Initialize (pVideo, pStorage, this);
 
 	if (pSettingsPath != 0)
 	{
@@ -498,6 +498,19 @@ void CAtariMenu::ExitMenu (TMenuExit Action)
 	}
 
 	Close ();
+}
+
+void CAtariMenu::RecoverUSBStorage (void)
+{
+	if (m_pHost != 0)
+	{
+		m_pHost->RecoverUSBStorage ();
+	}
+}
+
+boolean CAtariMenu::ConsumeCancelRequest (void)
+{
+	return m_pHost != 0 && m_pHost->ConsumeCancelRequest ();
 }
 
 void CAtariMenu::Close (void)

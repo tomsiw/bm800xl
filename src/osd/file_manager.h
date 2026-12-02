@@ -19,13 +19,26 @@
 #define FILE_MANAGER_SOURCES	2
 #define FILE_MANAGER_MAX_PENDING	64
 
+class CFileManagerHost
+{
+public:
+	virtual ~CFileManagerHost (void) { }
+
+	/* Re-enumerate USB after a mass-storage failure. */
+	virtual void RecoverUSBStorage (void) = 0;
+
+	/* Check for Escape while a synchronous operation is running. */
+	virtual boolean ConsumeCancelRequest (void) = 0;
+};
+
 class CFileManager
 {
 public:
 	CFileManager (void);
 	~CFileManager (void);
 
-	void Initialize (CAtariVideoOut *pVideo, CAtariStorage *pStorage);
+	void Initialize (CAtariVideoOut *pVideo, CAtariStorage *pStorage,
+			 CFileManagerHost *pHost);
 	void SetBounds (unsigned nX, unsigned nY, unsigned nWidth,
 			unsigned nHeight);
 	void SetTheme (TAtariColor Light, TAtariColor Dark);
@@ -111,9 +124,12 @@ private:
 	void FinishFileOperation (boolean bCancelled);
 	boolean HandleConfirmation (int nKey);
 	void ResumePending (void);
-	void BeginBusy (const char *pText);
+	void BeginBusy (const char *pText, unsigned nTotal = 0);
 	void BusyStep (void);
 	void EndBusy (void);
+	unsigned CountTreeFiles (const char *pPath, unsigned nDepth = 0) const;
+	void RecoverUSB (void);
+	boolean CheckCancel (void);
 	boolean CopyFile (const char *pSource, const char *pDestination);
 	boolean CopyDirectory (const char *pSource, const char *pDestination);
 	boolean DeletePath (const char *pPath);
@@ -129,6 +145,7 @@ private:
 private:
 	CAtariVideoOut	*m_pVideo;
 	CAtariStorage	*m_pStorage;
+	CFileManagerHost *m_pHost;
 
 	boolean		m_bOpen;
 	TPanel		m_Panels[2];
@@ -167,7 +184,11 @@ private:
 	/* Coarse progress for synchronous directory/multi-item work. */
 	boolean		m_bBusy;
 	unsigned	m_nBusyDone;
+	unsigned	m_nBusyTotal;
 	boolean		m_bStorageError;
+	boolean		m_bUSBRecoveryAttempted;
+	boolean		m_bSuppressDeleteProgress;
+	boolean		m_bBusyCancel;
 	char		m_BusyName[64];
 
 	/* Multi-selection copy continued after an overwrite confirmation. */

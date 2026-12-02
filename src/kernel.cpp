@@ -1271,6 +1271,50 @@ void CAtariKernel::ClearMediaFromSettings (void)
 	}
 }
 
+void CAtariKernel::RecoverUSBStorage (void)
+{
+	CBootLog::Get ()->RecordRuntime ("USB: storage failure, re-enumerating");
+
+	m_Storage.InvalidateUSBVolume ();
+
+	if (!m_bUSBReady)
+	{
+		return;
+	}
+
+#if RASPPI <= 4
+	m_USBHCI.ReScanDevices ();
+#else
+	m_USBHCI.UpdatePlugAndPlay ();
+#endif
+
+	m_Storage.RefreshUserVolume ();
+}
+
+boolean CAtariKernel::ConsumeCancelRequest (void)
+{
+	if (m_pKeyboard == 0)
+	{
+		return FALSE;
+	}
+
+	for (int nGuard = 0; nGuard < 16; nGuard++)
+	{
+		TMenuKeyEvent Event;
+		if (!m_pKeyboard->ConsumeMenuKeyEvent (&Event))
+		{
+			break;
+		}
+
+		if (Event.bPressed && Event.nKey == ATARI_KEY_ESCAPE)
+		{
+			return TRUE;
+		}
+	}
+
+	return FALSE;
+}
+
 void CAtariKernel::MenuOpened (void)
 {
 	m_MenuJoystick.SetActive (TRUE);

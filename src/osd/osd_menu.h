@@ -134,13 +134,25 @@ public:
 	 */
 	virtual void MenuOpened (void) { }
 	virtual void MenuClosed (void) { }
+
+	/*
+	 * Re-enumerate USB after an unrecoverable mass-storage failure.
+	 * Default is a no-op for hosts that cannot do it.
+	 */
+	virtual void RecoverUSBStorage (void) { }
+
+	/* Returns TRUE if Escape was pressed while a long operation is running. */
+	virtual boolean ConsumeCancelRequest (void) { return FALSE; }
 };
 
-class CAtariMenu
+class CAtariMenu : public CFileManagerHost
 {
 public:
 	CAtariMenu (void);
 	~CAtariMenu (void);
+
+	void RecoverUSBStorage (void) override;
+	boolean ConsumeCancelRequest (void) override;
 
 	void Initialize (CAtariVideoOut *pVideo, CAtariStorage *pStorage,
 			 CAtariMenuHost *pHost, TAtariSettings *pSettings,

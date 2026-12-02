@@ -50,6 +50,12 @@ static boolean IsUSBPath (const char *pPath)
 	       && pPath[3] == ':';
 }
 
+static boolean IsStorageFailure (FRESULT nResult)
+{
+	return nResult == FR_DISK_ERR || nResult == FR_NOT_READY
+	       || nResult == FR_TIMEOUT;
+}
+
 static int CompareText (const char *pA, const char *pB)
 {
 	while (*pA != '\0' && *pB != '\0')
@@ -103,6 +109,7 @@ static void CopyString (char *pDest, unsigned nSize, const char *pSource)
 CFileManager::CFileManager (void)
 :	m_pVideo (0),
 	m_pStorage (0),
+	m_pHost (0),
 	m_bOpen (FALSE),
 	m_ThemeLight (ATARI_COLOR_WHITE),
 	m_ThemeDark (ATARI_COLOR_DARK),
@@ -120,7 +127,11 @@ CFileManager::CFileManager (void)
 	m_pOperationBuffer (0),
 	m_bBusy (FALSE),
 	m_nBusyDone (0),
+	m_nBusyTotal (0),
 	m_bStorageError (FALSE),
+	m_bUSBRecoveryAttempted (FALSE),
+	m_bSuppressDeleteProgress (FALSE),
+	m_bBusyCancel (FALSE),
 	m_bPendingActive (FALSE),
 	m_bPendingMove (FALSE),
 	m_nPendingCount (0),
@@ -157,10 +168,12 @@ CFileManager::~CFileManager (void)
 }
 
 void CFileManager::Initialize (CAtariVideoOut *pVideo,
-				CAtariStorage *pStorage)
+				CAtariStorage *pStorage,
+				CFileManagerHost *pHost)
 {
 	m_pVideo = pVideo;
 	m_pStorage = pStorage;
+	m_pHost = pHost;
 
 	if (m_nWidth == 0 && m_pVideo != 0)
 	{
@@ -208,6 +221,7 @@ void CFileManager::Open (void)
 	m_bPendingActive = FALSE;
 	m_nPendingCount = 0;
 	m_bStorageError = FALSE;
+	m_bUSBRecoveryAttempted = FALSE;
 
 	for (unsigned i = 0; i < 2; i++)
 	{
@@ -881,6 +895,11 @@ boolean CFileManager::CopyFile (const char *pSource, const char *pDestination)
 	FM_LOG ("fm: f_open read -> %d", nResult);
 	if (nResult != FR_OK)
 	{
+		if (IsStorageFailure (nResult) && IsUSBPath (pSource))
+		{
+			m_bStorageError = TRUE;
+			RecoverUSB ();
+		}
 		return FALSE;
 	}
 
@@ -891,8 +910,15 @@ boolean CFileManager::CopyFile (const char *pSource, const char *pDestination)
 	FM_LOG ("fm: f_open write -> %d", nResult);
 	if (nResult != FR_OK)
 	{
-		FM_LOG ("fm: f_close source");
-		f_close (&Source);
+		if (IsStorageFailure (nResult) && IsUSBPath (pDestination))
+		{
+			m_bStorageError = TRUE;
+			RecoverUSB ();
+		}
+		if (!IsUSBPath (pSource))
+		{
+			f_close (&Source);
+		}
 		return FALSE;
 	}
 
@@ -905,6 +931,12 @@ boolean CFileManager::CopyFile (const char *pSource, const char *pDestination)
 
 	while (bOK)
 	{
+		if (CheckCancel ())
+		{
+			bOK = FALSE;
+			break;
+		}
+
 		UINT nRead = 0;
 		FM_LOG ("fm: f_read chunk");
 		nResult = f_read (&Source, pBuffer, FILE_MANAGER_COPY_CHUNK, &nRead);
@@ -912,6 +944,11 @@ boolean CFileManager::CopyFile (const char *pSource, const char *pDestination)
 						  nResult, nRead);
 		if (nResult != FR_OK || nRead == 0)
 		{
+			if (IsStorageFailure (nResult)
+			    && (IsUSBPath (pSource) || IsUSBPath (pDestination)))
+			{
+				m_bStorageError = TRUE;
+			}
 			break;
 		}
 
@@ -922,7 +959,8 @@ boolean CFileManager::CopyFile (const char *pSource, const char *pDestination)
 						  nResult, nWritten);
 		if (nResult != FR_OK || nWritten != nRead)
 		{
-			if (IsUSBPath (pDestination) || IsUSBPath (pSource))
+			if (IsStorageFailure (nResult)
+			    && (IsUSBPath (pDestination) || IsUSBPath (pSource)))
 			{
 				m_bStorageError = TRUE;
 			}
@@ -946,17 +984,39 @@ boolean CFileManager::CopyFile (const char *pSource, const char *pDestination)
 		{
 			f_close (&Source);
 		}
-		m_pStorage->InvalidateUSBVolume ();
+		RecoverUSB ();
 		return FALSE;
 	}
 
 	nResult = f_close (&Destination);
 	if (nResult != FR_OK)
 	{
+		if (IsStorageFailure (nResult)
+		    && (IsUSBPath (pDestination) || IsUSBPath (pSource)))
+		{
+			m_bStorageError = TRUE;
+		}
 		bOK = FALSE;
 	}
 
-	f_close (&Source);
+	if (m_bStorageError && (IsUSBPath (pDestination) || IsUSBPath (pSource)))
+	{
+		if (!IsUSBPath (pSource))
+		{
+			f_close (&Source);
+		}
+		RecoverUSB ();
+		return FALSE;
+	}
+
+	nResult = f_close (&Source);
+	if (nResult != FR_OK && IsStorageFailure (nResult)
+	    && IsUSBPath (pSource))
+	{
+		m_bStorageError = TRUE;
+		RecoverUSB ();
+		return FALSE;
+	}
 
 	if (!bOK)
 	{
@@ -997,23 +1057,35 @@ boolean CFileManager::CopyDirectory (const char *pSource,
 	FM_LOG ("fm: f_mkdir -> %d", nResult);
 	if (nResult != FR_OK)
 	{
-		FM_LOG ("fm: f_stat %s", pDestination);
+		if (IsStorageFailure (nResult) && IsUSBPath (pDestination))
+		{
+			m_bStorageError = TRUE;
+			RecoverUSB ();
+			return FALSE;
+		}
+
 		nResult = f_stat (pDestination, &Existing);
-		FM_LOG ("fm: f_stat -> %d attr=0x%02x",
-						  nResult, Existing.fattrib);
 		if (nResult != FR_OK || (Existing.fattrib & AM_DIR) == 0)
 		{
-			FM_LOG ("fm: destination is not a directory");
+			if (IsStorageFailure (nResult) && IsUSBPath (pDestination))
+			{
+				m_bStorageError = TRUE;
+				RecoverUSB ();
+			}
 			return FALSE;
 		}
 	}
 
 	DIR Directory;
-	FM_LOG ("fm: f_opendir %s", pSource);
 	nResult = f_opendir (&Directory, pSource);
-	FM_LOG ("fm: f_opendir -> %d", nResult);
 	if (nResult != FR_OK)
 	{
+		if (IsStorageFailure (nResult)
+		    && (IsUSBPath (pSource) || IsUSBPath (pDestination)))
+		{
+			m_bStorageError = TRUE;
+			RecoverUSB ();
+		}
 		return FALSE;
 	}
 
@@ -1022,12 +1094,25 @@ boolean CFileManager::CopyDirectory (const char *pSource,
 
 	for (;;)
 	{
+		if (CheckCancel ())
+		{
+			bOK = FALSE;
+			break;
+		}
+
 		FM_LOG ("fm: f_readdir");
 		nResult = f_readdir (&Directory, &Info);
 		FM_LOG ("fm: f_readdir -> %d name=%s",
 						  nResult, Info.fname);
 		if (nResult != FR_OK || Info.fname[0] == '\0')
 		{
+			if (nResult != FR_OK && IsStorageFailure (nResult)
+			    && (IsUSBPath (pSource) || IsUSBPath (pDestination)))
+			{
+				m_bStorageError = TRUE;
+				RecoverUSB ();
+				bOK = FALSE;
+			}
 			break;
 		}
 
@@ -1076,6 +1161,11 @@ boolean CFileManager::CopyDirectory (const char *pSource,
 
 boolean CFileManager::DeletePath (const char *pPath)
 {
+	if (CheckCancel ())
+	{
+		return FALSE;
+	}
+
 	FM_LOG ("fm: DeletePath %s", pPath);
 	if (pPath == 0 || pPath[0] == '\0')
 	{
@@ -1089,6 +1179,12 @@ boolean CFileManager::DeletePath (const char *pPath)
 	FRESULT nResult = f_stat (pPath, &Info);
 	FM_LOG ("fm: f_stat -> %d attr=0x%02x",
 					  nResult, Info.fattrib);
+	if (IsStorageFailure (nResult) && IsUSBPath (pPath))
+	{
+		m_bStorageError = TRUE;
+		RecoverUSB ();
+		return FALSE;
+	}
 	if (nResult != FR_OK)
 	{
 		return FALSE;
@@ -1102,6 +1198,11 @@ boolean CFileManager::DeletePath (const char *pPath)
 		FM_LOG ("fm: f_opendir -> %d", nResult);
 		if (nResult != FR_OK)
 		{
+			if (IsStorageFailure (nResult) && IsUSBPath (pPath))
+			{
+				m_bStorageError = TRUE;
+				RecoverUSB ();
+			}
 			return FALSE;
 		}
 
@@ -1109,11 +1210,27 @@ boolean CFileManager::DeletePath (const char *pPath)
 		boolean bOK = TRUE;
 		for (;;)
 		{
+			if (CheckCancel ())
+			{
+				bOK = FALSE;
+				break;
+			}
+
 			FM_LOG ("fm: f_readdir");
 			nResult = f_readdir (&Directory, &Child);
 			FM_LOG (
 				"fm: f_readdir -> %d name=%s", nResult, Child.fname);
-			if (nResult != FR_OK || Child.fname[0] == '\0')
+			if (nResult != FR_OK)
+			{
+				bOK = FALSE;
+				if (IsStorageFailure (nResult) && IsUSBPath (pPath))
+				{
+					m_bStorageError = TRUE;
+					RecoverUSB ();
+				}
+				break;
+			}
+			if (Child.fname[0] == '\0')
 			{
 				break;
 			}
@@ -1151,19 +1268,57 @@ boolean CFileManager::DeletePath (const char *pPath)
 	FM_LOG ("fm: f_unlink %s", pPath);
 	nResult = f_unlink (pPath);
 	FM_LOG ("fm: f_unlink -> %d", nResult);
+	if (IsStorageFailure (nResult) && IsUSBPath (pPath))
+	{
+		m_bStorageError = TRUE;
+		RecoverUSB ();
+	}
 	boolean bRemoved = nResult == FR_OK;
 	if (bRemoved)
 	{
-		BusyStep ();
+		if (!m_bSuppressDeleteProgress
+		    && (Info.fattrib & AM_DIR) == 0)
+		{
+			BusyStep ();
+		}
 	}
 	return bRemoved;
 }
 
-void CFileManager::BeginBusy (const char *pText)
+void CFileManager::RecoverUSB (void)
+{
+	m_pStorage->InvalidateUSBVolume ();
+
+	if (!m_bUSBRecoveryAttempted && m_pHost != 0)
+	{
+		m_bUSBRecoveryAttempted = TRUE;
+		m_pHost->RecoverUSBStorage ();
+	}
+}
+
+boolean CFileManager::CheckCancel (void)
+{
+	if (m_bBusyCancel)
+	{
+		return TRUE;
+	}
+
+	if (m_pHost != 0 && m_pHost->ConsumeCancelRequest ())
+	{
+		m_bBusyCancel = TRUE;
+		return TRUE;
+	}
+
+	return FALSE;
+}
+
+void CFileManager::BeginBusy (const char *pText, unsigned nTotal)
 {
 	FM_LOG ("fm: BeginBusy %s", pText);
 	m_bBusy = TRUE;
 	m_nBusyDone = 0;
+	m_nBusyTotal = nTotal;
+	m_bBusyCancel = FALSE;
 	CopyString (m_BusyName, sizeof m_BusyName, pText);
 	Draw ();
 	if (m_pVideo != 0)
@@ -1194,6 +1349,61 @@ void CFileManager::BusyStep (void)
 	}
 }
 
+unsigned CFileManager::CountTreeFiles (const char *pPath, unsigned nDepth) const
+{
+	if (pPath == 0 || pPath[0] == '\0' || nDepth > 16)
+	{
+		return 0;
+	}
+
+	FILINFO Info;
+	if (f_stat (pPath, &Info) != FR_OK)
+	{
+		return 0;
+	}
+	if ((Info.fattrib & AM_DIR) == 0)
+	{
+		return 1;
+	}
+
+	DIR Directory;
+	if (f_opendir (&Directory, pPath) != FR_OK)
+	{
+		return 0;
+	}
+
+	unsigned nCount = 0;
+	for (;;)
+	{
+		if (f_readdir (&Directory, &Info) != FR_OK || Info.fname[0] == '\0')
+		{
+			break;
+		}
+		if (strcmp (Info.fname, ".") == 0 || strcmp (Info.fname, "..") == 0)
+		{
+			continue;
+		}
+
+		char Child[STORAGE_PATH_MAX];
+		if (!MakeChildPath (Child, sizeof Child, pPath, Info.fname))
+		{
+			continue;
+		}
+
+		if (Info.fattrib & AM_DIR)
+		{
+			nCount += CountTreeFiles (Child, nDepth + 1);
+		}
+		else
+		{
+			nCount++;
+		}
+	}
+
+	f_closedir (&Directory);
+	return nCount;
+}
+
 void CFileManager::EndBusy (void)
 {
 	FM_LOG ("fm: EndBusy %u", m_nBusyDone);
@@ -1212,6 +1422,7 @@ boolean CFileManager::StartFileOperation (const char *pSource,
 	}
 
 	m_bStorageError = FALSE;
+	m_bUSBRecoveryAttempted = FALSE;
 
 	FM_LOG ("fm: StartFileOperation src=%s dst=%s",
 					  pSource, pDestination);
@@ -1220,6 +1431,11 @@ boolean CFileManager::StartFileOperation (const char *pSource,
 	FM_LOG ("fm: f_open read -> %d", nResult);
 	if (nResult != FR_OK)
 	{
+		if (IsStorageFailure (nResult) && IsUSBPath (pSource))
+		{
+			m_bStorageError = TRUE;
+			RecoverUSB ();
+		}
 		return FALSE;
 	}
 
@@ -1233,8 +1449,15 @@ boolean CFileManager::StartFileOperation (const char *pSource,
 	FM_LOG ("fm: f_open write -> %d", nResult);
 	if (nResult != FR_OK)
 	{
-		FM_LOG ("fm: f_close source");
-		f_close (&m_OperationSource);
+		if (IsStorageFailure (nResult) && IsUSBPath (pDestination))
+		{
+			m_bStorageError = TRUE;
+			RecoverUSB ();
+		}
+		if (!IsUSBPath (pSource))
+		{
+			f_close (&m_OperationSource);
+		}
 		return FALSE;
 	}
 
@@ -1290,7 +1513,7 @@ void CFileManager::FinishFileOperation (boolean bCancelled)
 		}
 		delete[] m_pOperationBuffer;
 		m_pOperationBuffer = 0;
-		m_pStorage->InvalidateUSBVolume ();
+		RecoverUSB ();
 
 		m_bOperation = FALSE;
 		m_bOperationCancel = FALSE;
@@ -1371,12 +1594,30 @@ void CFileManager::ResumePending (void)
 
 	FM_LOG ("fm: ResumePending count=%u move=%d",
 					  m_nPendingCount, m_bPendingMove);
-	BeginBusy (m_bPendingMove ? "Moving files" : "Copying files");
+	m_bStorageError = FALSE;
+	m_bUSBRecoveryAttempted = FALSE;
+
+	unsigned nTotalFiles = 0;
+	for (unsigned i = 0; i < m_nPendingCount; i++)
+	{
+		nTotalFiles += m_Pending[i].bDirectory
+			     ? CountTreeFiles (m_Pending[i].Source)
+			     : 1;
+	}
+
+	BeginBusy (m_bPendingMove ? "Moving files" : "Copying files",
+		   nTotalFiles);
 
 	unsigned nDone = 0;
 	boolean bOK = TRUE;
 	for (unsigned i = 0; i < m_nPendingCount; i++)
 	{
+		if (CheckCancel ())
+		{
+			bOK = FALSE;
+			break;
+		}
+
 		TPendingCopy &Item = m_Pending[i];
 		FM_LOG ("fm: pending %u %s -> %s",
 						  i, Item.Source, Item.Destination);
@@ -1389,7 +1630,9 @@ void CFileManager::ResumePending (void)
 			bOK = CopyFile (Item.Source, Item.Destination);
 			if (bOK && m_bPendingMove)
 			{
+				m_bSuppressDeleteProgress = TRUE;
 				bOK = DeletePath (Item.Source);
+				m_bSuppressDeleteProgress = FALSE;
 			}
 		}
 
@@ -1399,14 +1642,25 @@ void CFileManager::ResumePending (void)
 			break;
 		}
 		nDone++;
-		BusyStep ();
+		if (!Item.bDirectory)
+		{
+			BusyStep ();
+		}
 	}
 
 	m_bPendingActive = FALSE;
 	EndBusy ();
-	snprintf (m_Message, sizeof m_Message, "%s: %u item(s) %s",
-		  m_bPendingMove ? "Move" : "Copy", nDone,
-		  bOK ? "done" : "failed");
+	if (m_bBusyCancel)
+	{
+		snprintf (m_Message, sizeof m_Message, "%s cancelled",
+			  m_bPendingMove ? "Move" : "Copy");
+	}
+	else
+	{
+		snprintf (m_Message, sizeof m_Message, "%s: %u item(s) %s",
+			  m_bPendingMove ? "Move" : "Copy", nDone,
+			  bOK ? "done" : "failed");
+	}
 	m_nMessageFrames = 100;
 	LoadPanel (m_Panels[0]);
 	LoadPanel (m_Panels[1]);
@@ -1461,6 +1715,7 @@ boolean CFileManager::HandleConfirmation (int nKey)
 boolean CFileManager::CopyFromAtr (void)
 {
 	m_bStorageError = FALSE;
+	m_bUSBRecoveryAttempted = FALSE;
 	TPanel &SourcePanel = m_Panels[m_nActive];
 	TPanel &DestinationPanel = m_Panels[m_nActive == 0 ? 1 : 0];
 
@@ -1486,10 +1741,32 @@ boolean CFileManager::CopyFromAtr (void)
 	unsigned nLast = bAnySelected ? SourcePanel.nCount : nFirst + 1;
 	unsigned nDone = 0;
 
-	BeginBusy ("Copying from ATR");
+	unsigned nTotalFiles = 0;
+	for (unsigned i = bAnySelected ? 1 : nFirst; i < nLast; i++)
+	{
+		if (bAnySelected && !SourcePanel.pEntries[i].bSelected)
+		{
+			continue;
+		}
+		if (strcmp (SourcePanel.pEntries[i].pName, "..") != 0
+		    && SourcePanel.pEntries[i].Kind != FileKindDirectory)
+		{
+			nTotalFiles++;
+		}
+	}
+
+	BeginBusy ("Copying from ATR", nTotalFiles);
 
 	for (unsigned i = bAnySelected ? 1 : nFirst; i < nLast; i++)
 	{
+		if (CheckCancel ())
+		{
+			EndBusy ();
+			snprintf (m_Message, sizeof m_Message, "Copy cancelled");
+			m_nMessageFrames = 100;
+			return FALSE;
+		}
+
 		TEntry &Entry = SourcePanel.pEntries[i];
 		if (bAnySelected && !Entry.bSelected)
 		{
@@ -1526,6 +1803,16 @@ boolean CFileManager::CopyFromAtr (void)
 		FRESULT nResult = f_stat (Destination, &Existing);
 		FM_LOG ("fm: f_stat -> %d attr=0x%02x",
 						  nResult, Existing.fattrib);
+		if (IsStorageFailure (nResult) && IsUSBPath (Destination))
+		{
+			m_bStorageError = TRUE;
+			RecoverUSB ();
+			EndBusy ();
+			snprintf (m_Message, sizeof m_Message,
+				  "USB storage error - operation stopped");
+			m_nMessageFrames = 100;
+			return FALSE;
+		}
 		if (nResult == FR_OK)
 		{
 			EndBusy ();
@@ -1562,6 +1849,7 @@ boolean CFileManager::CopyOrMove (boolean bMove)
 	}
 
 	m_bStorageError = FALSE;
+	m_bUSBRecoveryAttempted = FALSE;
 	TPanel &SourcePanel = m_Panels[m_nActive];
 	TPanel &DestinationPanel = m_Panels[m_nActive == 0 ? 1 : 0];
 
@@ -1610,13 +1898,43 @@ boolean CFileManager::CopyOrMove (boolean bMove)
 	boolean bAll = TRUE;
 	unsigned nDone = 0;
 
-	if (nSelected > 1)
+	unsigned nTotalFiles = 0;
+	boolean bNeedBusy = nSelected > 1;
+	for (unsigned i = bAnySelected ? 1 : nFirst; i < nLast; i++)
 	{
-		BeginBusy (bMove ? "Moving files" : "Copying files");
+		TEntry &Entry = SourcePanel.pEntries[i];
+		if (bAnySelected && !Entry.bSelected)
+		{
+			continue;
+		}
+		if (strcmp (Entry.pName, "..") == 0)
+		{
+			continue;
+		}
+		if (Entry.Kind == FileKindDirectory)
+		{
+			bNeedBusy = TRUE;
+			nTotalFiles += CountTreeFiles (Entry.Path);
+		}
+		else
+		{
+			nTotalFiles++;
+		}
+	}
+
+	if (bNeedBusy)
+	{
+		BeginBusy (bMove ? "Moving files" : "Copying files", nTotalFiles);
 	}
 
 	for (unsigned i = bAnySelected ? 1 : nFirst; i < nLast; i++)
 	{
+		if (CheckCancel ())
+		{
+			bAll = FALSE;
+			break;
+		}
+
 		TEntry &Entry = SourcePanel.pEntries[i];
 		if (bAnySelected && !Entry.bSelected)
 		{
@@ -1626,11 +1944,6 @@ boolean CFileManager::CopyOrMove (boolean bMove)
 		if (strcmp (Entry.pName, "..") == 0)
 		{
 			continue;
-		}
-
-		if (Entry.Kind == FileKindDirectory && !m_bBusy)
-		{
-			BeginBusy (bMove ? "Moving directory" : "Copying directory");
 		}
 
 		char Destination[STORAGE_PATH_MAX];
@@ -1672,6 +1985,19 @@ boolean CFileManager::CopyOrMove (boolean bMove)
 		FRESULT nResult = f_stat (Destination, &Existing);
 		FM_LOG ("fm: f_stat -> %d attr=0x%02x",
 						  nResult, Existing.fattrib);
+		if (IsStorageFailure (nResult)
+		    && (IsUSBPath (Destination)
+			|| IsUSBPath (SourcePanel.Directory)))
+		{
+			m_bStorageError = TRUE;
+			RecoverUSB ();
+			EndBusy ();
+			snprintf (m_Message, sizeof m_Message,
+				  "USB storage error - operation stopped");
+			m_nMessageFrames = 100;
+			bAll = FALSE;
+			break;
+		}
 		boolean bDestinationExists = nResult == FR_OK;
 		if (bDestinationExists)
 		{
@@ -1772,7 +2098,9 @@ boolean CFileManager::CopyOrMove (boolean bMove)
 			bOK = CopyFile (Entry.Path, Destination);
 			if (bOK && bMove)
 			{
+				m_bSuppressDeleteProgress = TRUE;
 				bOK = DeletePath (Entry.Path);
+				m_bSuppressDeleteProgress = FALSE;
 			}
 		}
 
@@ -1782,7 +2110,7 @@ boolean CFileManager::CopyOrMove (boolean bMove)
 			break;
 		}
 
-		if (m_bBusy)
+		if (m_bBusy && Entry.Kind != FileKindDirectory)
 		{
 			BusyStep ();
 		}
@@ -1794,9 +2122,17 @@ boolean CFileManager::CopyOrMove (boolean bMove)
 		EndBusy ();
 	}
 
-	snprintf (m_Message, sizeof m_Message, "%s: %u item(s) %s",
-		  bMove ? "Move" : "Copy", nDone,
-		  bAll ? "done" : "failed");
+	if (m_bBusyCancel)
+	{
+		snprintf (m_Message, sizeof m_Message, "%s cancelled",
+			  bMove ? "Move" : "Copy");
+	}
+	else
+	{
+		snprintf (m_Message, sizeof m_Message, "%s: %u item(s) %s",
+			  bMove ? "Move" : "Copy", nDone,
+			  bAll ? "done" : "failed");
+	}
 	m_nMessageFrames = 100;
 
 	LoadPanel (SourcePanel);
@@ -1812,6 +2148,7 @@ boolean CFileManager::DeleteSelected (void)
 	}
 
 	m_bStorageError = FALSE;
+	m_bUSBRecoveryAttempted = FALSE;
 	TPanel &Panel = m_Panels[m_nActive];
 	if (Panel.pAtr != 0)
 	{
@@ -1837,10 +2174,37 @@ boolean CFileManager::DeleteSelected (void)
 	boolean bOK = TRUE;
 	unsigned nDone = 0;
 
-	BeginBusy ("Deleting files");
+	unsigned nTotalFiles = 0;
+	for (unsigned i = bAnySelected ? 1 : nFirst; i < nLast; i++)
+	{
+		if (bAnySelected && !Panel.pEntries[i].bSelected)
+		{
+			continue;
+		}
+		if (strcmp (Panel.pEntries[i].pName, "..") == 0)
+		{
+			continue;
+		}
+		if (Panel.pEntries[i].Kind == FileKindDirectory)
+		{
+			nTotalFiles += CountTreeFiles (Panel.pEntries[i].Path);
+		}
+		else
+		{
+			nTotalFiles++;
+		}
+	}
+
+	BeginBusy ("Deleting files", nTotalFiles);
 
 	for (unsigned i = bAnySelected ? 1 : nFirst; i < nLast; i++)
 	{
+		if (CheckCancel ())
+		{
+			bOK = FALSE;
+			break;
+		}
+
 		TEntry &Entry = Panel.pEntries[i];
 		if (bAnySelected && !Entry.bSelected)
 		{
@@ -1860,8 +2224,16 @@ boolean CFileManager::DeleteSelected (void)
 	}
 
 	EndBusy ();
-	snprintf (m_Message, sizeof m_Message, "Delete: %u item(s) %s", nDone,
-		  bOK ? "done" : "failed");
+	if (m_bBusyCancel)
+	{
+		snprintf (m_Message, sizeof m_Message, "Delete cancelled");
+	}
+	else
+	{
+		snprintf (m_Message, sizeof m_Message,
+			  "Delete: %u item(s) %s", nDone,
+			  bOK ? "done" : "failed");
+	}
 	m_nMessageFrames = 100;
 	LoadPanel (Panel);
 	return bOK;
@@ -2009,7 +2381,8 @@ boolean CFileManager::Tick (void)
 						  nResult, nRead);
 		if (nResult != FR_OK || nRead == 0)
 		{
-			if (nResult != FR_OK && IsUSBPath (m_OperationSourcePath))
+			if (nResult != FR_OK && IsStorageFailure (nResult)
+			    && IsUSBPath (m_OperationSourcePath))
 			{
 				m_bStorageError = TRUE;
 			}
@@ -2025,8 +2398,9 @@ boolean CFileManager::Tick (void)
 						  nResult, nWritten);
 		if (nResult != FR_OK || nWritten != nRead)
 		{
-			if (IsUSBPath (m_OperationDestinationPath)
-			    || IsUSBPath (m_OperationSourcePath))
+			if (IsStorageFailure (nResult)
+			    && (IsUSBPath (m_OperationDestinationPath)
+				|| IsUSBPath (m_OperationSourcePath)))
 			{
 				m_bStorageError = TRUE;
 			}
@@ -2229,16 +2603,24 @@ void CFileManager::DrawProgress (void)
 	}
 	m_pVideo->DrawText (nX + 10, nY + 10, m_ThemeLight, Line);
 
+	unsigned nPercent;
+	char Status[80];
 	if (m_bBusy)
 	{
-		return;
+		nPercent = m_nBusyTotal == 0 ? 100
+			 : (unsigned) ((uint64_t) m_nBusyDone * 100
+				       / m_nBusyTotal);
+		snprintf (Status, sizeof Status, "%u%%  %u/%u files",
+			  nPercent, m_nBusyDone, m_nBusyTotal);
+	}
+	else
+	{
+		nPercent = m_nOperationSize == 0 ? 100
+			 : (unsigned) ((uint64_t) m_nOperationDone * 100
+				       / m_nOperationSize);
+		snprintf (Status, sizeof Status, "%u%%  Esc cancel", nPercent);
 	}
 
-	unsigned nPercent = m_nOperationSize == 0 ? 100
-			  : (unsigned) ((uint64_t) m_nOperationDone * 100
-					/ m_nOperationSize);
-	char Status[64];
-	snprintf (Status, sizeof Status, "%u%%  Esc cancel", nPercent);
 	m_pVideo->DrawText (nX + 10, nY + 10 + m_nLineHeight,
 			    m_ThemeLight, Status);
 

@@ -162,6 +162,8 @@ public:
 	double GetFps (void);
 	void MenuOpened (void);
 	void MenuClosed (void);
+	void RecoverUSBStorage (void) override;
+	boolean ConsumeCancelRequest (void) override;
 
 private:
 	// Builds the configuration the emulation core needs from the settings.
