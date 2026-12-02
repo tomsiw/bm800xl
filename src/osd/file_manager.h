@@ -100,6 +100,7 @@ private:
 	void InvertSelection (void);
 	void EnterSelected (void);
 	void Page (int nDelta);
+	void SetCursorToPath (TPanel &Panel, const char *pPath);
 	void FormatTitle (const TPanel &Panel, char *pText, unsigned nSize) const;
 
 	boolean SelectedOrCursor (TPanel &Panel, unsigned &nFirst);

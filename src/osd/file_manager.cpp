@@ -618,6 +618,33 @@ void CFileManager::InvertSelection (void)
 	}
 }
 
+void CFileManager::SetCursorToPath (TPanel &Panel, const char *pPath)
+{
+	Panel.nCursor = 0;
+
+	if (pPath != 0 && pPath[0] != '\0')
+	{
+		for (unsigned i = 1; i < Panel.nCount; i++)
+		{
+			if (SamePath (Panel.pEntries[i].Path, pPath))
+			{
+				Panel.nCursor = i;
+				break;
+			}
+		}
+	}
+
+	unsigned nRows = VisibleRows ();
+	if (nRows == 0 || Panel.nCursor < nRows)
+	{
+		Panel.nTop = 0;
+	}
+	else
+	{
+		Panel.nTop = Panel.nCursor - nRows + 1;
+	}
+}
+
 void CFileManager::FormatTitle (const TPanel &Panel, char *pText,
 				unsigned nSize) const
 {
@@ -667,15 +694,19 @@ void CFileManager::EnterSelected (void)
 		{
 			if (Panel.AtrDirectory[0] == '\0')
 			{
+				char ExitedAtr[STORAGE_PATH_MAX];
+				CopyString (ExitedAtr, sizeof ExitedAtr, Panel.AtrPath);
 				delete Panel.pAtr;
 				Panel.pAtr = 0;
 				Panel.AtrPath[0] = '\0';
 				LoadPanel (Panel);
-				Panel.nCursor = 1 < Panel.nCount ? 1 : 0;
-				Panel.nTop = 0;
+				SetCursorToPath (Panel, ExitedAtr);
 				return;
 			}
 
+			char ExitedDirectory[ATR_PATH_MAX];
+			CopyString (ExitedDirectory, sizeof ExitedDirectory,
+				    Panel.AtrDirectory);
 			char Parent[ATR_PATH_MAX];
 			CopyString (Parent, sizeof Parent, Panel.AtrDirectory);
 			char *pSlash = strrchr (Parent, '/');
@@ -690,8 +721,7 @@ void CFileManager::EnterSelected (void)
 			CopyString (Panel.AtrDirectory,
 				    sizeof Panel.AtrDirectory, Parent);
 			LoadPanel (Panel);
-			Panel.nCursor = 1 < Panel.nCount ? 1 : 0;
-			Panel.nTop = 0;
+			SetCursorToPath (Panel, ExitedDirectory);
 			return;
 		}
 
@@ -700,7 +730,7 @@ void CFileManager::EnterSelected (void)
 			CopyString (Panel.AtrDirectory,
 				    sizeof Panel.AtrDirectory, Entry.Path);
 			LoadPanel (Panel);
-			Panel.nCursor = 1 < Panel.nCount ? 1 : 0;
+			Panel.nCursor = 0;
 			Panel.nTop = 0;
 		}
 		return;
@@ -714,11 +744,19 @@ void CFileManager::EnterSelected (void)
 			{
 				return;
 			}
+
+			char ExitedDirectory[STORAGE_PATH_MAX];
+			CopyString (ExitedDirectory, sizeof ExitedDirectory,
+				    Panel.Directory);
+			CopyString (Panel.Directory, sizeof Panel.Directory, Entry.Path);
+			LoadPanel (Panel);
+			SetCursorToPath (Panel, ExitedDirectory);
+			return;
 		}
 
 		CopyString (Panel.Directory, sizeof Panel.Directory, Entry.Path);
 		LoadPanel (Panel);
-		Panel.nCursor = 1 < Panel.nCount ? 1 : 0;
+		Panel.nCursor = 0;
 		Panel.nTop = 0;
 		return;
 	}
@@ -744,7 +782,7 @@ void CFileManager::EnterSelected (void)
 		CopyString (Panel.AtrPath, sizeof Panel.AtrPath, Entry.Path);
 		Panel.AtrDirectory[0] = '\0';
 		LoadPanel (Panel);
-		Panel.nCursor = 1 < Panel.nCount ? 1 : 0;
+		Panel.nCursor = 0;
 		Panel.nTop = 0;
 	}
 }
