@@ -8,6 +8,21 @@
 #include "file_manager.h"
 #include "version.h"
 
+/*
+ * The per-call filesystem tracing is a diagnostic switch, not a permanent
+ * feature.  It adds a flushed SD-card write to every f_* call, which changes
+ * the timing of the operation being observed.  Leave it off for normal builds
+ * and testing; set to 1 only when a filesystem trace is needed.
+ */
+#define FILE_MANAGER_TRACE	0
+
+#if FILE_MANAGER_TRACE
+#include "bootlog.h"
+#define FM_LOG(...)		CBootLog::Get ()->RecordRuntimef (__VA_ARGS__)
+#else
+#define FM_LOG(...)		((void) 0)
+#endif
+
 #include <circle/timer.h>
 #include <ff.h>
 
@@ -24,6 +39,15 @@
 static char ToLower (char c)
 {
 	return (c >= 'A' && c <= 'Z') ? (char) (c - 'A' + 'a') : c;
+}
+
+static boolean IsUSBPath (const char *pPath)
+{
+	return pPath != 0
+	       && ToLower (pPath[0]) == 'u'
+	       && ToLower (pPath[1]) == 's'
+	       && ToLower (pPath[2]) == 'b'
+	       && pPath[3] == ':';
 }
 
 static int CompareText (const char *pA, const char *pB)
@@ -96,6 +120,10 @@ CFileManager::CFileManager (void)
 	m_pOperationBuffer (0),
 	m_bBusy (FALSE),
 	m_nBusyDone (0),
+	m_bStorageError (FALSE),
+	m_bPendingActive (FALSE),
+	m_bPendingMove (FALSE),
+	m_nPendingCount (0),
 	m_nRepeatKey (ATARI_KEY_NONE),
 	m_nRepeatAtTicks (0),
 	m_nActive (0),
@@ -114,6 +142,7 @@ CFileManager::CFileManager (void)
 	m_OperationSourcePath[0] = '\0';
 	m_OperationDestinationPath[0] = '\0';
 	m_BusyName[0] = '\0';
+	memset (m_Pending, 0, sizeof m_Pending);
 	memset (m_Panels, 0, sizeof m_Panels);
 
 	for (unsigned i = 0; i < 2; i++)
@@ -176,6 +205,9 @@ void CFileManager::Open (void)
 	m_nActive = 0;
 	m_nMessageFrames = 0;
 	m_nRepeatKey = ATARI_KEY_NONE;
+	m_bPendingActive = FALSE;
+	m_nPendingCount = 0;
+	m_bStorageError = FALSE;
 
 	for (unsigned i = 0; i < 2; i++)
 	{
@@ -198,6 +230,8 @@ void CFileManager::Close (void)
 		FinishFileOperation (FALSE);
 	}
 	m_bConfirm = FALSE;
+	m_bPendingActive = FALSE;
+	m_nPendingCount = 0;
 	m_nRepeatKey = ATARI_KEY_NONE;
 
 	for (unsigned i = 0; i < 2; i++)
@@ -341,7 +375,9 @@ void CFileManager::LoadPanel (TPanel &Panel)
 		for (unsigned i = 0; i < nCount && i < ATR_MAX_ENTRIES; i++)
 		{
 			const TAtrFileEntry *pEntry = Panel.pAtr->GetEntry (Indices[i]);
-			if (pEntry == 0 || Panel.nCount >= Panel.nCapacity)
+			if (pEntry == 0 || Panel.nCount >= Panel.nCapacity
+			    || pEntry->Name[0] == '\0'
+			    || pEntry->Path[0] == '\0')
 			{
 				continue;
 			}
@@ -444,7 +480,16 @@ void CFileManager::LoadPanel (TPanel &Panel)
 		Entry.Kind = bDir ? FileKindDirectory : FileKindFile;
 
 		char Child[STORAGE_PATH_MAX];
-		CAtariStorage::MakePath (Child, sizeof Child, Panel.Directory, pName);
+		Child[0] = '\0';
+		if (!MakeChildPath (Child, sizeof Child, Panel.Directory, pName)
+		    || Child[0] == '\0')
+		{
+			FM_LOG (
+				"fm: listing path too long for %s", pName);
+			delete[] Entry.pName;
+			Entry.pName = 0;
+			continue;
+		}
 		CopyString (Entry.Path, sizeof Entry.Path, Child);
 
 		if (bDir)
@@ -481,7 +526,7 @@ unsigned CFileManager::VisibleRows (void) const
 	}
 
 	unsigned nTop = m_nHeaderHeight + 8 + m_nHeaderHeight;
-	unsigned nBottom = m_nHeight - m_nFooterHeight - 8;
+	unsigned nBottom = m_nHeight - m_nFooterHeight - m_nLineHeight - 8;
 
 	return nBottom > nTop ? (nBottom - nTop) / m_nRowPitch : 0;
 }
@@ -704,10 +749,67 @@ void CFileManager::EnterSelected (void)
 	}
 }
 
-void CFileManager::MakeChildPath (char *pPath, unsigned nSize,
-				  const char *pDir, const char *pName)
+boolean CFileManager::MakeChildPath (char *pPath, unsigned nSize,
+				     const char *pDir, const char *pName)
 {
+	pPath[0] = '\0';
 	CAtariStorage::MakePath (pPath, nSize, pDir, pName);
+	return pPath[0] != '\0';
+}
+
+boolean CFileManager::SamePath (const char *pA, const char *pB)
+{
+	if (pA == 0 || pB == 0)
+	{
+		return FALSE;
+	}
+
+	while (*pA != '\0' && *pB != '\0')
+	{
+		char a = *pA++;
+		char b = *pB++;
+		if (a >= 'A' && a <= 'Z') a = (char) (a - 'A' + 'a');
+		if (b >= 'A' && b <= 'Z') b = (char) (b - 'A' + 'a');
+		if (a != b)
+		{
+			return FALSE;
+		}
+	}
+
+	return *pA == '\0' && *pB == '\0';
+}
+
+boolean CFileManager::PathWithin (const char *pParent, const char *pChild)
+{
+	if (pParent == 0 || pChild == 0 || pParent[0] == '\0')
+	{
+		return FALSE;
+	}
+
+	const char *pA = pParent;
+	const char *pB = pChild;
+	while (*pA != '\0' && *pB != '\0')
+	{
+		char a = *pA++;
+		char b = *pB++;
+		if (a >= 'A' && a <= 'Z') a = (char) (a - 'A' + 'a');
+		if (b >= 'A' && b <= 'Z') b = (char) (b - 'A' + 'a');
+		if (a != b)
+		{
+			return FALSE;
+		}
+	}
+
+	if (*pA != '\0')
+	{
+		return FALSE;
+	}
+	if (*pB == '\0')
+	{
+		return TRUE;
+	}
+
+	return *pB == '/' || *pB == '\\';
 }
 
 const char *CFileManager::BaseName (const char *pPath)
@@ -722,16 +824,32 @@ const char *CFileManager::BaseName (const char *pPath)
 
 boolean CFileManager::CopyFile (const char *pSource, const char *pDestination)
 {
+	FM_LOG ("fm: CopyFile src=%s dst=%s",
+					  pSource, pDestination);
+	if (pSource == 0 || pDestination == 0
+	    || pSource[0] == '\0' || pDestination[0] == '\0')
+	{
+		FM_LOG ("fm: CopyFile empty path");
+		return FALSE;
+	}
+
 	FIL Source;
-	if (f_open (&Source, pSource, FA_READ) != FR_OK)
+	FM_LOG ("fm: f_open read %s", pSource);
+	FRESULT nResult = f_open (&Source, pSource, FA_READ);
+	FM_LOG ("fm: f_open read -> %d", nResult);
+	if (nResult != FR_OK)
 	{
 		return FALSE;
 	}
 
 	FIL Destination;
-	if (f_open (&Destination, pDestination,
-		    FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
+	FM_LOG ("fm: f_open write %s", pDestination);
+	nResult = f_open (&Destination, pDestination,
+			  FA_WRITE | FA_CREATE_ALWAYS);
+	FM_LOG ("fm: f_open write -> %d", nResult);
+	if (nResult != FR_OK)
 	{
+		FM_LOG ("fm: f_close source");
 		f_close (&Source);
 		return FALSE;
 	}
@@ -746,16 +864,26 @@ boolean CFileManager::CopyFile (const char *pSource, const char *pDestination)
 	while (bOK)
 	{
 		UINT nRead = 0;
-		if (f_read (&Source, pBuffer, FILE_MANAGER_COPY_CHUNK, &nRead) != FR_OK
-		    || nRead == 0)
+		FM_LOG ("fm: f_read chunk");
+		nResult = f_read (&Source, pBuffer, FILE_MANAGER_COPY_CHUNK, &nRead);
+		FM_LOG ("fm: f_read -> %d bytes=%u",
+						  nResult, nRead);
+		if (nResult != FR_OK || nRead == 0)
 		{
 			break;
 		}
 
 		UINT nWritten = 0;
-		if (f_write (&Destination, pBuffer, nRead, &nWritten) != FR_OK
-		    || nWritten != nRead)
+		FM_LOG ("fm: f_write %u", nRead);
+		nResult = f_write (&Destination, pBuffer, nRead, &nWritten);
+		FM_LOG ("fm: f_write -> %d written=%u",
+						  nResult, nWritten);
+		if (nResult != FR_OK || nWritten != nRead)
 		{
+			if (IsUSBPath (pDestination) || IsUSBPath (pSource))
+			{
+				m_bStorageError = TRUE;
+			}
 			bOK = FALSE;
 			break;
 		}
@@ -763,7 +891,25 @@ boolean CFileManager::CopyFile (const char *pSource, const char *pDestination)
 
 	delete[] pBuffer;
 
-	if (f_close (&Destination) != FR_OK)
+	boolean bUsbFailure = m_bStorageError
+			    && (IsUSBPath (pDestination) || IsUSBPath (pSource));
+	if (bUsbFailure)
+	{
+		/*
+		 * Do not close or unlink on a failed USB volume.  Each of those is
+		 * another mass-storage transfer and can be the call that wedges the
+		 * controller for good.  Drop the volume instead.
+		 */
+		if (!IsUSBPath (pSource))
+		{
+			f_close (&Source);
+		}
+		m_pStorage->InvalidateUSBVolume ();
+		return FALSE;
+	}
+
+	nResult = f_close (&Destination);
+	if (nResult != FR_OK)
 	{
 		bOK = FALSE;
 	}
@@ -772,7 +918,9 @@ boolean CFileManager::CopyFile (const char *pSource, const char *pDestination)
 
 	if (!bOK)
 	{
-		f_unlink (pDestination);
+		FM_LOG ("fm: f_unlink %s", pDestination);
+		nResult = f_unlink (pDestination);
+		FM_LOG ("fm: f_unlink -> %d", nResult);
 	}
 
 	return bOK;
@@ -781,15 +929,48 @@ boolean CFileManager::CopyFile (const char *pSource, const char *pDestination)
 boolean CFileManager::CopyDirectory (const char *pSource,
 				     const char *pDestination)
 {
-	FILINFO Existing;
-	if (f_mkdir (pDestination) != FR_OK
-	    && f_stat (pDestination, &Existing) != FR_OK)
+	FM_LOG ("fm: CopyDirectory src=%s dst=%s",
+					  pSource, pDestination);
+	if (pSource == 0 || pDestination == 0
+	    || pSource[0] == '\0' || pDestination[0] == '\0')
 	{
+		FM_LOG ("fm: CopyDirectory empty path");
+		return FALSE;
+	}
+	if (SamePath (pSource, pDestination))
+	{
+		FM_LOG ("fm: CopyDirectory source == destination");
+		return FALSE;
+	}
+	if (PathWithin (pSource, pDestination))
+	{
+		FM_LOG ("fm: CopyDirectory destination inside source");
 		return FALSE;
 	}
 
+	FILINFO Existing;
+	Existing.fattrib = 0;
+	FM_LOG ("fm: f_mkdir %s", pDestination);
+	FRESULT nResult = f_mkdir (pDestination);
+	FM_LOG ("fm: f_mkdir -> %d", nResult);
+	if (nResult != FR_OK)
+	{
+		FM_LOG ("fm: f_stat %s", pDestination);
+		nResult = f_stat (pDestination, &Existing);
+		FM_LOG ("fm: f_stat -> %d attr=0x%02x",
+						  nResult, Existing.fattrib);
+		if (nResult != FR_OK || (Existing.fattrib & AM_DIR) == 0)
+		{
+			FM_LOG ("fm: destination is not a directory");
+			return FALSE;
+		}
+	}
+
 	DIR Directory;
-	if (f_opendir (&Directory, pSource) != FR_OK)
+	FM_LOG ("fm: f_opendir %s", pSource);
+	nResult = f_opendir (&Directory, pSource);
+	FM_LOG ("fm: f_opendir -> %d", nResult);
+	if (nResult != FR_OK)
 	{
 		return FALSE;
 	}
@@ -797,9 +978,17 @@ boolean CFileManager::CopyDirectory (const char *pSource,
 	boolean bOK = TRUE;
 	FILINFO Info;
 
-	while (bOK && f_readdir (&Directory, &Info) == FR_OK
-	       && Info.fname[0] != '\0')
+	for (;;)
 	{
+		FM_LOG ("fm: f_readdir");
+		nResult = f_readdir (&Directory, &Info);
+		FM_LOG ("fm: f_readdir -> %d name=%s",
+						  nResult, Info.fname);
+		if (nResult != FR_OK || Info.fname[0] == '\0')
+		{
+			break;
+		}
+
 		if (strcmp (Info.fname, ".") == 0 || strcmp (Info.fname, "..") == 0)
 		{
 			continue;
@@ -807,10 +996,18 @@ boolean CFileManager::CopyDirectory (const char *pSource,
 
 		char Source[STORAGE_PATH_MAX];
 		char Destination[STORAGE_PATH_MAX];
-		MakeChildPath (Source, sizeof Source, pSource, Info.fname);
-		MakeChildPath (Destination, sizeof Destination, pDestination,
-			       Info.fname);
+		if (!MakeChildPath (Source, sizeof Source, pSource, Info.fname)
+		    || !MakeChildPath (Destination, sizeof Destination,
+				       pDestination, Info.fname))
+		{
+			FM_LOG (
+				"fm: path too long for %s", Info.fname);
+			bOK = FALSE;
+			break;
+		}
 
+		FM_LOG ("fm: child %s -> %s",
+						  Source, Destination);
 		if (Info.fattrib & AM_DIR)
 		{
 			bOK = CopyDirectory (Source, Destination);
@@ -820,16 +1017,37 @@ boolean CFileManager::CopyDirectory (const char *pSource,
 			bOK = CopyFile (Source, Destination);
 			BusyStep ();
 		}
+		if (!bOK)
+		{
+			FM_LOG (
+				"fm: child failed %s", Info.fname);
+			break;
+		}
 	}
 
-	f_closedir (&Directory);
+	FM_LOG ("fm: f_closedir");
+	nResult = f_closedir (&Directory);
+	FM_LOG ("fm: f_closedir -> %d", nResult);
+	FM_LOG ("fm: CopyDirectory done ok=%d", bOK);
 	return bOK;
 }
 
 boolean CFileManager::DeletePath (const char *pPath)
 {
+	FM_LOG ("fm: DeletePath %s", pPath);
+	if (pPath == 0 || pPath[0] == '\0')
+	{
+		FM_LOG ("fm: DeletePath empty path");
+		return FALSE;
+	}
+
 	FILINFO Info;
-	if (f_stat (pPath, &Info) != FR_OK)
+	Info.fattrib = 0;
+	FM_LOG ("fm: f_stat %s", pPath);
+	FRESULT nResult = f_stat (pPath, &Info);
+	FM_LOG ("fm: f_stat -> %d attr=0x%02x",
+					  nResult, Info.fattrib);
+	if (nResult != FR_OK)
 	{
 		return FALSE;
 	}
@@ -837,16 +1055,26 @@ boolean CFileManager::DeletePath (const char *pPath)
 	if ((Info.fattrib & AM_DIR) != 0)
 	{
 		DIR Directory;
-		if (f_opendir (&Directory, pPath) != FR_OK)
+		FM_LOG ("fm: f_opendir %s", pPath);
+		nResult = f_opendir (&Directory, pPath);
+		FM_LOG ("fm: f_opendir -> %d", nResult);
+		if (nResult != FR_OK)
 		{
 			return FALSE;
 		}
 
 		FILINFO Child;
 		boolean bOK = TRUE;
-		while (bOK && f_readdir (&Directory, &Child) == FR_OK
-		       && Child.fname[0] != '\0')
+		for (;;)
 		{
+			FM_LOG ("fm: f_readdir");
+			nResult = f_readdir (&Directory, &Child);
+			FM_LOG (
+				"fm: f_readdir -> %d name=%s", nResult, Child.fname);
+			if (nResult != FR_OK || Child.fname[0] == '\0')
+			{
+				break;
+			}
 			if (strcmp (Child.fname, ".") == 0
 			    || strcmp (Child.fname, "..") == 0)
 			{
@@ -854,19 +1082,34 @@ boolean CFileManager::DeletePath (const char *pPath)
 			}
 
 			char ChildPath[STORAGE_PATH_MAX];
-			MakeChildPath (ChildPath, sizeof ChildPath, pPath,
-				       Child.fname);
+			if (!MakeChildPath (ChildPath, sizeof ChildPath, pPath,
+					    Child.fname))
+			{
+				FM_LOG (
+					"fm: path too long for %s", Child.fname);
+				bOK = FALSE;
+				break;
+			}
 			bOK = DeletePath (ChildPath);
+			if (!bOK)
+			{
+				break;
+			}
 		}
 
-		f_closedir (&Directory);
+		FM_LOG ("fm: f_closedir");
+		nResult = f_closedir (&Directory);
+		FM_LOG ("fm: f_closedir -> %d", nResult);
 		if (!bOK)
 		{
 			return FALSE;
 		}
 	}
 
-	boolean bRemoved = f_unlink (pPath) == FR_OK;
+	FM_LOG ("fm: f_unlink %s", pPath);
+	nResult = f_unlink (pPath);
+	FM_LOG ("fm: f_unlink -> %d", nResult);
+	boolean bRemoved = nResult == FR_OK;
 	if (bRemoved)
 	{
 		BusyStep ();
@@ -876,12 +1119,14 @@ boolean CFileManager::DeletePath (const char *pPath)
 
 void CFileManager::BeginBusy (const char *pText)
 {
+	FM_LOG ("fm: BeginBusy %s", pText);
 	m_bBusy = TRUE;
 	m_nBusyDone = 0;
 	CopyString (m_BusyName, sizeof m_BusyName, pText);
 	Draw ();
 	if (m_pVideo != 0)
 	{
+		FM_LOG ("fm: BeginBusy Present");
 		m_pVideo->Present ();
 	}
 }
@@ -896,9 +1141,12 @@ void CFileManager::BusyStep (void)
 	m_nBusyDone++;
 	if ((m_nBusyDone % 3) == 0)
 	{
+		FM_LOG ("fm: BusyStep Draw %u",
+						  m_nBusyDone);
 		Draw ();
 		if (m_pVideo != 0)
 		{
+			FM_LOG ("fm: BusyStep Present");
 			m_pVideo->Present ();
 		}
 	}
@@ -906,6 +1154,7 @@ void CFileManager::BusyStep (void)
 
 void CFileManager::EndBusy (void)
 {
+	FM_LOG ("fm: EndBusy %u", m_nBusyDone);
 	m_bBusy = FALSE;
 	Draw ();
 }
@@ -914,21 +1163,35 @@ boolean CFileManager::StartFileOperation (const char *pSource,
 					   const char *pDestination,
 					   boolean bMove)
 {
-	if (m_bOperation || pSource == 0 || pDestination == 0)
+	if (m_bOperation || pSource == 0 || pDestination == 0
+	    || pSource[0] == '\0' || pDestination[0] == '\0')
 	{
 		return FALSE;
 	}
 
-	if (f_open (&m_OperationSource, pSource, FA_READ) != FR_OK)
+	m_bStorageError = FALSE;
+
+	FM_LOG ("fm: StartFileOperation src=%s dst=%s",
+					  pSource, pDestination);
+	FM_LOG ("fm: f_open read %s", pSource);
+	FRESULT nResult = f_open (&m_OperationSource, pSource, FA_READ);
+	FM_LOG ("fm: f_open read -> %d", nResult);
+	if (nResult != FR_OK)
 	{
 		return FALSE;
 	}
 
+	FM_LOG ("fm: f_size");
 	m_nOperationSize = f_size (&m_OperationSource);
+	FM_LOG ("fm: f_size -> %u", m_nOperationSize);
 
-	if (f_open (&m_OperationDestination, pDestination,
-		    FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
+	FM_LOG ("fm: f_open write %s", pDestination);
+	nResult = f_open (&m_OperationDestination, pDestination,
+			  FA_WRITE | FA_CREATE_ALWAYS);
+	FM_LOG ("fm: f_open write -> %d", nResult);
+	if (nResult != FR_OK)
 	{
+		FM_LOG ("fm: f_close source");
 		f_close (&m_OperationSource);
 		return FALSE;
 	}
@@ -936,8 +1199,10 @@ boolean CFileManager::StartFileOperation (const char *pSource,
 	m_pOperationBuffer = new u8[FILE_MANAGER_COPY_CHUNK];
 	if (m_pOperationBuffer == 0)
 	{
+		FM_LOG ("fm: f_close both after alloc failure");
 		f_close (&m_OperationSource);
 		f_close (&m_OperationDestination);
+		FM_LOG ("fm: f_unlink %s", pDestination);
 		f_unlink (pDestination);
 		return FALSE;
 	}
@@ -963,14 +1228,52 @@ void CFileManager::FinishFileOperation (boolean bCancelled)
 		return;
 	}
 
-	f_close (&m_OperationDestination);
-	f_close (&m_OperationSource);
+	FM_LOG ("fm: FinishFileOperation cancel=%d",
+					  bCancelled);
+
+	if (m_bStorageError)
+	{
+		/*
+		 * A failed USB transfer must not be followed by close, unlink or
+		 * relist traffic on that volume.  Invalidate it and leave the partial
+		 * destination alone.
+		 */
+		if (!IsUSBPath (m_OperationDestinationPath))
+		{
+			f_close (&m_OperationDestination);
+		}
+		if (!IsUSBPath (m_OperationSourcePath))
+		{
+			f_close (&m_OperationSource);
+		}
+		delete[] m_pOperationBuffer;
+		m_pOperationBuffer = 0;
+		m_pStorage->InvalidateUSBVolume ();
+
+		m_bOperation = FALSE;
+		m_bOperationCancel = FALSE;
+		snprintf (m_Message, sizeof m_Message,
+			  "USB storage error - operation stopped");
+		m_nMessageFrames = 100;
+		LoadPanel (m_Panels[0]);
+		LoadPanel (m_Panels[1]);
+		return;
+	}
+
+	FRESULT nResult = f_close (&m_OperationDestination);
+	FM_LOG ("fm: f_close destination -> %d", nResult);
+	FM_LOG ("fm: f_close source");
+	nResult = f_close (&m_OperationSource);
+	FM_LOG ("fm: f_close source -> %d", nResult);
 	delete[] m_pOperationBuffer;
 	m_pOperationBuffer = 0;
 
 	if (bCancelled)
 	{
-		f_unlink (m_OperationDestinationPath);
+		FM_LOG ("fm: f_unlink %s",
+						  m_OperationDestinationPath);
+		nResult = f_unlink (m_OperationDestinationPath);
+		FM_LOG ("fm: f_unlink -> %d", nResult);
 	}
 	else if (m_bOperationMove)
 	{
@@ -1016,6 +1319,57 @@ boolean CFileManager::SelectedOrCursor (TPanel &Panel, unsigned &nFirst)
 	return TRUE;
 }
 
+void CFileManager::ResumePending (void)
+{
+	if (!m_bPendingActive || m_nPendingCount == 0)
+	{
+		m_bPendingActive = FALSE;
+		return;
+	}
+
+	FM_LOG ("fm: ResumePending count=%u move=%d",
+					  m_nPendingCount, m_bPendingMove);
+	BeginBusy (m_bPendingMove ? "Moving files" : "Copying files");
+
+	unsigned nDone = 0;
+	boolean bOK = TRUE;
+	for (unsigned i = 0; i < m_nPendingCount; i++)
+	{
+		TPendingCopy &Item = m_Pending[i];
+		FM_LOG ("fm: pending %u %s -> %s",
+						  i, Item.Source, Item.Destination);
+		if (Item.bDirectory)
+		{
+			bOK = CopyDirectory (Item.Source, Item.Destination);
+		}
+		else
+		{
+			bOK = CopyFile (Item.Source, Item.Destination);
+			if (bOK && m_bPendingMove)
+			{
+				bOK = DeletePath (Item.Source);
+			}
+		}
+
+		if (!bOK)
+		{
+			FM_LOG ("fm: pending failed at %u", i);
+			break;
+		}
+		nDone++;
+		BusyStep ();
+	}
+
+	m_bPendingActive = FALSE;
+	EndBusy ();
+	snprintf (m_Message, sizeof m_Message, "%s: %u item(s) %s",
+		  m_bPendingMove ? "Move" : "Copy", nDone,
+		  bOK ? "done" : "failed");
+	m_nMessageFrames = 100;
+	LoadPanel (m_Panels[0]);
+	LoadPanel (m_Panels[1]);
+}
+
 boolean CFileManager::HandleConfirmation (int nKey)
 {
 	if (!m_bConfirm)
@@ -1026,6 +1380,11 @@ boolean CFileManager::HandleConfirmation (int nKey)
 	if (nKey == ATARI_KEY_RETURN)
 	{
 		m_bConfirm = FALSE;
+		if (m_bPendingActive)
+		{
+			ResumePending ();
+			return TRUE;
+		}
 		if (!StartFileOperation (m_ConfirmSource, m_ConfirmDestination,
 					 m_bConfirmMove))
 		{
@@ -1038,6 +1397,7 @@ boolean CFileManager::HandleConfirmation (int nKey)
 	if (nKey == ATARI_KEY_SPACE)
 	{
 		m_bConfirm = FALSE;
+		m_bPendingActive = FALSE;
 		snprintf (m_Message, sizeof m_Message, "Skipped %s",
 			  m_ConfirmName);
 		m_nMessageFrames = 100;
@@ -1047,6 +1407,7 @@ boolean CFileManager::HandleConfirmation (int nKey)
 	if (nKey == ATARI_KEY_ESCAPE)
 	{
 		m_bConfirm = FALSE;
+		m_bPendingActive = FALSE;
 		snprintf (m_Message, sizeof m_Message, "Cancelled");
 		m_nMessageFrames = 100;
 		return TRUE;
@@ -1057,6 +1418,7 @@ boolean CFileManager::HandleConfirmation (int nKey)
 
 boolean CFileManager::CopyFromAtr (void)
 {
+	m_bStorageError = FALSE;
 	TPanel &SourcePanel = m_Panels[m_nActive];
 	TPanel &DestinationPanel = m_Panels[m_nActive == 0 ? 1 : 0];
 
@@ -1105,11 +1467,24 @@ boolean CFileManager::CopyFromAtr (void)
 		}
 
 		char Destination[STORAGE_PATH_MAX];
-		MakeChildPath (Destination, sizeof Destination,
-			       DestinationPanel.Directory, Entry.pName);
+		if (!MakeChildPath (Destination, sizeof Destination,
+				    DestinationPanel.Directory, Entry.pName)
+		    || Destination[0] == '\0')
+		{
+			EndBusy ();
+			snprintf (m_Message, sizeof m_Message,
+				  "Destination path is too long");
+			m_nMessageFrames = 100;
+			return FALSE;
+		}
 
 		FILINFO Existing;
-		if (f_stat (Destination, &Existing) == FR_OK)
+		Existing.fattrib = 0;
+		FM_LOG ("fm: f_stat %s", Destination);
+		FRESULT nResult = f_stat (Destination, &Existing);
+		FM_LOG ("fm: f_stat -> %d attr=0x%02x",
+						  nResult, Existing.fattrib);
+		if (nResult == FR_OK)
 		{
 			EndBusy ();
 			snprintf (m_Message, sizeof m_Message, "%s exists", Entry.pName);
@@ -1144,6 +1519,7 @@ boolean CFileManager::CopyOrMove (boolean bMove)
 		return TRUE;
 	}
 
+	m_bStorageError = FALSE;
 	TPanel &SourcePanel = m_Panels[m_nActive];
 	TPanel &DestinationPanel = m_Panels[m_nActive == 0 ? 1 : 0];
 
@@ -1216,10 +1592,19 @@ boolean CFileManager::CopyOrMove (boolean bMove)
 		}
 
 		char Destination[STORAGE_PATH_MAX];
-		MakeChildPath (Destination, sizeof Destination,
-			       DestinationPanel.Directory, Entry.pName);
+		if (!MakeChildPath (Destination, sizeof Destination,
+				    DestinationPanel.Directory, Entry.pName)
+		    || Destination[0] == '\0')
+		{
+			EndBusy ();
+			snprintf (m_Message, sizeof m_Message,
+				  "Destination path is too long");
+			m_nMessageFrames = 100;
+			bAll = FALSE;
+			break;
+		}
 
-		if (strcmp (Entry.Path, Destination) == 0)
+		if (SamePath (Entry.Path, Destination))
 		{
 			EndBusy ();
 			snprintf (m_Message, sizeof m_Message,
@@ -1228,34 +1613,103 @@ boolean CFileManager::CopyOrMove (boolean bMove)
 			bAll = FALSE;
 			break;
 		}
-
-		FILINFO Existing;
-		if (f_stat (Destination, &Existing) == FR_OK)
+		if (Entry.Kind == FileKindDirectory
+		    && PathWithin (Entry.Path, Destination))
 		{
 			EndBusy ();
-			if (Entry.Kind == FileKindDirectory
-			    || (Existing.fattrib & AM_DIR) != 0)
-			{
-				snprintf (m_Message, sizeof m_Message,
-					  "%s exists", Entry.pName);
-				m_nMessageFrames = 100;
-				bAll = FALSE;
-				break;
-			}
-
-			CopyString (m_ConfirmSource, sizeof m_ConfirmSource,
-				    Entry.Path);
-			CopyString (m_ConfirmDestination,
-				    sizeof m_ConfirmDestination, Destination);
-			CopyString (m_ConfirmName, sizeof m_ConfirmName,
-				    Entry.pName);
-			m_bConfirm = TRUE;
-			m_bConfirmMove = bMove;
 			snprintf (m_Message, sizeof m_Message,
-				  "%s exists  Enter=overwrite Space=skip Esc=cancel",
-				  Entry.pName);
-			m_nMessageFrames = 0;
-			return FALSE;
+				  "Destination is inside the source directory");
+			m_nMessageFrames = 100;
+			bAll = FALSE;
+			break;
+		}
+
+		FILINFO Existing;
+		Existing.fattrib = 0;
+		FM_LOG ("fm: f_stat %s", Destination);
+		FRESULT nResult = f_stat (Destination, &Existing);
+		FM_LOG ("fm: f_stat -> %d attr=0x%02x",
+						  nResult, Existing.fattrib);
+		boolean bDestinationExists = nResult == FR_OK;
+		if (bDestinationExists)
+		{
+			if (Entry.Kind == FileKindDirectory)
+			{
+				if ((Existing.fattrib & AM_DIR) == 0)
+				{
+					EndBusy ();
+					snprintf (m_Message, sizeof m_Message,
+						  "%s is not a directory",
+						  Entry.pName);
+					m_nMessageFrames = 100;
+					bAll = FALSE;
+					break;
+				}
+				/* Directory merge is allowed. */
+			}
+			else
+			{
+				if ((Existing.fattrib & AM_DIR) != 0)
+				{
+					EndBusy ();
+					snprintf (m_Message, sizeof m_Message,
+						  "%s is a directory", Entry.pName);
+					m_nMessageFrames = 100;
+					bAll = FALSE;
+					break;
+				}
+
+				m_nPendingCount = 0;
+				if (nSelected > 1)
+				{
+					for (unsigned j = i;
+					     j < SourcePanel.nCount
+					     && m_nPendingCount < FILE_MANAGER_MAX_PENDING;
+					     j++)
+					{
+						if (!SourcePanel.pEntries[j].bSelected)
+						{
+							continue;
+						}
+						TPendingCopy &Pending =
+							m_Pending[m_nPendingCount];
+						if (!MakeChildPath (Pending.Source,
+								    sizeof Pending.Source,
+								    SourcePanel.Directory,
+								    SourcePanel.pEntries[j].pName)
+						    || !MakeChildPath (Pending.Destination,
+								       sizeof Pending.Destination,
+								       DestinationPanel.Directory,
+								       SourcePanel.pEntries[j].pName))
+						{
+							m_nPendingCount = 0;
+							break;
+						}
+						CopyString (Pending.Name, sizeof Pending.Name,
+							    SourcePanel.pEntries[j].pName);
+						Pending.bDirectory =
+							SourcePanel.pEntries[j].Kind
+							== FileKindDirectory;
+						m_nPendingCount++;
+					}
+				}
+				m_bPendingActive = m_nPendingCount > 0;
+				m_bPendingMove = bMove;
+
+				CopyString (m_ConfirmSource, sizeof m_ConfirmSource,
+					    Entry.Path);
+				CopyString (m_ConfirmDestination,
+					    sizeof m_ConfirmDestination, Destination);
+				CopyString (m_ConfirmName, sizeof m_ConfirmName,
+					    Entry.pName);
+				m_bConfirm = TRUE;
+				m_bConfirmMove = bMove;
+				snprintf (m_Message, sizeof m_Message,
+					  "%s exists  Enter=overwrite Space=skip Esc=cancel",
+					  Entry.pName);
+				m_nMessageFrames = 0;
+				return FALSE;
+			}
 		}
 
 		boolean bOK;
@@ -1315,6 +1769,7 @@ boolean CFileManager::DeleteSelected (void)
 		return TRUE;
 	}
 
+	m_bStorageError = FALSE;
 	TPanel &Panel = m_Panels[m_nActive];
 	if (Panel.pAtr != 0)
 	{
@@ -1505,19 +1960,34 @@ boolean CFileManager::Tick (void)
 		}
 
 		UINT nRead = 0;
-		if (f_read (&m_OperationSource, m_pOperationBuffer, nWanted,
-			    &nRead) != FR_OK
-		    || nRead == 0)
+		FM_LOG ("fm: f_read %u", nWanted);
+		FRESULT nResult = f_read (&m_OperationSource, m_pOperationBuffer,
+					  nWanted, &nRead);
+		FM_LOG ("fm: f_read -> %d bytes=%u",
+						  nResult, nRead);
+		if (nResult != FR_OK || nRead == 0)
 		{
+			if (nResult != FR_OK && IsUSBPath (m_OperationSourcePath))
+			{
+				m_bStorageError = TRUE;
+			}
 			FinishFileOperation (m_nOperationDone == 0);
 			return TRUE;
 		}
 
 		UINT nWritten = 0;
-		if (f_write (&m_OperationDestination, m_pOperationBuffer, nRead,
-			     &nWritten) != FR_OK
-		    || nWritten != nRead)
+		FM_LOG ("fm: f_write %u", nRead);
+		nResult = f_write (&m_OperationDestination, m_pOperationBuffer,
+				   nRead, &nWritten);
+		FM_LOG ("fm: f_write -> %d written=%u",
+						  nResult, nWritten);
+		if (nResult != FR_OK || nWritten != nRead)
 		{
+			if (IsUSBPath (m_OperationDestinationPath)
+			    || IsUSBPath (m_OperationSourcePath))
+			{
+				m_bStorageError = TRUE;
+			}
 			FinishFileOperation (TRUE);
 			return TRUE;
 		}
@@ -1572,7 +2042,8 @@ void CFileManager::DrawPanel (TPanel &Panel, unsigned x)
 
 	unsigned nWidth = PanelWidth ();
 	unsigned nY = m_nY + m_nHeaderHeight + 8;
-	unsigned nHeight = m_nHeight - m_nHeaderHeight - m_nFooterHeight - 16;
+	unsigned nHeight = m_nHeight - m_nHeaderHeight - m_nFooterHeight
+			 - m_nLineHeight - 16;
 
 	TAtariColor Frame = Panel.bActive ? m_ThemeLight : ATARI_COLOR_GREY;
 	TAtariColor PanelColor = m_ThemeDark;

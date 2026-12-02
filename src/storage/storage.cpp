@@ -133,6 +133,15 @@ boolean CAtariStorage::RefreshUserVolume (void)
 	return m_bUserVolume != bWasAvailable;
 }
 
+void CAtariStorage::InvalidateUSBVolume (void)
+{
+	if (m_bUserVolume)
+	{
+		f_mount (0, STORAGE_VOLUME_USER, 0);
+		m_bUserVolume = FALSE;
+	}
+}
+
 /* Compares the first N characters of two strings, ignoring case. */
 static boolean EqualsIgnoreCase (const char *pA, const char *pB, unsigned nLength);
 

@@ -135,6 +135,14 @@ public:
 	 */
 	boolean RefreshUserVolume (void);
 
+	/*
+	 * Drops the USB volume after an unrecoverable transfer failure.
+	 *
+	 * Keeps the file manager from issuing close/unlink/relist operations at a
+	 * drive whose controller has already reported a failed transfer.
+	 */
+	void InvalidateUSBVolume (void);
+
 	/* The directory settings and save states are kept in, e.g. "SD:/ATARI". */
 	const char *GetSystemDirectory (void) const	{ return m_SystemDirectory; }
 

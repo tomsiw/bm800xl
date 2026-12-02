@@ -17,6 +17,7 @@
 #include <ff.h>
 
 #define FILE_MANAGER_SOURCES	2
+#define FILE_MANAGER_MAX_PENDING	64
 
 class CFileManager
 {
@@ -108,6 +109,7 @@ private:
 				    boolean bMove);
 	void FinishFileOperation (boolean bCancelled);
 	boolean HandleConfirmation (int nKey);
+	void ResumePending (void);
 	void BeginBusy (const char *pText);
 	void BusyStep (void);
 	void EndBusy (void);
@@ -118,8 +120,10 @@ private:
 
 	static int CompareEntries (const void *pA, const void *pB);
 	static const char *BaseName (const char *pPath);
-	static void MakeChildPath (char *pPath, unsigned nSize, const char *pDir,
-				   const char *pName);
+	static boolean MakeChildPath (char *pPath, unsigned nSize,
+				      const char *pDir, const char *pName);
+	static boolean SamePath (const char *pA, const char *pB);
+	static boolean PathWithin (const char *pParent, const char *pChild);
 
 private:
 	CAtariVideoOut	*m_pVideo;
@@ -162,7 +166,22 @@ private:
 	/* Coarse progress for synchronous directory/multi-item work. */
 	boolean		m_bBusy;
 	unsigned	m_nBusyDone;
+	boolean		m_bStorageError;
 	char		m_BusyName[64];
+
+	/* Multi-selection copy continued after an overwrite confirmation. */
+	struct TPendingCopy
+	{
+		char	Source[STORAGE_PATH_MAX];
+		char	Destination[STORAGE_PATH_MAX];
+		char	Name[STORAGE_NAME_MAX];
+		boolean	bDirectory;
+	};
+
+	boolean		m_bPendingActive;
+	boolean		m_bPendingMove;
+	unsigned	m_nPendingCount;
+	TPendingCopy	m_Pending[FILE_MANAGER_MAX_PENDING];
 
 	/* Held navigation key, for auto-repeat. */
 	int		m_nRepeatKey;

@@ -16,6 +16,17 @@
 
 static const char FromBootLog[] = "boot";
 
+/*
+ * Re-entrancy guard for the runtime log.
+ *
+ * ATARI_VFS_Write/Flush report their own failures through ATARI_RuntimeLog,
+ * which comes back here.  Without this guard a failed log flush would log its
+ * own failure, flush again, fail again -- an infinite recursion on the first
+ * attempted log write.  Nested records are dropped; the outer write is already
+ * in progress and cannot make progress from a nested one.
+ */
+static boolean s_bWritingRuntime = FALSE;
+
 CBootLog *CBootLog::s_pThis = 0;
 
 /*
@@ -183,10 +194,12 @@ void CBootLog::WriteToFile (const char *pLine)
 
 void CBootLog::WriteToRuntimeFile (const char *pLine)
 {
-	if (m_pRuntimeFile == 0 || pLine == 0)
+	if (m_pRuntimeFile == 0 || pLine == 0 || s_bWritingRuntime)
 	{
 		return;
 	}
+
+	s_bWritingRuntime = TRUE;
 
 	/*
 	 * Written and flushed one line at a time, for the same reason as the boot
@@ -196,6 +209,8 @@ void CBootLog::WriteToRuntimeFile (const char *pLine)
 	ATARI_VFS_Write (pLine, 1, strlen (pLine), m_pRuntimeFile);
 	ATARI_VFS_Write ("\r\n", 1, 2, m_pRuntimeFile);
 	ATARI_VFS_Flush (m_pRuntimeFile);
+
+	s_bWritingRuntime = FALSE;
 }
 
 void CBootLog::RecordRuntime (const char *pMessage)
