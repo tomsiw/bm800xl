@@ -593,6 +593,10 @@ void CFileManager::ToggleSelection (void)
 	TEntry &Entry = Panel.pEntries[Panel.nCursor];
 	if (strcmp (Entry.pName, "..") == 0)
 	{
+		if (Panel.nCursor + 1 < Panel.nCount)
+		{
+			MoveCursor (1);
+		}
 		return;
 	}
 
