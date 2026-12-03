@@ -479,6 +479,43 @@ See [Joysticks](joystick.md#keyboard-rollover-and-ghosting) for the background.
 
 ---
 
+## The file manager stops with a USB storage error
+
+The file manager writes directly to the FAT file system. A slow or poor-quality
+USB drive can fail under the sustained writes of a multi-file copy, move or
+delete, especially once several hundred files are involved.
+
+The operation stops and the menu shows:
+
+```text
+USB storage error - operation stopped
+```
+
+The runtime log may contain:
+
+```text
+umsd: CSW transfer failed
+umsd: TryWrite failed
+```
+
+These are USB mass-storage transport failures, not a file-manager limit. The
+emulator aborts the operation and tries to re-enumerate the USB device, but a
+drive whose controller has stopped responding may need a power cycle before it
+works again.
+
+Things to check:
+
+1. Try a different USB drive and cable.
+2. Use a powered hub if the Pi's USB supply is marginal.
+3. Run a filesystem check on the drive on a PC before using it again.
+4. Copy in smaller batches, and keep a backup of irreplaceable files.
+
+The progress display counts the files in the selected directories before the
+operation starts. That pre-scan adds time for a large tree on a slow drive, but
+it is not the cause of the transport failure.
+
+---
+
 ## No disk, cartridge or cassette images are found
 
 1. **Is the USB drive plugged in?** The file browser says "No USB drive detected"

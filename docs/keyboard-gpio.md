@@ -116,9 +116,9 @@ make it +5 V, which the Pico cannot tolerate.
   outputs limit current if a row is accidentally shorted, and 10 kΩ pull-ups on
   columns/console inputs help with a long ribbon. These are wiring measures,
   not voltage protection.
-- SHIFT, CONTROL and BREAK are **separate switches**, not matrix cells.  Their
-  RSC common and signal lines still need verification; see the modifier section
-  below.
+- SHIFT, CONTROL and BREAK are **separate switches**, not matrix cells. Their
+  RSC common and signal lines are confirmed on the XL; the XE equivalents still
+  need verification. See the modifier section below.
 
 ### Connector orientation
 
@@ -152,12 +152,18 @@ The Pico sends the HID usage that the Pi's USB keyboard driver expects:
 | CAPS | Caps Lock |
 | ATARI / inverse | Num Lock |
 | Cursor keys | arrow keys |
+| TAB | Tab; SHIFT+Tab sets a tab stop, CONTROL+Tab clears one |
 | `<` / `>` | Shift+`,` / Shift+`.` |
+| SHIFT + `<` / `>` | Shift+Delete / Shift+Insert (delete/insert line) |
+| CONTROL + `<` / `>` | Shift+Escape / Insert (Clear / Insert) |
+| `,` / `.` | `,` / `.`; SHIFT gives `[` / `]` |
+| `+` | keypad `+`; SHIFT gives `\` |
 
 Ordinary matrix keys are mapped by position, so the Atari's own Shift handling
 still decides the character.
 
-`usbkeys.cfg` applies to the adapter, because the Pi sees it as a USB keyboard.
+The Pico defines the key map. In **ATARI keyboard** mode the Pi ignores
+`usbkeys.cfg`; in ordinary USB keyboard mode the file still applies.
 
 ## Status LED
 
@@ -201,7 +207,7 @@ GP4–GP11 was wrong; that pair is L.
 > GP3 and physical pin 14 is GP10; connecting those two produces **T**, not A.
 > For A use **GP5 (physical pin 7)** and **GP14 (physical pin 19)**.
 
-For uppercase A, add the assumed modifier connection:
+For uppercase A, add the modifier connection:
 
 ```text
 GP21 (RSC, ribbon 9)  ─────  GP7 (SHIFT, ribbon 8)
@@ -218,7 +224,8 @@ On the real 800XL keyboard these are **not matrix cells**. They are separate
 switches. The connector's pin 9 is labelled **RSC** and is their common; the
 service data places SHIFT on pin 8, CONTROL on pin 5 and BREAK on pin 1.
 
-The adapter now uses that assumption:
+The XL adapter uses the pairs below; the equivalent XE modifier pins are still
+assumed:
 
 | Modifier | Ribbon test pair | Pico test pair |
 |---|---|---|
@@ -228,9 +235,8 @@ The adapter now uses that assumption:
 
 The three signal pins are also matrix row outputs, so the firmware briefly
 stops driving them, pulls them up, drives RSC LOW, reads the modifiers, then
-restores the row outputs. This is an assumption that still needs hardware
-confirmation; the XE modifier pins are likewise assumed from the OUT-line
-equivalence.
+restores the row outputs. The XL SHIFT, CONTROL and BREAK pairs have been
+confirmed on real hardware; the equivalent XE modifier pins still need checking.
 
 
 The Pico project has its own CMake configuration and build instructions in
@@ -246,8 +252,8 @@ as a normal USB keyboard.
 
 ## Limitations
 
-- The firmware is built, but the XL/XE harnesses and key tables have not yet
-  been verified on real hardware.
+- The XL harness and key table have been verified on real hardware. The XE
+  harness and the XE modifier pins remain unverified.
 - A Pico W works, but its built-in LED is on the wireless chip and the build
   needs the CYW43/PIO support described in the project README.
 - The Pico adapter does not conflict with the 9-pin GPIO joystick ports or PWM
@@ -274,7 +280,8 @@ ROW7    F       H       D       -       CAPS      G         S       A
 `-` means no ordinary key at that intersection. SHIFT, CONTROL and BREAK are
 **not** matrix cells on the real keyboard; they are separate switches.  The
 logical matrix above is still used for the ordinary keys, with ROW0/COL0 at
-the physical OUT7/IN7 end of the connector.
+the physical OUT7/IN7 end of the connector. F1–F4 are fitted only on the
+1200XL; on a 600XL/800XL those intersections do nothing.
 
 `ATARI` is the inverse-video key. `CAPS` is the Atari Caps key; Shift+Caps is the
 CAPSLOCK code, exactly as on the machine.

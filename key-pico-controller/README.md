@@ -9,12 +9,11 @@ keyboard to the Pi. Select the emulator's **ATARI keyboard** mode
 
 ## Status
 
-Design and firmware. The basic matrix mapping has been checked against one
-800XL: **A is GP5–GP14** (ribbon 6–16) and **L is GP4–GP11** (ribbon 5–13).
-The separate SHIFT/CONTROL/BREAK path is implemented on the assumption that
-RSC is ribbon pin 9 and the switches are pins 8/5/1. The XE modifier mapping is
-assumed from the equivalent OUT lines. All of this still needs hardware
-verification.
+The XL harness and key table have been verified on a real 800XL: **A is
+GP5–GP14** (ribbon 6–16) and **L is GP4–GP11** (ribbon 5–13). The XL
+SHIFT, CONTROL and BREAK pins have also been confirmed. The XE harness and its
+modifier mapping remain unverified and are derived from the equivalent OUT
+lines.
 
 ## Ribbon-order wiring
 
@@ -147,10 +146,17 @@ serial port.
 | CAPS | Caps Lock |
 | ATARI / inverse | Num Lock |
 | Cursor keys | arrow keys |
+| TAB | Tab; SHIFT+Tab sets a tab stop, CONTROL+Tab clears one |
 | `<` / `>` | Shift+`,` / Shift+`.` |
+| SHIFT + `<` / `>` | Shift+Delete / Shift+Insert (delete/insert line) |
+| CONTROL + `<` / `>` | Shift+Escape / Insert (Clear / Insert) |
+| `,` / `.` | `,` / `.`; SHIFT gives `[` / `]` |
+| `+` | keypad `+`; SHIFT gives `\` |
 
 Ordinary matrix keys are sent as the HID usages that the Pi's existing USB
-keyboard mapping expects.
+keyboard mapping expects. The special cases above exist because the physical
+Atari positions do not correspond to the same PC legends. In ATARI keyboard
+mode the Pi uses this map directly and ignores `usbkeys.cfg`.
 
 ## Status LED and error codes
 

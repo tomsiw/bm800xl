@@ -216,6 +216,39 @@ of the eight themes above. The choice is kept for that OSD session; returning
 from a submenu does not re-randomise it, and the next opening picks again. No
 new colours are generated.
 
+### File manager
+
+**Other options → File manager** opens a two-panel browser for copying, moving and
+deleting files between `SD:/USERDATA` and the USB drive. The active panel follows
+the cursor; **Ctrl+1** and **Ctrl+2** choose which panel is the source. Use
+**Tab** to switch panels, **Enter** to open a directory, **Space** to select
+entries, and **`*`** to invert the selection. The `..` row goes up one level.
+
+Copy and move operations can span the two panels and recurse through
+directories. Existing destinations ask for confirmation. Multi-file operations
+show a file-count progress bar, and **Escape** cancels the operation.
+
+**USB storage warning:** the file manager writes directly to the FAT file
+system. Slow or poor-quality USB drives can fail under sustained write load,
+especially when copying or deleting hundreds of files or several directories.
+Typical symptoms are a stopped operation with `USB storage error - operation
+stopped`, and runtime-log lines such as:
+
+```text
+umsd: CSW transfer failed
+umsd: TryWrite failed
+```
+
+The emulator tries to abort the operation and re-enumerate the USB device, but a
+drive whose controller has stopped responding may need the Pi switched off and
+on again. Use a good-quality drive, a powered hub if the Pi's USB supply is
+marginal, and keep a backup of anything irreplaceable. Do not remove the drive
+while an operation is running.
+
+The progress bar needs a total file count, so a large directory tree is scanned
+once before a copy or delete starts. That pre-scan can take noticeable time on a
+slow USB drive.
+
 ### Updating the emulator from USB
 
 The emulator can replace its own kernel image from a USB drive. This is the
