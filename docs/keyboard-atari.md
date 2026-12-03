@@ -9,11 +9,44 @@ keyboard.
 > supported.** The only supported way to use a real Atari keyboard is the Pico
 > adapter. The old direct-GPIO wiring is not documented here.
 
-The Pico adapter uses **no Pi GPIO pins**, so it conflicts with neither the two
-9-pin joystick ports nor PWM audio. It works the same on every supported Pi
-model.
+The Pico adapter uses **no pins on the host Raspberry Pi's 40-pin GPIO
+header**; it connects to the Pi only by USB. It therefore conflicts with neither
+the two 9-pin joystick ports nor PWM audio on that header, and works the same on
+every supported host Pi model.
 
 ---
+
+## A working XL adapter
+
+This is the adapter used to verify the XL wiring and the current Pico firmware
+against a real 800XL. It is built from a **generic edge connector**, not an
+Atari-specific replacement part, so the connector is not a perfect fit:
+
+- the connector has one more position than the ribbon cable;
+- the ribbon must be aligned carefully with the connector contacts, or the
+  wrong pin will be driven;
+- a small piece of plastic is inserted under the ribbon to hold the connection
+  firm.
+
+The connector carries the ribbon on one side, and individual wires are soldered
+to its pins and run to the Pico. The complete setup — XL keyboard, adapter, Pico
+and a Pi 3 running the emulator — was then tested with the firmware in this
+repository.
+
+![Generic connector and ribbon cable](keyboard-connector.jpg)
+*The generic connector with the ribbon cable attached. The extra position is
+visible beside the ribbon.*
+
+![Connector with soldered wires](keyboard-wiring.jpg)
+*The same connector with the wires soldered on and the plastic shim holding the
+ribbon against the contacts.*
+
+![Pico connected to the adapter](keyboard-pico.jpg)
+*The Pico wired to the adapter, ready to plug into the Pi.*
+
+> **Treat this as a bench adapter, not a permanent harness.** Check the ribbon
+> alignment and continuity before connecting the keyboard, and never connect a
+> powered Atari to a harness that also has the Pico attached.
 
 ## Hardware
 
@@ -257,7 +290,8 @@ as a normal USB keyboard.
 - A Pico W works, but its built-in LED is on the wireless chip and the build
   needs the CYW43/PIO support described in the project README.
 - The Pico adapter does not conflict with the 9-pin GPIO joystick ports or PWM
-  audio, because it uses no Pi GPIO.
+  audio, because it connects only by USB and uses no pins on the host Pi's
+  40-pin GPIO header.
 
 ---
 

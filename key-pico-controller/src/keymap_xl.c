@@ -1,7 +1,7 @@
 /*
  * keymap_xl.c -- Atari 600XL/800XL matrix-to-HID table.
  *
- * The matrix is the one documented in docs/keyboard-gpio.md.  A cell holds the
+ * The matrix is the one documented in docs/keyboard-atari.md.  A cell holds the
  * HID usage that the Pi's existing USB keyboard driver maps back to the Atari
  * key at that position.  SHIFT, CONTROL and BREAK are not cells: they are the
  * reserved intersections R3C1, R4C4 and R7C3 and are handled by the scanner.

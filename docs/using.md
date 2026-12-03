@@ -825,7 +825,7 @@ error message.
 With a real Atari keyboard connected through the **Pico adapter**, the keyboard
 appears as a USB keyboard: every key behaves as it does on the real machine, and
 **Shift+Help** opens the menu. See
-[connecting a real Atari keyboard](keyboard-gpio.md).
+[connecting a real Atari keyboard](keyboard-atari.md).
 
 ---
 

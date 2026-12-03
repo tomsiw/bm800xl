@@ -466,13 +466,13 @@ See [Joysticks](joystick.md#keyboard-rollover-and-ghosting) for the background.
    the Pi USB port is a host port.
 3. **Decode the LED.** A steady LED means no firmware error. A blinking pattern
    is an error code; see
-   [the Pico adapter status LED](keyboard-gpio.md#status-led).
+   [the Pico adapter status LED](keyboard-atari.md#status-led).
 4. **Check the GP20 strap.** Open selects XL; grounded selects XE.
 5. **Use the correct harness.** XL and XE have different ribbon pin functions;
    they are not interchangeable.
 6. **Check ground.** Connect the keyboard ground to Pico ground.
 7. **Check the matrix.** Verify with the bench test in
-   [the Pico adapter section](keyboard-gpio.md#bench-test-without-a-harness).
+   [the Pico adapter section](keyboard-atari.md#bench-test-without-a-harness).
 8. **Do not connect XE pin 1 (+5 V/LED) or pin 2 (LED) to the Pico.** With an
    isolated keyboard they are not live, but an in-circuit tap or a keyboard
    reconnected to the Atari can make them +5 V.

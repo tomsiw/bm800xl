@@ -271,7 +271,7 @@ second set of build products to cover no model that the 64-bit one does not.
 | [SD card setup](docs/sd-card-setup.md) | Exactly which files go where, and the `config.txt` needed |
 | [Using the emulator](docs/using.md) | OSD menu, settings file, snapshots, disk and cassette handling |
 | [Keyboard: USB](docs/keyboard-usb.md) | Complete USB key to Atari key mapping |
-| [Keyboard: a real Atari keyboard](docs/keyboard-gpio.md) | Pico USB adapter wiring and build |
+| [Keyboard: a real Atari keyboard](docs/keyboard-atari.md) | Pico USB adapter wiring and build |
 | [Joysticks](docs/joystick.md) | USB gamepads, and 9-pin Atari joysticks on GPIO |
 | [Architecture](docs/architecture.md) | How the pieces fit together, for anyone modifying it |
 | [Atari800 integration](docs/atari800-integration.md) | How the core is configured and the one change made to it |

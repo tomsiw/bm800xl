@@ -238,7 +238,8 @@ Select them with **F12 → Joysticks → Interface**, then switch the Pi off and
 
 > **Read [the pin budget](#the-pin-budget) before wiring.** The 9-pin ports and
 > the Pico keyboard adapter use different hardware, so they can be used at the
-> same time: the Pico adapter takes no Pi GPIO pins.
+> same time: the Pico adapter takes no pins on the host Pi's 40-pin GPIO header
+> and connects only by USB.
 
 ### How the port is wired
 

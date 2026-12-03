@@ -7,7 +7,7 @@ This is also the path used by the **Pico adapter** for a real Atari keyboard:
 the Pico scans the original keyboard and presents itself as a standard USB HID
 keyboard. Select **ATARI keyboard** (`KEYBOARD=1`) for that adapter; ordinary USB
 keyboards use `KEYBOARD=0`. See
-[connecting a real Atari keyboard](keyboard-gpio.md) for the adapter's wiring,
+[connecting a real Atari keyboard](keyboard-atari.md) for the adapter's wiring,
 build and special-key mapping.
 
 The driver reads the keyboard's **raw HID reports** rather than the translated
