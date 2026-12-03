@@ -189,12 +189,12 @@ public:
 };
 
 /*
- * Factories for the two keyboards.
+ * Factory for the USB keyboard, including the Pico adapter.
  *
- * Each returns NULL if the object itself could not be created; whether the
- * keyboard is actually usable is reported by Initialize().  They have C linkage
- * so that the symbol names do not depend on which translation unit defines
- * them.
+ * It returns NULL if the object itself could not be created; whether the
+ * keyboard is actually usable is reported by Initialize().  It has C linkage
+ * so that the symbol name does not depend on which translation unit defines
+ * it.
  *
  * This header is C++ only, so no __cplusplus guard is needed here, unlike
  * src/port/audio_out.h which the emulation layer also includes from C.
@@ -203,7 +203,6 @@ class CUSBHCIDevice;
 
 extern "C" {
 CAtariKeyboard *ATARI_CreateUSBKeyboard (CUSBHCIDevice *pUSBHCI);
-CAtariKeyboard *ATARI_CreateGPIOKeyboard (void);
 }
 
 #endif

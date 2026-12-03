@@ -381,9 +381,43 @@ void keyboard_build_report (keyboard_report_t *pReport)
 				continue;
 			}
 
-			AddKey (pReport, pKey->usage);
+			/*
+			 * A few matrix positions produce a different Atari function
+			 * with SHIFT or CONTROL than the PC key would:
+			 *
+			 *   SHIFT+,  -> [        SHIFT+.  -> ]
+			 *   SHIFT++  -> \        CONTROL+< -> Clear
+			 *   CONTROL+> -> Insert
+			 *
+			 * The Pi's built-in USB map already has exact HID strokes for
+			 * those functions, so send that stroke and remove the line
+			 * modifier that would otherwise turn it into something else.
+			 */
+			uint8_t nUsage = pKey->usage;
+			uint8_t nFlags = pKey->flags;
 
-			if (pKey->flags & KEY_FLAG_FORCE_SHIFT)
+			if (bControl && pKey->control_usage != 0)
+			{
+				nUsage = pKey->control_usage;
+				nFlags = pKey->control_flags;
+				nModifiers &= (uint8_t) ~KEYBOARD_MODIFIER_LEFTCTRL;
+				if (!(nFlags & KEY_FLAG_FORCE_SHIFT))
+				{
+					nModifiers &= (uint8_t) ~KEYBOARD_MODIFIER_LEFTSHIFT;
+				}
+			}
+			else if (bShift && pKey->shift_usage != 0)
+			{
+				nUsage = pKey->shift_usage;
+				if (!(pKey->flags & KEY_FLAG_SHIFT_KEEP))
+				{
+					nModifiers &= (uint8_t) ~KEYBOARD_MODIFIER_LEFTSHIFT;
+				}
+			}
+
+			AddKey (pReport, nUsage);
+
+			if (nFlags & KEY_FLAG_FORCE_SHIFT)
 			{
 				nModifiers |= KEYBOARD_MODIFIER_LEFTSHIFT;
 			}

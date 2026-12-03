@@ -10,12 +10,20 @@
 
 #include "keyboard.h"
 
-#define K(usage)		{ usage, 0, 0 }
-#define KS(usage)		{ usage, 0, KEY_FLAG_FORCE_SHIFT }
-#define KA(usage, arrow)	{ usage, arrow, 0 }
-#define KAS(usage, arrow)	{ usage, arrow, KEY_FLAG_FORCE_SHIFT }
-#define KH(usage)		{ usage, 0, KEY_FLAG_HELP }
-#define NONE			{ 0, 0, 0 }
+#define K(usage)		{ usage, 0, 0, 0, 0, 0 }
+#define KS(usage)		{ usage, 0, 0, 0, KEY_FLAG_FORCE_SHIFT, 0 }
+#define KA(usage, arrow)	{ usage, arrow, 0, 0, 0, 0 }
+#define KAS(usage, arrow)	{ usage, arrow, 0, 0, KEY_FLAG_FORCE_SHIFT, 0 }
+#define KSHIFT(usage, shifted)	{ usage, 0, shifted, 0, 0, 0 }
+#define KASHIFT(usage, arrow, shifted) \
+				{ usage, arrow, shifted, 0, 0, 0 }
+#define KCTRL(usage, control, cflags) \
+				{ usage, 0, 0, control, 0, cflags }
+#define KCTRLS(usage, control) \
+				{ usage, 0, 0, control, KEY_FLAG_FORCE_SHIFT, \
+				  KEY_FLAG_FORCE_SHIFT }
+#define KH(usage)		{ usage, 0, 0, 0, KEY_FLAG_HELP, 0 }
+#define NONE			{ 0, 0, 0, 0, 0, 0 }
 
 const key_def_t keymap_xl[KEYBOARD_ROWS][KEYBOARD_COLS] =
 {
@@ -23,7 +31,8 @@ const key_def_t keymap_xl[KEYBOARD_ROWS][KEYBOARD_COLS] =
 	{
 		K (HID_KEY_L), K (HID_KEY_J), K (HID_KEY_SEMICOLON),
 		K (HID_KEY_F1), K (HID_KEY_F2), K (HID_KEY_K),
-		KAS (HID_KEY_EQUAL, HID_KEY_ARROW_LEFT),
+		KASHIFT (HID_KEY_KEYPAD_ADD, HID_KEY_ARROW_LEFT,
+			 HID_KEY_BACKSLASH),
 		KA (HID_KEY_APOSTROPHE, HID_KEY_ARROW_RIGHT)
 	},
 	/* ROW1: O - P U Return I - = (COL1 unused, COL6 is Atari "-") */
@@ -47,7 +56,9 @@ const key_def_t keymap_xl[KEYBOARD_ROWS][KEYBOARD_COLS] =
 	},
 	/* ROW4: , Space . N CONTROL M / Atari (COL4 is reserved CONTROL) */
 	{
-		K (HID_KEY_COMMA), K (HID_KEY_SPACE), K (HID_KEY_PERIOD),
+		KSHIFT (HID_KEY_COMMA, HID_KEY_BRACKET_LEFT),
+		K (HID_KEY_SPACE),
+		KSHIFT (HID_KEY_PERIOD, HID_KEY_BRACKET_RIGHT),
 		K (HID_KEY_N), NONE, K (HID_KEY_M), K (HID_KEY_SLASH),
 		K (HID_KEY_NUM_LOCK)
 	},
@@ -61,7 +72,11 @@ const key_def_t keymap_xl[KEYBOARD_ROWS][KEYBOARD_COLS] =
 	{
 		K (HID_KEY_9), NONE, K (HID_KEY_0), K (HID_KEY_7),
 		K (HID_KEY_BACKSPACE), K (HID_KEY_8),
-		KS (HID_KEY_COMMA), KS (HID_KEY_PERIOD)
+		{ HID_KEY_COMMA, 0, HID_KEY_DELETE, HID_KEY_ESCAPE,
+		  KEY_FLAG_FORCE_SHIFT | KEY_FLAG_SHIFT_KEEP,
+		  KEY_FLAG_FORCE_SHIFT },
+		{ HID_KEY_PERIOD, 0, HID_KEY_INSERT, HID_KEY_INSERT,
+		  KEY_FLAG_FORCE_SHIFT | KEY_FLAG_SHIFT_KEEP, 0 }
 	},
 	/* ROW7: F H D BREAK Caps G S A (COL3 is reserved BREAK) */
 	{

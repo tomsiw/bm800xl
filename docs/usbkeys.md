@@ -27,8 +27,11 @@ first frame. A mapping cannot be changed while the machine runs: edit the file o
 a PC and restart the Pi.
 
 The file affects every USB keyboard attached at any time, including one plugged
-in later. A real Atari keyboard connected through the Pico adapter is a USB
-keyboard, so these mappings apply to it as well.
+in later. It applies only to **USB keyboard** mode (`KEYBOARD=0`). In **ATARI
+keyboard** mode (`KEYBOARD=1`) the key map comes from the Pico adapter's
+firmware, so `usbkeys.cfg` is ignored: the Pico presents a fixed standard HID
+keyboard and remapping those strokes on the Pi would change the real Atari
+layout.
 
 The card must be FAT32, the same as the rest of `SD:/ATARI`. The file may use
 LF or CRLF line endings; the emulator does not care which.

@@ -1010,6 +1010,22 @@ boolean CAtariKernel::InitializeAudio (void)
  */
 void CAtariKernel::LoadKeyboardMap (void)
 {
+	/*
+	 * ATARI keyboard mode is the Pico adapter: the keyboard map is fixed in
+	 * the Pico firmware, which presents a standard USB HID keyboard.  A
+	 * usbkeys.cfg written for an ordinary USB keyboard would remap those
+	 * standard strokes and break the Pico's layout, so it is deliberately
+	 * ignored here.
+	 */
+	if (m_Settings.nKeyboardMode == AtariKeyboardModePico)
+	{
+		m_pKeyboard->SetKeyMap (0, 0);
+		m_Logger.Write (FromKernel, LogNotice,
+				"ATARI keyboard: using the Pico map; "
+				"usbkeys.cfg is ignored");
+		return;
+	}
+
 	char Path[SETTINGS_PATH_MAX];
 	m_Storage.MakeSystemPath (Path, sizeof Path, "usbkeys.cfg");
 

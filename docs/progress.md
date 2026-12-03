@@ -67,7 +67,7 @@ src/
   main.cpp             entry point
   audio/audio_out.cpp  CAtariAudioDevice over CHDMISoundBaseDevice
   video/video_out.cpp  framebuffer, scaler, OSD drawing primitives
-  input/               usb_keyboard, usb_keymap, gpio_keyboard, usb_joystick, gpio_joystick
+  input/               usb_keyboard, usb_keymap, usb_joystick, gpio_joystick
   osd/osd_menu.cpp     the F12 menu
   port/                the C seam: platform.c, sound_bridge.c, vfs.c, atari_port.h
   storage/             FatFs volumes ("SD:", "USB:")

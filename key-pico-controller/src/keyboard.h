@@ -21,11 +21,15 @@ typedef struct
 {
 	uint8_t usage;
 	uint8_t arrow_usage;
+	uint8_t shift_usage;	/* used when the Atari SHIFT line is held */
+	uint8_t control_usage;	/* used when the Atari CONTROL line is held */
 	uint8_t flags;
+	uint8_t control_flags;	/* flags for control_usage */
 } key_def_t;
 
 #define KEY_FLAG_FORCE_SHIFT	0x01
 #define KEY_FLAG_HELP		0x02
+#define KEY_FLAG_SHIFT_KEEP	0x04	/* shift_usage keeps the HID Shift line */
 
 typedef struct
 {

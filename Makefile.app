@@ -77,7 +77,6 @@ MODULE_SRCS := \
 	src/input/usb_keyboard.cpp \
 	src/input/usb_keymap.cpp \
 	src/input/usb_key_reports.cpp \
-	src/input/gpio_keyboard.cpp \
 	src/input/joystick.cpp \
 	src/input/joystick_menu.cpp \
 	src/input/usb_joystick.cpp \
