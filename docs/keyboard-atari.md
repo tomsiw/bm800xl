@@ -16,21 +16,25 @@ every supported host Pi model.
 
 ---
 
-## A working XL adapter
+## A working XL/XE adapter
 
-This is the adapter used to verify the XL wiring and the current Pico firmware
-against a real 800XL. It is built from a **generic edge connector**, not an
-Atari-specific replacement part, so the connector is not a perfect fit:
+The same physical adapter was used to verify both the XL and XE wiring and the
+current Pico firmware against real keyboards. Only the wiring between the
+adapter and the Pico changed between the two tests.
 
-- the connector has one more position than the ribbon cable;
+It is built from a **generic 2.54 mm (0.1 inch) pitch, 2×25-pin edge connector**,
+not an Atari-specific replacement part. That connector is easy to obtain, and
+only one side of it is used. It is not a perfect fit:
+
+- one row has one more position than the ribbon cable;
 - the ribbon must be aligned carefully with the connector contacts, or the
   wrong pin will be driven;
 - a small piece of plastic is inserted under the ribbon to hold the connection
   firm.
 
 The connector carries the ribbon on one side, and individual wires are soldered
-to its pins and run to the Pico. The complete setup — XL keyboard, adapter, Pico
-and a Pi 3 running the emulator — was then tested with the firmware in this
+to its pins and run to the Pico. The first complete setup — XL keyboard, adapter,
+Pico and a Pi 3 running the emulator — was then tested with the firmware in this
 repository.
 
 ![Generic connector and ribbon cable](keyboard-connector.jpg)
@@ -44,16 +48,34 @@ ribbon against the contacts.*
 ![Pico connected to the adapter](keyboard-pico.jpg)
 *The Pico wired to the adapter, ready to plug into the Pi.*
 
-> **Treat this as a bench adapter, not a permanent harness.** Check the ribbon
-> alignment and continuity before connecting the keyboard, and never connect a
-> powered Atari to a harness that also has the Pico attached.
+### XE harness
+
+The XE keyboard uses the same Pico firmware and the same physical adapter;
+connecting **GP20 to GND** selects the XE profile, and the wires between the
+adapter and the Pico follow the XE ribbon order instead of the XL order.
+
+The first XE build left the shared modifier return — **GP21 to ribbon pin 20**
+(KR2/RSC) — unconnected. The matrix worked, but SHIFT, CONTROL and BREAK did not,
+because all three modifier switches return through that line. Connecting GP21 to
+pin 20 fixed all three.
+
+After that correction every XE key was exercised successfully, including SHIFT,
+CONTROL, BREAK and the console keys. The screen photo shows the XE setup typing
+through the emulator.
+
+![XE keyboard connected to the adapter](keyboard-xe-harness.jpg)
+*The XE keyboard and adapter connected to the Pi 3.*
+
+![Text typed on the XE keyboard](keyboard-xe-screen.jpg)
+*The emulator display after typing on the XE keyboard.*
 
 ## Hardware
 
 - Raspberry Pi Pico or Pico H — Pico W also works, but a plain Pico is simpler;
 - USB data cable from the Pico to the Pi;
 - a 24-pin breakout for the XL or XE ribbon;
-- separate **XL** and **XE** harnesses, because their pin functions differ.
+- the same breakout can be rewired for either keyboard; the pin functions
+  differ, so the wiring must match the profile.
 
 The Pico is powered from the Pi USB port. Do not power it from a separate supply
 while its USB port is connected to the Pi.
@@ -62,7 +84,7 @@ The adapter appears to the emulator as a normal USB keyboard. Select the
 **ATARI keyboard** mode (`KEYBOARD=1`) for the real Atari keyboard; the ordinary
 USB keyboard mode is `KEYBOARD=0`. No special Pi-side driver is required.
 
-## XL / 600XL / 800XL harness
+## 600XL / 800XL harness
 
 The harness follows ribbon order and skips the unused pins.
 
@@ -96,7 +118,7 @@ Connect **ribbon pin 18 to Pico GND**. Leave pins 19 and 24 unconnected.
 XL modifiers: SHIFT = GP7 (ribbon 8), CONTROL = GP4 (ribbon 5), BREAK = GP0
 (ribbon 1), all against RSC on GP21 (ribbon 9).
 
-## XE / 65XE / 130XE harness
+## 65XE / 130XE harness
 
 | Pico GPIO | Ribbon pin | Function |
 |---|---:|---|
@@ -121,22 +143,20 @@ XL modifiers: SHIFT = GP7 (ribbon 8), CONTROL = GP4 (ribbon 5), BREAK = GP0
 | GP18 | 23 | OPTION |
 | GP19 | 24 | RESET |
 | GP20 | — | profile strap: **connect to GND = XE** |
-| GP21 | 20 | RSC — common for SHIFT/CONTROL/BREAK (assumed) |
+| GP21 | 20 | RSC — common for SHIFT/CONTROL/BREAK |
 
 Connect **ribbon pin 3 to Pico GND**. Leave pins 1 (+5 V/LED supply) and 2 (LED)
 unconnected.
 
-XE modifier assumption: SHIFT = GP2 (ribbon 6), CONTROL = GP3 (ribbon 7),
-BREAK = GP9 (ribbon 13), all against RSC on GP21 (ribbon 20).
+XE modifiers: SHIFT = GP2 (ribbon 6), CONTROL = GP3 (ribbon 7), BREAK = GP9
+(ribbon 13), all against RSC on GP21 (ribbon 20).
 
 ### About the XE +5 V pin
 
 XE ribbon pin 1 is the supply for the keyboard's power LED, not a signal. With
 the single ribbon removed from the Atari and plugged into the Pico, it is not
-live; the Pico's 3.3 V scan is the only supply. Leave it unconnected anyway:
-an in-circuit tap, test clips on a keyboard inside a powered Atari, or
-reconnecting the keyboard to a powered Atari with the Pico still attached would
-make it +5 V, which the Pico cannot tolerate.
+live; the Pico's 3.3 V scan is the only supply. Leave it unconnected anyway, and
+do not connect Pico VBUS or any external 5 V supply to the ribbon.
 
 ## Electrical rules
 
@@ -257,8 +277,7 @@ On the real 800XL keyboard these are **not matrix cells**. They are separate
 switches. The connector's pin 9 is labelled **RSC** and is their common; the
 service data places SHIFT on pin 8, CONTROL on pin 5 and BREAK on pin 1.
 
-The XL adapter uses the pairs below; the equivalent XE modifier pins are still
-assumed:
+The XL and XE adapters use the pairs below:
 
 | Modifier | Ribbon test pair | Pico test pair |
 |---|---|---|
@@ -268,8 +287,8 @@ assumed:
 
 The three signal pins are also matrix row outputs, so the firmware briefly
 stops driving them, pulls them up, drives RSC LOW, reads the modifiers, then
-restores the row outputs. The XL SHIFT, CONTROL and BREAK pairs have been
-confirmed on real hardware; the equivalent XE modifier pins still need checking.
+restores the row outputs. The XL and XE SHIFT, CONTROL and BREAK pairs have all
+been confirmed on real hardware.
 
 
 The Pico project has its own CMake configuration and build instructions in
@@ -285,8 +304,7 @@ as a normal USB keyboard.
 
 ## Limitations
 
-- The XL harness and key table have been verified on real hardware. The XE
-  harness and the XE modifier pins remain unverified.
+- The XL and XE harnesses and key tables have been verified on real hardware.
 - A Pico W works, but its built-in LED is on the wireless chip and the build
   needs the CYW43/PIO support described in the project README.
 - The Pico adapter does not conflict with the 9-pin GPIO joystick ports or PWM
@@ -333,7 +351,8 @@ CAPSLOCK code, exactly as on the machine.
    once enumeration succeeds.
 2. If the LED blinks, decode the flash count with the table above.
 3. Check the GP20 strap: open for XL, grounded for XE.
-4. Confirm the correct XL or XE harness; the pin functions are not interchangeable.
+4. Confirm the wiring matches the selected XL or XE profile; the pin functions
+   are not interchangeable.
 5. Check that ribbon ground is connected to Pico ground.
 6. Verify one row is driven LOW at a time and that no row/column is shorted.
 7. Do not connect XE pin 1 (+5 V/LED) or pin 2 (LED) to the Pico.

@@ -9,18 +9,17 @@ keyboard to the Pi. Select the emulator's **ATARI keyboard** mode
 
 ## Status
 
-The XL harness and key table have been verified on a real 800XL: **A is
-GP5–GP14** (ribbon 6–16) and **L is GP4–GP11** (ribbon 5–13). The XL
-SHIFT, CONTROL and BREAK pins have also been confirmed. The XE harness and its
-modifier mapping remain unverified and are derived from the equivalent OUT
-lines.
+The XL and XE harnesses and key tables have been verified on real 800XL and
+XE keyboards: As an example **A is GP5–GP14** (ribbon 6–16) and **L is GP4–GP11**
+(ribbon 5–13). The XL and XE SHIFT, CONTROL and BREAK pins have also been
+confirmed.
 
 ## Ribbon-order wiring
 
 The connector pins are used in ribbon order, with the power/ground/unused pins
 skipped. `GP0..GP19` are signals; `GP20` selects the profile.
 
-### XL / 600XL / 800XL harness
+### 600XL / 800XL harness
 
 | Pico GPIO | Ribbon pin | Function |
 |---|---:|---|
@@ -54,7 +53,7 @@ XL modifiers: SHIFT = GP7 (ribbon 8), CONTROL = GP4 (ribbon 5), BREAK = GP0
 
 > XL pin 1 is **OUT1**, not +5 V.
 
-### XE / 65XE / 130XE harness
+### 65XE / 130XE harness
 
 | Pico GPIO | Ribbon pin | Function |
 |---|---:|---|
@@ -79,13 +78,13 @@ XL modifiers: SHIFT = GP7 (ribbon 8), CONTROL = GP4 (ribbon 5), BREAK = GP0
 | GP18 | 23 | OPTION |
 | GP19 | 24 | RESET |
 | GP20 | — | profile strap: connect to GND = XE |
-| GP21 | 20 | RSC — common for SHIFT/CONTROL/BREAK (assumed) |
+| GP21 | 20 | RSC — common for SHIFT/CONTROL/BREAK |
 
 Connect **ribbon pin 3 to Pico GND**. Leave pins 1 (+5 V/LED supply) and 2 (LED)
 unconnected.
 
-XE modifier assumption: SHIFT = GP2 (ribbon 6), CONTROL = GP3 (ribbon 7),
-BREAK = GP9 (ribbon 13), all against RSC on GP21 (ribbon 20).
+XE modifiers: SHIFT = GP2 (ribbon 6), CONTROL = GP3 (ribbon 7), BREAK = GP9
+(ribbon 13), all against RSC on GP21 (ribbon 20).
 
 ## Electrical notes
 
@@ -93,18 +92,16 @@ BREAK = GP9 (ribbon 13), all against RSC on GP21 (ribbon 20).
   the Pico's 3.3 V scan is the only supply in the system.
 - Drive only one row LOW at a time. The matrix has no diodes.
 - Rows are outputs; columns and console inputs use internal pull-ups.
-- Use separate XL and XE harnesses. Their pin functions are not interchangeable.
+- The same adapter can be rewired for XL or XE. Their pin functions are not
+  interchangeable, so the wiring must match the selected profile.
 - Connect the keyboard ground to Pico ground so the console switches have a
   common reference.
 
 > **About the XE +5 V pin.** XE ribbon pin 1 is the supply for the keyboard's
 > power LED, not a keyboard signal. With the single ribbon removed from the
 > Atari and plugged into the Pico harness, the Atari cannot power the keyboard,
-> so pin 1 is not live. Leave it unconnected anyway: a pass-through tap, test
-> clips on a keyboard still inside a powered Atari, or reconnecting the
-> keyboard to a powered Atari with the Pico still attached would make it +5 V,
-> and a Pico GPIO is not 5 V tolerant. Do not connect Pico VBUS or any external
-> 5 V supply to the ribbon either.
+> so pin 1 is not live. Leave it unconnected anyway, and do not connect Pico
+> VBUS or any external 5 V supply to the ribbon.
 
 ### Optional protection
 

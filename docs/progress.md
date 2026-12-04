@@ -289,7 +289,7 @@ carries this table; a commit cannot name its own hash.
 | `25b4280` | OSD themes were always fixed for a session, with no way to vary the look automatically | Added `OSD_THEME=RANDOM`: at each OSD opening it chooses one of the eight existing themes, avoiding an immediate repeat, and keeps it for that session.  Drawing uses a resolved active theme, so no new colours are generated. |
 | `1c9f256` | The Speedlink Competition Pro USB joystick was unrecognised and its attach details were not in the runtime log | Added the measured `ven40b-6533` mapping (axes 0/1, all four buttons as fire) and a runtime-log attach line naming the ID, report counts and selected mapping. |
 | `c7dc5f0` | The Android Competition Pro variant had no mapping | Added an explicitly unverified `ven79-181c` mapping from the SDL database: axes 0/1, fire on bits `0x1`, `0x2`, `0x8` and `0x10`. |
-| (this change) | A real Atari keyboard had to be wired directly to the Pi, consuming the GPIO header and conflicting with the 9-pin joystick ports | Added `key-pico-controller`, a Pico USB HID adapter that scans an XL or XE keyboard and presents it as a standard USB keyboard. Repurposed `KEYBOARD=1` as the ATARI keyboard mode, removed the direct-GPIO keyboard selection and documentation, added a built-in LED error-code display, and rewrote `docs/keyboard-atari.md` around the Pico path. Added the time-multiplexed RSC/SHIFT/CONTROL/BREAK path using the assumed XL pins 9/8/5/1 and equivalent XE lines.  Version bumped to 0.9.3. |
+| (this change) | A real Atari keyboard had to be wired directly to the Pi, consuming the GPIO header and conflicting with the 9-pin joystick ports | Added `key-pico-controller`, a Pico USB HID adapter that scans an XL or XE keyboard and presents it as a standard USB keyboard. Repurposed `KEYBOARD=1` as the ATARI keyboard mode, removed the direct-GPIO keyboard selection and documentation, added a built-in LED error-code display, and rewrote `docs/keyboard-atari.md` around the Pico path. Added the time-multiplexed RSC/SHIFT/CONTROL/BREAK path using the XL pins 9/8/5/1 and equivalent XE lines.  Version bumped to 0.9.3. |
 | (this commit) | Several documents still described the older menu labels, two-image SD layout, browser limit and configuration details | Reviewed the documentation against the current source: corrected the main OSD diagram and key table, `Screen`/`Save states` naming, Other options order, random-theme behaviour, runtime-log controls, Competition Pro variants, three-image SD layout and image sizes.  Version bumped to 0.9.2. |
 
 ---
@@ -564,17 +564,17 @@ and a **Pi Zero 2 W** (720p, monitor without audio).
 Verified: boot to BASIC; disk, cartridge and cassette mounting, and cassette
 reading at both standard and turbo timing; disk write-back from a read/write
 mount; settings applied at startup and persisted; crash marker recovery; menu
-navigation, including the power cycle; `STATIC_OSD=1`; sound; 49.8 fps PAL and
+navigation, including the power cycle; `STATIC_OSD=1`; sound, including on the
+Zero 2 W; 49.8 fps PAL and
 59.9 fps NTSC with nothing skipped; USB keyboard direct, and hot-plugged; USB
 gamepads — both a generic pad and a Switch Pro — attached before power-on and
-while running, with unplug, re-plug and swap; snapshots — save, save as new, load,
+while running, with unplug, re-plug and swap; the two 9-pin joystick ports; USB
+storage hot-plugging; snapshots — save, save as new, load,
 and erase from the Erase snapshot screen; the Joysticks screen — opening it,
 stepping the interface and the swap row, the footer messages, and the two-port
 order surviving a power cycle; the keyboard interface — `Joy1_*` keys moving `STICK(0)` while the rest of the keyboard still types, and a mapped key no longer typing its character.
 
-Not verified: the Pico keyboard adapter and its XL/XE harnesses, 9-pin GPIO
-joysticks, cassette writing, hot-plugging USB storage, sound on the Zero 2 W, the
-Pi 5.
+Not verified: cassette writing, the Pi 5.
 
 Verified since, on a Zero 2 W, a 3B, a 3B+, a 4 and a 400: every RAM
 configuration -- 64 / 128 / 192 / 320 (RAMBO) / 320 (Compy Shop) kB -- and NTSC
@@ -770,9 +770,7 @@ the frame loop, and the probe remains the tool for that kind of detail.
 3. **Pi 5 / Pi 500.**  The image builds but has never run, and it is the only
    platform whose page-flip branch has never executed.  Rebuild
    `kernel_2712.img` after any change.
-4. **Unverified on hardware.**  The Pico keyboard adapter and its XL/XE
-   harnesses, the 9-pin joysticks, hot plugging USB storage, cassette writing,
-   and sound on a Zero 2 W (the test display has no speakers).
+4. **Unverified on hardware.**  Cassette writing.
 5. **Stereo needs a restart.**  The channel count belongs to the open device, and
    reopening the HDMI sink hangs on this hardware.  Understanding why would
    unlock live stereo and sample-rate changes.
