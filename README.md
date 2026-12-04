@@ -427,7 +427,6 @@ permitted Circle patch; the ledger records why it was needed and its scope.
 
 - **Pi 5 (and Pi 500).** Its image builds and verifies, but it has never been
   run, and it is the only platform whose page-flip branch has never executed.
-- Cassette writing. Reading is verified for both standard and turbo tapes.
 
 ### A USB hub is not enumerated on the Zero 2 W
 

@@ -469,6 +469,10 @@ Disk and cassette images can be written to:
   on its entry to protect it; the row then says `[ro]`, and the tape keeps its
   position when the protection changes.
 
+After `CSAVE`, eject the cassette and insert it again before `CLOAD`. Saving
+leaves the tape at its end; ejecting closes and flushes the image, and inserting
+it again rewinds to the start.
+
 That menu entry is the only thing that decides. An ATR image can carry a
 write-protect flag of its own, in the last byte of its 16-byte header, and many
 images in circulation have it set; it is ignored here, so a disk mounted without

@@ -562,7 +562,8 @@ Everything below was verified on a **Pi 400** (720p, HDMI, monitor with speakers
 and a **Pi Zero 2 W** (720p, monitor without audio).
 
 Verified: boot to BASIC; disk, cartridge and cassette mounting, and cassette
-reading at both standard and turbo timing; disk write-back from a read/write
+reading at both standard and turbo timing; cassette writing; disk write-back
+from a read/write
 mount; settings applied at startup and persisted; crash marker recovery; menu
 navigation, including the power cycle; `STATIC_OSD=1`; sound, including on the
 Zero 2 W; 49.8 fps PAL and
@@ -574,7 +575,7 @@ and erase from the Erase snapshot screen; the Joysticks screen — opening it,
 stepping the interface and the swap row, the footer messages, and the two-port
 order surviving a power cycle; the keyboard interface — `Joy1_*` keys moving `STICK(0)` while the rest of the keyboard still types, and a mapped key no longer typing its character.
 
-Not verified: cassette writing, the Pi 5.
+Not verified: the Pi 5.
 
 Verified since, on a Zero 2 W, a 3B, a 3B+, a 4 and a 400: every RAM
 configuration -- 64 / 128 / 192 / 320 (RAMBO) / 320 (Compy Shop) kB -- and NTSC
@@ -770,11 +771,10 @@ the frame loop, and the probe remains the tool for that kind of detail.
 3. **Pi 5 / Pi 500.**  The image builds but has never run, and it is the only
    platform whose page-flip branch has never executed.  Rebuild
    `kernel_2712.img` after any change.
-4. **Unverified on hardware.**  Cassette writing.
-5. **Stereo needs a restart.**  The channel count belongs to the open device, and
+4. **Stereo needs a restart.**  The channel count belongs to the open device, and
    reopening the HDMI sink hangs on this hardware.  Understanding why would
    unlock live stereo and sample-rate changes.
-6. **OSD font licensing.**  `src/osd/atari_font.cpp` holds glyph shapes extracted
+5. **OSD font licensing.**  `src/osd/atari_font.cpp` holds glyph shapes extracted
    from an XL/XE OS image and compiled in; the ROMs are gitignored, these 128
    glyphs are not, so publishing the repository publishes them.  This is the one
    unresolved licensing exposure.
