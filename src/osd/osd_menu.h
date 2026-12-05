@@ -58,6 +58,13 @@ public:
 	// which would rewind the tape.
 	virtual boolean SetCassetteWriteProtect (boolean bReadOnly) = 0;
 
+	// Current tape position and length, in blocks, using 1-based positions.
+	virtual unsigned GetCassettePosition (void) = 0;
+	virtual unsigned GetCassetteSize (void) = 0;
+
+	// Moves the inserted cassette to a 1-based block position.
+	virtual boolean RewindCassette (unsigned nPosition) = 0;
+
 	/*
 	 * Does the inserted tape need a different SIO mode than the machine was built
 	 * with?  A tape is either standard (fast load, patched SIO) or turbo (real
@@ -300,6 +307,16 @@ private:
 	 */
 	void EjectSelection (void);
 
+	/*
+	 * Cassette rewind prompt.  It owns the numeric input while it is open and
+	 * keeps the OSD's text-input mode enabled so the keyboard can deliver
+	 * digits as characters.
+	 */
+	void OpenCassetteRewind (void);
+	void CloseCassetteRewind (void);
+	boolean HandleCassetteRewindKey (int nKey, char c);
+	void DrawCassetteRewind (void);
+
 	void OpenBrowser (TBrowseTarget Target);
 
 	/*
@@ -531,6 +548,13 @@ private:
 	// Transient message shown at the bottom, and how many frames are left
 	char m_Message[80];
 	unsigned m_nMessageFrames;
+
+	// Cassette rewind prompt: the target number, and whether the default has
+	// not yet been replaced by the first typed digit.
+	boolean m_bRewindPrompt;
+	boolean m_bRewindFresh;
+	char m_RewindInput[12];
+	char m_RewindError[48];
 
 	// Kernel update: scanned files, and how long the confirmation stays open.
 	CAtariUpdater m_Updater;

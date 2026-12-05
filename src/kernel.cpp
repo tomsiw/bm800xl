@@ -2341,6 +2341,21 @@ boolean CAtariKernel::SetCassetteWriteProtect (boolean bReadOnly)
 	return ATARI_SetCassetteWriteProtect (bReadOnly) ? TRUE : FALSE;
 }
 
+unsigned CAtariKernel::GetCassettePosition (void)
+{
+	return ATARI_GetCassettePosition ();
+}
+
+unsigned CAtariKernel::GetCassetteSize (void)
+{
+	return ATARI_GetCassetteSize ();
+}
+
+boolean CAtariKernel::RewindCassette (unsigned nPosition)
+{
+	return ATARI_RewindCassette (nPosition) ? TRUE : FALSE;
+}
+
 boolean CAtariKernel::CassetteModeMismatch (void)
 {
 	return ATARI_CassetteNeedsRebuild () ? TRUE : FALSE;

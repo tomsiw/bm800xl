@@ -8,7 +8,7 @@ Escape from the main screen, to close it.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v0.9.7                                               │
+│ BM800XL v0.9.8                                               │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -471,7 +471,10 @@ Disk and cassette images can be written to:
 
 After `CSAVE`, eject the cassette and insert it again before `CLOAD`. Saving
 leaves the tape at its end; ejecting closes and flushes the image, and inserting
-it again rewinds to the start.
+it again rewinds to the start. The **Rewind cassette** row in the Cassettes
+screen can do the same without ejecting: it shows the current position and asks
+for a target block, defaulting to 1. Type a number or accept the default with
+Enter; Escape cancels.
 
 That menu entry is the only thing that decides. An ATR image can carry a
 write-protect flag of its own, in the last byte of its 16-byte header, and many

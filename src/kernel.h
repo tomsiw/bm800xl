@@ -134,6 +134,9 @@ public:
 	boolean MountCartridge (const char *pPath);
 	boolean MountCassette (const char *pPath, boolean bReadOnly);
 	boolean SetCassetteWriteProtect (boolean bReadOnly);
+	unsigned GetCassettePosition (void);
+	unsigned GetCassetteSize (void);
+	boolean RewindCassette (unsigned nPosition);
 	boolean CassetteModeMismatch (void);
 	const char *GetCassetteModeMessage (void);
 	boolean SaveSnapshot (const char *pPath);

@@ -712,6 +712,16 @@ const char *ATARI_CassetteModeMessage(void);
  */
 int ATARI_SetCassetteWriteProtect(int read_only);
 
+/* Current cassette position and length, in 1-based blocks. */
+unsigned ATARI_GetCassettePosition(void);
+unsigned ATARI_GetCassetteSize(void);
+
+/*
+ * Moves the inserted cassette to a 1-based block position.  Clamps to the
+ * tape's length; returns 0 when no cassette is inserted.
+ */
+int ATARI_RewindCassette(unsigned position);
+
 /* Inserts a bootable executable (XEX) and reboots into it. */
 int ATARI_BootFile(const char *path);
 

@@ -82,7 +82,7 @@ static const char MainShortcuts[MainItemCount] =
 };
 static const unsigned DiskItemCount		= SETTINGS_MAX_DRIVES * 2;	// insert and eject
 static const unsigned CartridgeItemCount	= 2;	// insert, eject
-static const unsigned CassetteItemCount		= 2;	// insert, eject
+static const unsigned CassetteItemCount		= 3;	// insert, rewind, eject
 static const unsigned JoystickItemCount		= 2;	// interface, swap ports
 static const unsigned MachineItemCount		= 3;	// machine, RAM, restore defaults
 /* Snapshot names: characters taken from each media name, and the whole media part. */
@@ -245,6 +245,8 @@ CAtariMenu::CAtariMenu (void)
 	m_bBrowserBackSelected (FALSE),
 	m_nEraseFrames (0),
 	m_nMessageFrames (0),
+	m_bRewindPrompt (FALSE),
+	m_bRewindFresh (FALSE),
 	m_nUpdateFrames (0),
 	m_pLogFile (0),
 	m_pLogOffsets (0),
@@ -271,6 +273,8 @@ CAtariMenu::CAtariMenu (void)
 	m_BrowseSearch[0] = '\0';
 	m_ErasePath[0] = '\0';
 	m_Message[0] = '\0';
+	m_RewindInput[0] = '\0';
+	m_RewindError[0] = '\0';
 }
 
 CAtariMenu::~CAtariMenu (void)
@@ -528,6 +532,7 @@ void CAtariMenu::Close (void)
 	CloseRuntimeLog ();
 	ClearPendingErase (FALSE);
 	m_FileManager.Close ();
+	CloseCassetteRewind ();
 
 	if (m_pHost != 0)
 	{
@@ -570,6 +575,11 @@ void CAtariMenu::OpenScreen (TMenuScreen Screen)
 	if (m_Screen == ScreenFileManager && Screen != ScreenFileManager)
 	{
 		m_FileManager.Close ();
+	}
+
+	if (m_bRewindPrompt)
+	{
+		CloseCassetteRewind ();
 	}
 
 	/*
@@ -815,11 +825,13 @@ const char *CAtariMenu::GetItemLabel (unsigned nIndex) const
 		return "Eject cartridge";
 
 	case ScreenCassette:
-		if (nIndex == 0)
+		switch (nIndex)
 		{
-			return "Cassette";
+		case 0: return "Cassette";
+		case 1: return "Rewind cassette";
+		case 2: return "Eject cassette";
 		}
-		return "Eject cassette";
+		break;
 
 	case ScreenJoysticks:
 		switch (nIndex)
@@ -2226,6 +2238,10 @@ void CAtariMenu::ActivateSelection (void)
 		{
 			OpenBrowser (BrowseCassette);
 		}
+		else if (m_nSelected == 1)
+		{
+			OpenCassetteRewind ();
+		}
 		else
 		{
 			EjectSelection ();
@@ -2356,6 +2372,205 @@ CAtariMenu::TMenuScreen CAtariMenu::BrowseOrigin (TBrowseTarget Target) const
 	default:
 		return ScreenDisks;
 	}
+}
+
+void CAtariMenu::OpenCassetteRewind (void)
+{
+	TAtariSettings &S = *m_pSettings;
+
+	if (S.CassettePath[0] == '\0')
+	{
+		snprintf (m_Message, sizeof m_Message, "No cassette is loaded");
+		m_nMessageFrames = MESSAGE_FRAMES;
+		return;
+	}
+
+	m_bRewindPrompt = TRUE;
+	m_bRewindFresh = TRUE;
+	CopyText (m_RewindInput, "1", sizeof m_RewindInput);
+	m_RewindError[0] = '\0';
+	m_Message[0] = '\0';
+	m_nMessageFrames = 0;
+
+	if (m_pHost != 0)
+	{
+		m_pHost->SetTextInputActive (TRUE);
+	}
+}
+
+void CAtariMenu::CloseCassetteRewind (void)
+{
+	m_bRewindPrompt = FALSE;
+	m_bRewindFresh = FALSE;
+	m_RewindInput[0] = '\0';
+	m_RewindError[0] = '\0';
+
+	if (m_pHost != 0)
+	{
+		m_pHost->SetTextInputActive (FALSE);
+	}
+}
+
+static boolean ParseRewindPosition (const char *pText, unsigned &nValue)
+{
+	unsigned nResult = 0;
+	boolean bAny = FALSE;
+
+	for (const char *p = pText; p != 0 && *p != '\0'; p++)
+	{
+		if (*p < '0' || *p > '9')
+		{
+			return FALSE;
+		}
+
+		nResult = nResult * 10 + (unsigned) (*p - '0');
+		bAny = TRUE;
+	}
+
+	if (!bAny)
+	{
+		return FALSE;
+	}
+
+	nValue = nResult;
+	return TRUE;
+}
+
+boolean CAtariMenu::HandleCassetteRewindKey (int nKey, char c)
+{
+	/*
+	 * Digits arrive as printable characters because the prompt enables text
+	 * input.  Backspace is both a character on some sources and a key code on
+	 * others, so accept either form.
+	 */
+	if (c >= '0' && c <= '9')
+	{
+		if (m_bRewindFresh)
+		{
+			m_RewindInput[0] = '\0';
+			m_bRewindFresh = FALSE;
+		}
+
+		size_t nLength = strlen (m_RewindInput);
+		if (nLength < 9)
+		{
+			m_RewindInput[nLength] = c;
+			m_RewindInput[nLength + 1] = '\0';
+		}
+
+		m_RewindError[0] = '\0';
+		return TRUE;
+	}
+
+	if (   c == 8
+	    || nKey == ATARI_KEY_BACKSPACE
+	    || nKey == ATARI_KEY_DELETE_CHAR)
+	{
+		m_bRewindFresh = FALSE;
+		size_t nLength = strlen (m_RewindInput);
+		if (nLength > 0)
+		{
+			m_RewindInput[nLength - 1] = '\0';
+		}
+
+		m_RewindError[0] = '\0';
+		return TRUE;
+	}
+
+	if (nKey == ATARI_KEY_ESCAPE)
+	{
+		CloseCassetteRewind ();
+		return TRUE;
+	}
+
+	if (nKey != ATARI_KEY_RETURN)
+	{
+		return TRUE;
+	}
+
+	unsigned nPosition;
+	if (!ParseRewindPosition (m_RewindInput, nPosition))
+	{
+		CopyText (m_RewindError, "Enter a position", sizeof m_RewindError);
+		return TRUE;
+	}
+
+	unsigned nSize = m_pHost != 0 ? m_pHost->GetCassetteSize () : 0;
+	if (   (nSize == 0 && nPosition != 1)
+	    || (nSize != 0 && (nPosition < 1 || nPosition > nSize)))
+	{
+		if (nSize == 0)
+		{
+			CopyText (m_RewindError, "Tape is empty; use 1",
+				  sizeof m_RewindError);
+		}
+		else
+		{
+			snprintf (m_RewindError, sizeof m_RewindError,
+				  "Range is 1-%u", nSize);
+		}
+		return TRUE;
+	}
+
+	if (m_pHost == 0 || !m_pHost->RewindCassette (nPosition))
+	{
+		snprintf (m_RewindError, sizeof m_RewindError, "Could not rewind: %s",
+			  m_pHost != 0 ? m_pHost->GetLastError ()
+				       : "the emulator is not available");
+		return TRUE;
+	}
+
+	CloseCassetteRewind ();
+
+	if (nPosition == 1)
+	{
+		snprintf (m_Message, sizeof m_Message, "Cassette rewound to start");
+	}
+	else
+	{
+		snprintf (m_Message, sizeof m_Message,
+			  "Cassette positioned at block %u", nPosition);
+	}
+	m_nMessageFrames = MESSAGE_FRAMES;
+
+	return TRUE;
+}
+
+void CAtariMenu::DrawCassetteRewind (void)
+{
+	if (!m_bRewindPrompt)
+	{
+		return;
+	}
+
+	unsigned nPosition = m_pHost != 0 ? m_pHost->GetCassettePosition () : 0;
+	unsigned nSize = m_pHost != 0 ? m_pHost->GetCassetteSize () : 0;
+
+	char Current[48];
+	if (nSize == 0)
+	{
+		CopyText (Current, "Current: empty", sizeof Current);
+	}
+	else if (nPosition > nSize)
+	{
+		snprintf (Current, sizeof Current, "Current: End/%u", nSize);
+	}
+	else
+	{
+		snprintf (Current, sizeof Current, "Current: %u/%u",
+			  nPosition, nSize);
+	}
+
+	char Text[160];
+	snprintf (Text, sizeof Text, "%s   Rewind to: %s   %s",
+		  Current, m_RewindInput[0] != '\0' ? m_RewindInput : "-",
+		  m_RewindError[0] != '\0' ? m_RewindError
+					   : "Enter=accept  Esc=cancel");
+	Truncate (Text, TextColumns (MenuPanelWidth - 8));
+
+	m_pVideo->DrawText (MenuMarginX + 4,
+			    MenuMarginY + MenuPanelHeight - m_nMessageOffset,
+			    ATARI_COLOR_WHITE, Text);
 }
 
 void CAtariMenu::OpenBrowser (TBrowseTarget Target)
@@ -3512,6 +3727,16 @@ boolean CAtariMenu::HandleKeyEvent (int nKey, boolean bPressed, boolean bShift,
 		return bHandled;
 	}
 
+	if (m_bRewindPrompt)
+	{
+		if (bPressed)
+		{
+			HandleCassetteRewindKey (nKey, c);
+		}
+
+		return TRUE;
+	}
+
 	/*
 	 * A printable character is browser search input, not a menu key.  It can
 	 * arrive only while the browser has enabled text input, but ignore any that
@@ -3668,6 +3893,12 @@ boolean CAtariMenu::HandleKey (int nKey, boolean bShift, boolean bControl)
 			OpenScreen (ScreenOther);
 		}
 		return bHandled;
+	}
+
+	if (m_bRewindPrompt)
+	{
+		HandleCassetteRewindKey (nKey, 0);
+		return TRUE;
 	}
 
 	if (nKey == ATARI_KEY_NONE)
@@ -4306,8 +4537,13 @@ void CAtariMenu::Draw (void)
 	}
 
 	// A transient message reports the outcome of the last action.  It can carry
-	// a file name, so it is cut to the panel like everything else.
-	if (m_nMessageFrames > 0)
+	// a file name, so it is cut to the panel like everything else.  The cassette
+	// rewind prompt is persistent and owns the message line while it is open.
+	if (m_bRewindPrompt)
+	{
+		DrawCassetteRewind ();
+	}
+	else if (m_nMessageFrames > 0)
 	{
 		char Message[sizeof m_Message];
 		CopyText (Message, m_Message, sizeof Message);

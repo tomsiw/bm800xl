@@ -2720,6 +2720,41 @@ int ATARI_SetCassetteWriteProtect(int read_only)
 	return CASSETTE_write_protect == want;
 }
 
+unsigned ATARI_GetCassettePosition(void)
+{
+	return CASSETTE_status == CASSETTE_STATUS_NONE ? 0 : CASSETTE_GetPosition();
+}
+
+unsigned ATARI_GetCassetteSize(void)
+{
+	return CASSETTE_status == CASSETTE_STATUS_NONE ? 0 : CASSETTE_GetSize();
+}
+
+int ATARI_RewindCassette(unsigned position)
+{
+	if (!s_initialised) {
+		SetError("the emulator is not running");
+		return 0;
+	}
+	if (CASSETTE_status == CASSETTE_STATUS_NONE) {
+		SetError("no cassette is inserted");
+		return 0;
+	}
+
+	unsigned size = CASSETTE_GetSize();
+	if (size == 0 || position < 1) {
+		position = 1;
+	}
+	else if (position > size) {
+		position = size;
+	}
+
+	CASSETTE_Seek(position);
+	ATARI_RuntimeLog("cassette: rewound to block %u of %u", position, size);
+
+	return 1;
+}
+
 int ATARI_MountCassette(const char *path, int read_only)
 {
 	if (!s_initialised) {
