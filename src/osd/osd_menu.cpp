@@ -250,6 +250,7 @@ CAtariMenu::CAtariMenu (void)
 	m_nMessageFrames (0),
 	m_bRewindPrompt (FALSE),
 	m_bRewindFresh (FALSE),
+	m_nNavDepth (0),
 	m_nUpdateFrames (0),
 	m_pLogFile (0),
 	m_pLogOffsets (0),
@@ -423,7 +424,12 @@ void CAtariMenu::Toggle (void)
 		SelectOsdTheme (m_pSettings->nOsdTheme);
 	}
 
-	OpenScreen (ScreenMain);
+	m_nNavDepth = 0;
+	SwitchScreen (ScreenMain);
+	m_nSelected = 0;
+	m_bBackSelected = FALSE;
+	m_nBrowseTop = 0;
+	m_nBrowserSelected = 0;
 
 	if (m_pHost != 0)
 	{
@@ -528,6 +534,7 @@ void CAtariMenu::Close (void)
 	m_Screen = ScreenMain;
 	m_nSelected = 0;
 	m_bBackSelected = FALSE;
+	m_nNavDepth = 0;
 	m_nRepeatKey = ATARI_KEY_NONE;
 	m_BrowseTarget = BrowseNone;
 	m_nBrowseSearchLength = 0;
@@ -568,7 +575,7 @@ void CAtariMenu::Close (void)
 	CBootLog::Get ()->RecordRuntime ("OSD: closed");
 }
 
-void CAtariMenu::OpenScreen (TMenuScreen Screen)
+void CAtariMenu::SwitchScreen (TMenuScreen Screen)
 {
 	if (m_Screen == ScreenRuntimeLog && Screen != ScreenRuntimeLog)
 	{
@@ -597,15 +604,64 @@ void CAtariMenu::OpenScreen (TMenuScreen Screen)
 	}
 
 	m_Screen = Screen;
-	m_nSelected = 0;
-	m_bBackSelected = HasBackItem ();
-	m_nBrowseTop = 0;
-	m_nBrowserSelected = 0;
+	m_nRepeatKey = ATARI_KEY_NONE;
 
 	if (Screen == ScreenFileManager)
 	{
 		m_FileManager.Open ();
 	}
+}
+
+void CAtariMenu::PushCurrentScreen (void)
+{
+	if (m_nNavDepth >= MenuNavMax)
+	{
+		return;
+	}
+
+	TMenuNavEntry &Entry = m_NavStack[m_nNavDepth++];
+	Entry.Screen = m_Screen;
+	Entry.nSelected = m_nSelected;
+	Entry.bBackSelected = m_bBackSelected;
+}
+
+void CAtariMenu::OpenScreen (TMenuScreen Screen)
+{
+	PushCurrentScreen ();
+	SwitchScreen (Screen);
+
+	m_nSelected = 0;
+	m_bBackSelected = HasBackItem ();
+	m_nBrowseTop = 0;
+	m_nBrowserSelected = 0;
+}
+
+boolean CAtariMenu::ReturnToParent (void)
+{
+	if (m_nNavDepth == 0)
+	{
+		return FALSE;
+	}
+
+	TMenuNavEntry Entry = m_NavStack[--m_nNavDepth];
+	SwitchScreen (Entry.Screen);
+
+	m_nSelected = Entry.nSelected;
+	m_bBackSelected = Entry.bBackSelected;
+	m_nBrowseTop = 0;
+	m_nBrowserSelected = 0;
+	return TRUE;
+}
+
+boolean CAtariMenu::ReturnToParentOrOpen (TMenuScreen Fallback)
+{
+	if (ReturnToParent ())
+	{
+		return TRUE;
+	}
+
+	OpenScreen (Fallback);
+	return FALSE;
 }
 
 /* ---------------------------------------------------------------------------
@@ -2188,7 +2244,7 @@ void CAtariMenu::ActivateSelection (void)
 
 	if (m_bBackSelected)
 	{
-		OpenScreen (ScreenMain);
+		ReturnToParentOrOpen (ScreenMain);
 		return;
 	}
 
@@ -2648,15 +2704,8 @@ void CAtariMenu::OpenBrowser (TBrowseTarget Target)
 
 	ClearPendingErase (FALSE);
 
+	OpenScreen (ScreenBrowse);
 	BrowserResetSelection ();
-	m_Screen = ScreenBrowse;
-	m_nSelected = 0;
-	m_bBackSelected = FALSE;
-
-	if (m_pHost != 0)
-	{
-		m_pHost->SetTextInputActive (TRUE);
-	}
 }
 
 /*
@@ -3346,7 +3395,7 @@ void CAtariMenu::BrowserBack (void)
 
 	if (!BrowserGoUp ())
 	{
-		OpenScreen (BrowseOrigin (m_BrowseTarget));
+		ReturnToParentOrOpen (BrowseOrigin (m_BrowseTarget));
 	}
 }
 
@@ -3555,7 +3604,7 @@ void CAtariMenu::BrowserChoose (void)
 
 		m_nMessageFrames = MESSAGE_FRAMES;
 		SaveSettings ();
-		OpenScreen (BrowseOrigin (m_BrowseTarget));
+		ReturnToParentOrOpen (BrowseOrigin (m_BrowseTarget));
 	}
 	else
 	{
@@ -3725,7 +3774,7 @@ boolean CAtariMenu::HandleKeyEvent (int nKey, boolean bPressed, boolean bShift,
 			nKey, bPressed, bShift, bControl, c);
 		if (!m_FileManager.IsOpen ())
 		{
-			OpenScreen (ScreenOther);
+			ReturnToParentOrOpen (ScreenOther);
 		}
 		return bHandled;
 	}
@@ -3893,7 +3942,7 @@ boolean CAtariMenu::HandleKey (int nKey, boolean bShift, boolean bControl)
 			nKey, TRUE, bShift, bControl, 0);
 		if (!m_FileManager.IsOpen ())
 		{
-			OpenScreen (ScreenOther);
+			ReturnToParentOrOpen (ScreenOther);
 		}
 		return bHandled;
 	}
@@ -3931,8 +3980,10 @@ boolean CAtariMenu::HandleKey (int nKey, boolean bShift, boolean bControl)
 
 		case ATARI_KEY_ESCAPE:
 			CloseRuntimeLog ();
-			OpenScreen (ScreenOther);
-			m_nSelected = 8;
+			if (!ReturnToParentOrOpen (ScreenOther))
+			{
+				m_nSelected = 8;
+			}
 			m_nRepeatKey = ATARI_KEY_NONE;
 			return TRUE;
 
@@ -4118,7 +4169,7 @@ boolean CAtariMenu::HandleKey (int nKey, boolean bShift, boolean bControl)
 		}
 		else
 		{
-			OpenScreen (ScreenMain);
+			ReturnToParentOrOpen (ScreenMain);
 		}
 		return TRUE;
 

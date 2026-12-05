@@ -53,7 +53,9 @@ walked without pressing the key repeatedly. Return, Escape and Delete act once.
 
 Every settings submenu opens with a **`..`** row first, already selected. Return,
 Fire or Space on it goes back to the main menu; Down moves to the first real
-setting. Escape still returns to the main menu directly.
+setting. Escape still returns to the main menu directly. Returning from a
+submenu restores the row that opened it, and nested submenus unwind one level at
+a time.
 
 While the main menu is open, **S** saves the current snapshot and **L** loads
 the last snapshot. On success the OSD closes and the emulator continues. If

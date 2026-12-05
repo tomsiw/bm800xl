@@ -323,6 +323,16 @@ private:
 	void OpenBrowser (TBrowseTarget Target);
 
 	/*
+	 * Navigation stack.  Switching screens and returning from one are
+	 * separate operations: forward navigation saves the parent, returning
+	 * restores it instead of resetting the cursor to the top.
+	 */
+	void SwitchScreen (TMenuScreen Screen);
+	void PushCurrentScreen (void);
+	boolean ReturnToParent (void);
+	boolean ReturnToParentOrOpen (TMenuScreen Fallback);
+
+	/*
 	 * Leaves the menu, resolving a pending cassette SIO-mode mismatch first.
 	 *
 	 * A tape that needs the other mode cannot be loaded until the machine is
@@ -558,6 +568,21 @@ private:
 	boolean m_bRewindFresh;
 	char m_RewindInput[12];
 	char m_RewindError[48];
+
+	/*
+	 * Screen navigation history.  Each entry is a parent screen and the
+	 * cursor position to restore when the user comes back to it.
+	 */
+	struct TMenuNavEntry
+	{
+		TMenuScreen	Screen;
+		unsigned	nSelected;
+		boolean		bBackSelected;
+	};
+
+	static const unsigned MenuNavMax = 16;
+	TMenuNavEntry	m_NavStack[MenuNavMax];
+	unsigned	m_nNavDepth;
 
 	// Kernel update: scanned files, and how long the confirmation stays open.
 	CAtariUpdater m_Updater;
