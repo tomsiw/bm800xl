@@ -226,7 +226,9 @@ entries, and **`*`** to invert the selection. The `..` row goes up one level.
 
 Copy and move operations can span the two panels and recurse through
 directories. Existing destinations ask for confirmation. Multi-file operations
-show a file-count progress bar, and **Escape** cancels the operation.
+show a file-count progress bar, and **Escape** cancels the operation. When no
+operation is running, Escape goes up one directory — including out of an ATR —
+and closes the file manager only from a panel's root.
 
 **USB storage warning:** the file manager writes directly to the FAT file
 system. Slow or poor-quality USB drives can fail under sustained write load,

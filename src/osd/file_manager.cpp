@@ -805,6 +805,66 @@ void CFileManager::EnterSelected (void)
 	}
 }
 
+boolean CFileManager::GoUp (void)
+{
+	TPanel &Panel = m_Panels[m_nActive];
+
+	if (Panel.pAtr != 0)
+	{
+		if (Panel.AtrDirectory[0] == '\0')
+		{
+			/* Leave the ATR and return to the directory that contains it. */
+			char ExitedAtr[STORAGE_PATH_MAX];
+			CopyString (ExitedAtr, sizeof ExitedAtr, Panel.AtrPath);
+			delete Panel.pAtr;
+			Panel.pAtr = 0;
+			Panel.AtrPath[0] = '\0';
+			LoadPanel (Panel);
+			SetCursorToPath (Panel, ExitedAtr);
+			return TRUE;
+		}
+
+		char ExitedDirectory[ATR_PATH_MAX];
+		CopyString (ExitedDirectory, sizeof ExitedDirectory,
+			    Panel.AtrDirectory);
+		char Parent[ATR_PATH_MAX];
+		CopyString (Parent, sizeof Parent, Panel.AtrDirectory);
+		char *pSlash = strrchr (Parent, '/');
+		if (pSlash != 0)
+		{
+			*pSlash = '\0';
+		}
+		else
+		{
+			Parent[0] = '\0';
+		}
+		CopyString (Panel.AtrDirectory,
+			    sizeof Panel.AtrDirectory, Parent);
+		LoadPanel (Panel);
+		SetCursorToPath (Panel, ExitedDirectory);
+		return TRUE;
+	}
+
+	if (strcmp (Panel.Directory, Panel.Root) == 0)
+	{
+		return FALSE;
+	}
+
+	char ExitedDirectory[STORAGE_PATH_MAX];
+	CopyString (ExitedDirectory, sizeof ExitedDirectory, Panel.Directory);
+	char Parent[STORAGE_PATH_MAX];
+	CopyString (Parent, sizeof Parent, Panel.Directory);
+	if (!CAtariStorage::TruncateToParent (Parent))
+	{
+		return FALSE;
+	}
+
+	CopyString (Panel.Directory, sizeof Panel.Directory, Parent);
+	LoadPanel (Panel);
+	SetCursorToPath (Panel, ExitedDirectory);
+	return TRUE;
+}
+
 boolean CFileManager::MakeChildPath (char *pPath, unsigned nSize,
 				     const char *pDir, const char *pName)
 {
@@ -2349,6 +2409,10 @@ boolean CFileManager::HandleKeyEvent (int nKey, boolean bPressed,
 			m_nMessageFrames = 0;
 			return TRUE;
 		}
+		if (GoUp ())
+		{
+			return TRUE;
+		}
 		Close ();
 		return TRUE;
 
@@ -2549,7 +2613,7 @@ void CFileManager::DrawFooter (void)
 			    "Tab panel  Enter open  Space select  Ctrl-1/2 source");
 	m_pVideo->DrawText (m_nX + FILE_MANAGER_MARGIN,
 			    nY + 4 + m_nLineHeight, ATARI_COLOR_WHITE,
-			    "F5 copy  F6 move  F8 delete  Esc close");
+			    "F5 copy  F6 move  F8 delete  Esc up/close");
 }
 
 void CFileManager::DrawMessage (void)

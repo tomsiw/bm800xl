@@ -134,6 +134,7 @@ private:
 	boolean CopyDirectory (const char *pSource, const char *pDestination);
 	boolean DeletePath (const char *pPath);
 	boolean CopyFromAtr (void);
+	boolean GoUp (void);
 
 	static int CompareEntries (const void *pA, const void *pB);
 	static const char *BaseName (const char *pPath);
