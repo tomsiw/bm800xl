@@ -58,6 +58,9 @@ static const unsigned MenuLabelColumn	= 450;	// x offset of the value column
 #define MESSAGE_FRAMES 120
 #define UPDATE_CONFIRM_FRAMES 600
 
+// How strongly the menu darkens the live picture when STATIC_OSD is off.
+#define MENU_TINT_PERCENT 70
+
 // Numbers of entries on each screen.  All five switch statements keyed on
 // m_Screen have to agree with these, so they are named rather than repeated.
 static const unsigned MainItemCount		= 14;
@@ -4512,7 +4515,7 @@ void CAtariMenu::Draw (void)
 		TMenuTheme Theme = ThemeFor (m_nActiveOsdTheme);
 
 		m_pVideo->TintRect (nPanelX, nPanelY, MenuPanelWidth, MenuPanelHeight,
-				    Theme.Dark, 35);
+				    Theme.Dark, MENU_TINT_PERCENT);
 	}
 
 	m_pVideo->DrawRectOutline (nPanelX, nPanelY, MenuPanelWidth, MenuPanelHeight,

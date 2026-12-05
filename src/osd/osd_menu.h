@@ -168,6 +168,9 @@ public:
 	/// \return Is the menu currently on screen?
 	boolean IsOpen (void) const		{ return m_bOpen; }
 
+	/// \return Is the File manager screen currently open?
+	boolean IsFileManagerOpen (void) const	{ return m_Screen == ScreenFileManager; }
+
 	/*
 	 * The snapshot path the menu currently treats as "current": the file the
 	 * Save action would overwrite and the Load action last used.  Empty until

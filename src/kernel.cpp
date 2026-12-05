@@ -1621,8 +1621,14 @@ void CAtariKernel::RunFrame (void)
 	 * menu input for this iteration has been handled -- a settings change made
 	 * in this frame has already rebuilt the core if it needed to.  No emulated
 	 * frame is run until the OSD closes (or the option is turned off).
+	 *
+	 * The file manager always pauses, even when Pause on OSD is off: it is a
+	 * long-running storage screen and should not compete with the emulated
+	 * machine for the card or USB bus.
 	 */
-	boolean bPaused = m_Menu.IsOpen () && m_Settings.bPauseOnOSD;
+	boolean bPaused = m_Menu.IsOpen ()
+			  && (m_Settings.bPauseOnOSD
+			      || m_Menu.IsFileManagerOpen ());
 
 	if (bPaused != m_bEmulationPaused)
 	{

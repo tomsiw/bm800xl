@@ -223,6 +223,8 @@ deleting files between `SD:/USERDATA` and the USB drive. The active panel follow
 the cursor; **Ctrl+1** and **Ctrl+2** choose which panel is the source. Use
 **Tab** to switch panels, **Enter** to open a directory, **Space** to select
 entries, and **`*`** to invert the selection. The `..` row goes up one level.
+The emulated machine is paused while the file manager is open, even when
+**Pause on OSD** is off.
 
 Copy and move operations can span the two panels and recurse through
 directories. Existing destinations ask for confirmation. Multi-file operations
