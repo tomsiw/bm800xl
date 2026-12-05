@@ -600,7 +600,8 @@ void CAtariMenu::SwitchScreen (TMenuScreen Screen)
 	if (m_pHost != 0)
 	{
 		m_pHost->SetTextInputActive (Screen == ScreenMain
-					  || Screen == ScreenBrowse);
+					  || Screen == ScreenBrowse
+					  || Screen == ScreenFileManager);
 	}
 
 	m_Screen = Screen;

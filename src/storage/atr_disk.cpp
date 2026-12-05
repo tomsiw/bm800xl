@@ -460,7 +460,9 @@ boolean CAtrDisk::ParseSparta (void)
 	CopyText (m_Volume, sizeof m_Volume, Volume);
 
 	ParseSpartaDirectory (m_nRootMap, "", "", 0);
-	return m_nEntryCount != 0;
+
+	/* An empty root directory is a valid, freshly formatted disk. */
+	return TRUE;
 }
 
 boolean CAtrDisk::ParseDos2 (void)
@@ -526,7 +528,8 @@ boolean CAtrDisk::ParseDos2 (void)
 		}
 	}
 
-	return m_nEntryCount != 0;
+	/* An empty root directory is a valid, freshly formatted disk. */
+	return TRUE;
 }
 
 boolean CAtrDisk::DetectFilesystem (void)

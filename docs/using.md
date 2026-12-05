@@ -234,6 +234,17 @@ show a file-count progress bar, and **Escape** cancels the operation. When no
 operation is running, Escape goes up one directory — including out of an ATR —
 and closes the file manager only from a panel's root.
 
+Press **C** in a real directory to create an empty image:
+
+- **C** — cassette, written as `NAME.cas`;
+- **D** — disk, written as `NAME.atr`.
+
+The name prompt defaults to `blank`; typing replaces it. For a disk, choose
+**1** (180 kB) or **2** (360 kB), then **U** (unformatted), **S**
+(SpartaDOS-compatible) or **M** (MyDOS-compatible). Existing names are never
+overwritten, and Escape cancels at any stage. Formatted disks are empty data
+disks, not bootable DOS disks.
+
 **USB storage warning:** the file manager writes directly to the FAT file
 system. Slow or poor-quality USB drives can fail under sustained write load,
 especially when copying or deleting hundreds of files or several directories.

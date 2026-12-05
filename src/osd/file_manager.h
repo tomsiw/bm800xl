@@ -136,6 +136,22 @@ private:
 	boolean CopyFromAtr (void);
 	boolean GoUp (void);
 
+	enum TCreateStage
+	{
+		CreateNone = 0,
+		CreateType,
+		CreateName,
+		CreateSize,
+		CreateFormat
+	};
+
+	void StartCreate (void);
+	void CancelCreate (void);
+	boolean HandleCreateKey (int nKey, char c);
+	void DrawCreatePrompt (void);
+	boolean MakeCreatePath (char *pPath, unsigned nSize);
+	void FinishCreate (void);
+
 	static int CompareEntries (const void *pA, const void *pB);
 	static const char *BaseName (const char *pPath);
 	static boolean MakeChildPath (char *pPath, unsigned nSize,
@@ -154,6 +170,15 @@ private:
 
 	char		m_Message[96];
 	unsigned	m_nMessageFrames;
+
+	/* Create flow: C on a real directory. */
+	TCreateStage	m_CreateStage;
+	boolean		m_CreateIsDisk;
+	boolean		m_bCreateFresh;
+	char		m_CreateName[STORAGE_NAME_MAX];
+	char		m_CreateError[64];
+	unsigned	m_nCreateSizeKB;
+	unsigned	m_nCreateFormat;
 
 	TAtariColor	m_ThemeLight;
 	TAtariColor	m_ThemeDark;

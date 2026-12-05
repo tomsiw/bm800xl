@@ -6,6 +6,7 @@
  * backends are a separate next step, as recorded in docs/file-manager-design.md.
  */
 #include "file_manager.h"
+#include "atr_create.h"
 #include "version.h"
 
 /*
@@ -135,6 +136,11 @@ CFileManager::CFileManager (void)
 	m_bPendingActive (FALSE),
 	m_bPendingMove (FALSE),
 	m_nPendingCount (0),
+	m_CreateStage (CreateNone),
+	m_CreateIsDisk (FALSE),
+	m_bCreateFresh (FALSE),
+	m_nCreateSizeKB (180),
+	m_nCreateFormat (0),
 	m_nRepeatKey (ATARI_KEY_NONE),
 	m_nRepeatAtTicks (0),
 	m_nActive (0),
@@ -153,6 +159,8 @@ CFileManager::CFileManager (void)
 	m_OperationSourcePath[0] = '\0';
 	m_OperationDestinationPath[0] = '\0';
 	m_BusyName[0] = '\0';
+	m_CreateName[0] = '\0';
+	m_CreateError[0] = '\0';
 	memset (m_Pending, 0, sizeof m_Pending);
 	memset (m_Panels, 0, sizeof m_Panels);
 
@@ -246,6 +254,8 @@ void CFileManager::Close (void)
 	m_bConfirm = FALSE;
 	m_bPendingActive = FALSE;
 	m_nPendingCount = 0;
+	m_CreateStage = CreateNone;
+	m_CreateError[0] = '\0';
 	m_nRepeatKey = ATARI_KEY_NONE;
 
 	for (unsigned i = 0; i < 2; i++)
@@ -2299,11 +2309,325 @@ boolean CFileManager::DeleteSelected (void)
 	return bOK;
 }
 
+void CFileManager::StartCreate (void)
+{
+	TPanel &Panel = m_Panels[m_nActive];
+
+	if (Panel.pAtr != 0)
+	{
+		snprintf (m_Message, sizeof m_Message,
+			  "Cannot create inside an ATR");
+		m_nMessageFrames = 100;
+		return;
+	}
+
+	m_CreateStage = CreateType;
+	m_CreateIsDisk = FALSE;
+	m_bCreateFresh = TRUE;
+	CopyString (m_CreateName, sizeof m_CreateName, "blank");
+	m_CreateError[0] = '\0';
+	m_nCreateSizeKB = 180;
+	m_nCreateFormat = AtrCreateUnformatted;
+	m_nMessageFrames = 0;
+}
+
+void CFileManager::CancelCreate (void)
+{
+	m_CreateStage = CreateNone;
+	m_CreateError[0] = '\0';
+	m_bCreateFresh = FALSE;
+}
+
+boolean CFileManager::MakeCreatePath (char *pPath, unsigned nSize)
+{
+	char Base[STORAGE_NAME_MAX];
+	CopyString (Base, sizeof Base, m_CreateName);
+
+	size_t nLength = strlen (Base);
+	while (nLength > 0 && Base[nLength - 1] == ' ')
+	{
+		Base[--nLength] = '\0';
+	}
+
+	const char *pExtension = m_CreateIsDisk ? ".atr" : ".cas";
+	size_t nExtension = strlen (pExtension);
+	if (nLength > nExtension)
+	{
+		boolean bSame = TRUE;
+		for (size_t i = 0; i < nExtension; i++)
+		{
+			if (ToLower (Base[nLength - nExtension + i])
+			    != ToLower (pExtension[i]))
+			{
+				bSame = FALSE;
+				break;
+			}
+		}
+		if (bSame)
+		{
+			Base[nLength - nExtension] = '\0';
+			nLength -= nExtension;
+		}
+	}
+
+	if (nLength == 0 || strcmp (Base, ".") == 0 || strcmp (Base, "..") == 0)
+	{
+		return FALSE;
+	}
+
+	for (const char *p = Base; *p != '\0'; p++)
+	{
+		if (*p == '/' || *p == '\\' || *p == ':' || *p == '*'
+		    || *p == '?' || *p == '"' || *p == '<' || *p == '>'
+		    || *p == '|' || (unsigned char) *p < 32)
+		{
+			return FALSE;
+		}
+	}
+
+	char Name[STORAGE_NAME_MAX];
+	snprintf (Name, sizeof Name, "%s%s", Base, pExtension);
+
+	TPanel &Panel = m_Panels[m_nActive];
+	if (!MakeChildPath (pPath, nSize, Panel.Directory, Name))
+	{
+		return FALSE;
+	}
+
+	FILINFO Info;
+	return f_stat (pPath, &Info) == FR_NO_FILE;
+}
+
+boolean CFileManager::HandleCreateKey (int nKey, char c)
+{
+	if (nKey == ATARI_KEY_ESCAPE)
+	{
+		CancelCreate ();
+		return TRUE;
+	}
+
+	switch (m_CreateStage)
+	{
+	case CreateType:
+		if (c == 'C' || c == 'c')
+		{
+			m_CreateIsDisk = FALSE;
+			m_CreateStage = CreateName;
+			m_bCreateFresh = TRUE;
+			m_CreateError[0] = '\0';
+		}
+		else if (c == 'D' || c == 'd')
+		{
+			m_CreateIsDisk = TRUE;
+			m_CreateStage = CreateName;
+			m_bCreateFresh = TRUE;
+			m_CreateError[0] = '\0';
+		}
+		return TRUE;
+
+	case CreateName:
+		if (c == 8 || nKey == ATARI_KEY_BACKSPACE
+		    || nKey == ATARI_KEY_DELETE_CHAR)
+		{
+			size_t nLength = strlen (m_CreateName);
+			if (nLength > 0)
+			{
+				m_CreateName[nLength - 1] = '\0';
+			}
+			m_bCreateFresh = FALSE;
+			m_CreateError[0] = '\0';
+			return TRUE;
+		}
+
+		if (c != 0)
+		{
+			if (m_bCreateFresh)
+			{
+				m_CreateName[0] = '\0';
+				m_bCreateFresh = FALSE;
+			}
+
+			size_t nLength = strlen (m_CreateName);
+			if (nLength < sizeof m_CreateName - 1)
+			{
+				m_CreateName[nLength] = c;
+				m_CreateName[nLength + 1] = '\0';
+			}
+			m_CreateError[0] = '\0';
+			return TRUE;
+		}
+
+		if (nKey == ATARI_KEY_RETURN)
+		{
+			char Path[STORAGE_PATH_MAX];
+			if (!MakeCreatePath (Path, sizeof Path))
+			{
+				CopyString (m_CreateError, sizeof m_CreateError,
+					    "Invalid or existing name");
+				return TRUE;
+			}
+
+			if (m_CreateIsDisk)
+			{
+				m_CreateStage = CreateSize;
+				m_nCreateSizeKB = 180;
+			}
+			else
+			{
+				FinishCreate ();
+			}
+		}
+		return TRUE;
+
+	case CreateSize:
+		if (c == '1')
+		{
+			m_nCreateSizeKB = 180;
+			m_CreateError[0] = '\0';
+		}
+		else if (c == '2')
+		{
+			m_nCreateSizeKB = 360;
+			m_CreateError[0] = '\0';
+		}
+		else if (nKey == ATARI_KEY_RETURN)
+		{
+			m_CreateStage = CreateFormat;
+			m_nCreateFormat = AtrCreateUnformatted;
+			m_CreateError[0] = '\0';
+		}
+		return TRUE;
+
+	case CreateFormat:
+		if (c == 'U' || c == 'u')
+		{
+			m_nCreateFormat = AtrCreateUnformatted;
+			m_CreateError[0] = '\0';
+		}
+		else if (c == 'S' || c == 's')
+		{
+			m_nCreateFormat = AtrCreateSparta;
+			m_CreateError[0] = '\0';
+		}
+		else if (c == 'M' || c == 'm')
+		{
+			m_nCreateFormat = AtrCreateMyDos;
+			m_CreateError[0] = '\0';
+		}
+		else if (nKey == ATARI_KEY_RETURN)
+		{
+			FinishCreate ();
+		}
+		return TRUE;
+
+	default:
+		return TRUE;
+	}
+}
+
+void CFileManager::FinishCreate (void)
+{
+	char Path[STORAGE_PATH_MAX];
+	if (!MakeCreatePath (Path, sizeof Path))
+	{
+		CopyString (m_CreateError, sizeof m_CreateError,
+			    "Invalid or existing name");
+		return;
+	}
+
+	boolean bOK;
+	if (m_CreateIsDisk)
+	{
+		bOK = AtrCreateDisk (Path, m_nCreateSizeKB,
+				     (TAtrCreateFormat) m_nCreateFormat);
+	}
+	else
+	{
+		bOK = AtrCreateCassette (Path);
+	}
+
+	if (!bOK)
+	{
+		CopyString (m_CreateError, sizeof m_CreateError,
+			    "Could not create the image");
+		return;
+	}
+
+	char Name[STORAGE_NAME_MAX];
+	CopyString (Name, sizeof Name, BaseName (Path));
+	CancelCreate ();
+	snprintf (m_Message, sizeof m_Message, "Created %s", Name);
+	m_nMessageFrames = 100;
+
+	TPanel &Panel = m_Panels[m_nActive];
+	LoadPanel (Panel);
+	SetCursorToPath (Panel, Path);
+}
+
+void CFileManager::DrawCreatePrompt (void)
+{
+	if (m_CreateStage == CreateNone || m_pVideo == 0)
+	{
+		return;
+	}
+
+	char Text[180];
+	switch (m_CreateStage)
+	{
+	case CreateType:
+		CopyString (Text, sizeof Text,
+			    "Create: C=cassette  D=disk  Esc=cancel");
+		break;
+
+	case CreateName:
+		snprintf (Text, sizeof Text, "Name: %s%s  Enter=%s  Esc=cancel",
+			  m_CreateName[0] != '\0' ? m_CreateName : "_",
+			  m_CreateIsDisk ? ".atr" : ".cas",
+			  m_CreateIsDisk ? "next" : "create");
+		break;
+
+	case CreateSize:
+		snprintf (Text, sizeof Text,
+			  "Disk size:  1=180 kB  2=360 kB  [%u]  "
+			  "Enter=accept  Esc=cancel", m_nCreateSizeKB);
+		break;
+
+	case CreateFormat:
+		snprintf (Text, sizeof Text,
+			  "Format:  U=unformatted  S=SpartaDOS  M=MyDOS  [%c]  "
+			  "Enter=create  Esc=cancel",
+			  m_nCreateFormat == AtrCreateSparta ? 'S'
+			  : m_nCreateFormat == AtrCreateMyDos ? 'M' : 'U');
+		break;
+
+	default:
+		return;
+	}
+
+	if (m_CreateError[0] != '\0')
+	{
+		snprintf (Text + strlen (Text),
+			  sizeof Text - strlen (Text), "  %s", m_CreateError);
+	}
+
+	unsigned nCharWidth = m_pVideo->GetTextWidth () != 0
+			    ? m_pVideo->GetTextWidth () : 8;
+	unsigned nMax = (m_nWidth - 8) / nCharWidth;
+	if (strlen (Text) > nMax)
+	{
+		Text[nMax] = '\0';
+	}
+
+	m_pVideo->DrawText (m_nX + FILE_MANAGER_MARGIN,
+			    m_nY + m_nHeight - m_nFooterHeight
+			    - m_nLineHeight - 4,
+			    ATARI_COLOR_TITLE, Text);
+}
+
 boolean CFileManager::HandleKeyEvent (int nKey, boolean bPressed,
 				      boolean bShift, boolean bControl, char c)
 {
 	(void) bShift;
-	(void) c;
 
 	if (!m_bOpen)
 	{
@@ -2328,12 +2652,27 @@ boolean CFileManager::HandleKeyEvent (int nKey, boolean bPressed,
 		return TRUE;
 	}
 
+	if (m_CreateStage != CreateNone)
+	{
+		if (bPressed)
+		{
+			HandleCreateKey (nKey, c);
+		}
+		return TRUE;
+	}
+
 	if (!bPressed)
 	{
 		if (nKey == m_nRepeatKey)
 		{
 			m_nRepeatKey = ATARI_KEY_NONE;
 		}
+		return TRUE;
+	}
+
+	if (!bControl && (c == 'C' || c == 'c'))
+	{
+		StartCreate ();
 		return TRUE;
 	}
 
@@ -2613,11 +2952,17 @@ void CFileManager::DrawFooter (void)
 			    "Tab panel  Enter open  Space select  Ctrl-1/2 source");
 	m_pVideo->DrawText (m_nX + FILE_MANAGER_MARGIN,
 			    nY + 4 + m_nLineHeight, ATARI_COLOR_WHITE,
-			    "F5 copy  F6 move  F8 delete  Esc up/close");
+			    "F5 copy  F6 move  F8 delete  C create  Esc up/close");
 }
 
 void CFileManager::DrawMessage (void)
 {
+	if (m_CreateStage != CreateNone)
+	{
+		DrawCreatePrompt ();
+		return;
+	}
+
 	if ((!m_bConfirm && m_nMessageFrames == 0) || m_pVideo == 0)
 	{
 		return;
