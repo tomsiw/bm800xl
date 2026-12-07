@@ -8,7 +8,7 @@ Escape from the main screen, to close it.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v0.9.8                                               │
+│ BM800XL v0.9.9                                               │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -179,7 +179,7 @@ All CPU-crash actions clear the saved disk, cartridge and cassette paths, so a
 crashing image is not mounted again after a reset. **Red halt** shows a red
 screen and halts; the media are already unset when it does.
 
-**Pause on OSD** is off by default. When on, opening the menu freezes the
+**Pause on OSD** is on by default. When on, opening the menu freezes the
 emulated machine at a frame boundary and closing it resumes from the same point.
 The OSD, browser, snapshots and media actions remain available while paused.
 With `STATIC_OSD=0` the frozen picture stays visible and tinted behind the
@@ -297,7 +297,9 @@ Prepare the drive:
    package this build is allowed to install; a different or missing code is
    rejected.
 
-3. Start the Pi with the drive already inserted.
+3. Start the Pi with the drive already inserted. The updater always reads the
+   **USB root**, regardless of whether the user directory is set to `USB:` or
+   `SD:`.
 4. Open **Other options** and select **Check for updates**.
 5. The menu reports what it found. Press Return again to update, or Esc to
    cancel.
@@ -697,6 +699,13 @@ as **F10** on a USB keyboard.
 
 ---
 
+## Boot recovery
+
+If a setting prevents normal start-up, power the Pi off, hold **Shift+Control**
+on the USB keyboard, and power it on again. The emulator restores all settings
+to their defaults, saves them, and restarts the Pi once. Release the keys after
+the restart; a `bootreset.flag` marker prevents the reset from repeating.
+
 ## The settings file
 
 `SD:/ATARI/settings.cfg` is created on first run and rewritten whenever you
@@ -710,7 +719,7 @@ change something. It is plain text:
 MACHINE=0
 RAM_KB=64
 VIDEO=0
-ARTIFACT=3
+ARTIFACT=0
 SOUND=1
 VOLUME=80
 STEREO=0
@@ -720,7 +729,7 @@ KEYBOARD=0
 NUMPAD_CURSOR=1
 CONTINUE_ON_BRK=1
 STATIC_OSD=1
-PAUSE_ON_OSD=0
+PAUSE_ON_OSD=1
 OSD_THEME=BLUE
 JOY_INTERFACE=USB
 JOY_SWAP=0
@@ -741,7 +750,7 @@ SYSTEM_DIR=SD:/ATARI
 | `MACHINE` | 0 = XL, 1 = XE, 2 = XEGS |
 | `RAM_KB` | 64, 128, 192, 320 (RAMBO), 321 (Compy Shop) |
 | `VIDEO` | 0 = PAL, 1 = NTSC |
-| `ARTIFACT` | 0 = off, 1 = NTSC old, 2 = NTSC new, 3 = PAL simple, 4 = PAL accurate |
+| `ARTIFACT` | 0 = off (default), 1 = NTSC old, 2 = NTSC new, 3 = PAL simple, 4 = PAL accurate |
 | `SOUND` | 0 or 1 |
 | `VOLUME` | 0 to 100 |
 | `STEREO` | 0 or 1 — two POKEYs |
@@ -753,7 +762,7 @@ SYSTEM_DIR=SD:/ATARI
 | `NUMPAD_CURSOR` | 0 or 1 — keypad arrows act as cursor keys |
 | `CONTINUE_ON_BRK` | 0 or 1 — 1 (the default) runs BRK as the machine does; 0 stops the frame and logs it |
 | `STATIC_OSD` | 0 or 1 — 1 (the default) draws the menu over a frozen picture on an opaque panel; 0 repaints and tints the picture behind it, which costs noticeably more |
-| `PAUSE_ON_OSD` | 0 or 1 — 1 stops the emulated machine while the menu is open and resumes it on close; 0 (the default) keeps it running behind the menu |
+| `PAUSE_ON_OSD` | 0 or 1 — 1 (the default) stops the emulated machine while the menu is open and resumes it on close; 0 keeps it running behind the menu |
 | `OSD_THEME` | `BLUE` (default), `RED`, `GREEN`, `BLACK`, `ORANGE`, `PURPLE`, `TEAL`, `MAGENTA` or `RANDOM` — colour of the OSD bars, cursor and panel; `RANDOM` chooses one of the eight fixed themes each time the OSD opens; the same setting as Other options → OSD theme |
 | `JOY_INTERFACE` | `USB`, `GPIO` or `KEYBOARD` — which interface feeds the two joystick ports; the same setting as the menu's Joysticks → Interface, and it takes effect the next time the Pi is switched off and on |
 | `JOY_SWAP` | 0 or 1 — 1 exchanges the two joystick ports, and takes effect immediately |

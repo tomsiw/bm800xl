@@ -690,6 +690,8 @@ void CUSBAtariKeyboard::DeviceChanged (unsigned nSlot, boolean bPresent)
 
 	s_Report[nSlot].bActive = bPresent;
 	s_Report[nSlot].bF12Down = FALSE;
+	s_Report[nSlot].bShift = FALSE;
+	s_Report[nSlot].bControl = FALSE;
 	s_Report[nSlot].Held.Clear ();
 
 	if (!bPresent)
@@ -756,6 +758,9 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 	boolean bShiftDown = ((ucModifiers & (LSHIFT | RSHIFT)) != 0) ? TRUE : FALSE;
 	boolean bCtrlDown = ((ucModifiers & (LCTRL | RCTRL)) != 0) ? TRUE : FALSE;
 	boolean bAltDown = ((ucModifiers & (ALT | ALTGR)) != 0) ? TRUE : FALSE;
+
+	rReport.bShift = bShiftDown;
+	rReport.bControl = bCtrlDown;
 
 	unsigned nMods = (bShiftDown ? USB_KEYMAP_SHIFT : 0)
 		       | (bCtrlDown ? USB_KEYMAP_CTRL : 0);
@@ -1139,6 +1144,8 @@ CUSBAtariKeyboard::CUSBAtariKeyboard (CUSBHCIDevice *pUSBHCI, unsigned nTimeoutM
 	{
 		s_Report[i].bActive = FALSE;
 		s_Report[i].bF12Down = FALSE;
+		s_Report[i].bShift = FALSE;
+		s_Report[i].bControl = FALSE;
 		s_Report[i].Held.Clear ();
 
 		s_Event[i].bActive = FALSE;
@@ -1379,6 +1386,28 @@ boolean CUSBAtariKeyboard::IsPresent (void)
 	s_SpinLock.Release ();
 
 	return bPresent;
+}
+
+boolean CUSBAtariKeyboard::IsShiftControlDown (void)
+{
+	boolean bDown = FALSE;
+
+	s_SpinLock.Acquire ();
+
+	for (unsigned i = 0; i < USB_KEYBOARD_MAX_DEVICES; i++)
+	{
+		if (s_Report[i].bActive
+		    && s_Report[i].bShift
+		    && s_Report[i].bControl)
+		{
+			bDown = TRUE;
+			break;
+		}
+	}
+
+	s_SpinLock.Release ();
+
+	return bDown;
 }
 
 /* ---------------------------------------------------------------------------

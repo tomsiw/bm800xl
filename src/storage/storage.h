@@ -120,6 +120,15 @@ public:
 		return m_bUserOnSD ? m_bSystemVolume : m_bUserVolume;
 	}
 
+	/*
+	 * Whether the USB volume itself is mounted.
+	 *
+	 * This is deliberately independent of USER_DIR: the updater reads
+	 * update.emu and the kernel images from the USB root, so checking the
+	 * user-media volume gives the wrong answer whenever USER_DIR is SD:.
+	 */
+	boolean IsUSBVolumeAvailable (void) const	{ return m_bUserVolume; }
+
 	/* \return TRUE if PATH names something on the SD card. */
 	static boolean OnSystemVolume (const char *pPath);
 

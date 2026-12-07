@@ -756,7 +756,7 @@ boolean CAtariKernel::Initialize (void)
 		m_Settings.nMachine = ATARI_MACHINE_XL;
 		m_Settings.nRamKB = ATARI_RAM_KB_64;
 		m_Settings.nVideoStandard = ATARI_VIDEO_PAL;
-		m_Settings.nArtifact = ATARI_ARTIFACT_PAL_SIMPLE;
+		m_Settings.nArtifact = ATARI_ARTIFACT_NONE;
 
 		Settings_Save (m_Storage, m_SettingsPath, m_Settings);
 	}
@@ -919,6 +919,16 @@ boolean CAtariKernel::Initialize (void)
 	}
 
 	m_pBootLog->Record ("input: keyboard created");
+
+	/*
+	 * Cold-boot recovery: Shift+Control restores defaults and reboots before
+	 * any of the old media is mounted or the emulator starts.  This is a
+	 * single immediate check; normal start-up does not wait for the keyboard.
+	 */
+	if (CheckBootRecovery ())
+	{
+		return TRUE;
+	}
 
 	// Controllers are not essential: a machine with none still runs, and one
 	// plugged in later is picked up.  Failures are logged, never fatal.
@@ -1103,6 +1113,65 @@ boolean CAtariKernel::InitializeKeyboard (void)
 		},
 		m_pKeyboard);
 
+	return TRUE;
+}
+
+boolean CAtariKernel::CheckBootRecovery (void)
+{
+	char MarkerPath[STORAGE_PATH_MAX];
+	m_Storage.MakeSystemPath (MarkerPath, sizeof MarkerPath, "bootreset.flag");
+
+	/*
+	 * The marker makes the reset a one-shot action.  It is written before the
+	 * reboot and removed on the next boot, so holding the keys through the
+	 * restart does not cause an endless reboot loop.
+	 */
+	if (CAtariStorage::FileExists (MarkerPath))
+	{
+		if (!CAtariStorage::Remove (MarkerPath))
+		{
+			CBootLog::Get ()->Record (
+				"Boot recovery marker could not be removed");
+		}
+
+		CBootLog::Get ()->Record (
+			"Boot recovery: previous reset already applied; skipping check");
+		return FALSE;
+	}
+
+	if (m_pKeyboard == 0 || !m_pKeyboard->IsShiftControlDown ())
+	{
+		return FALSE;
+	}
+
+	CBootLog::Get ()->Record (
+		"Boot recovery: Shift+Control held at power-on; resetting settings");
+
+	Settings_SetDefaults (&m_Settings);
+
+	if (!Settings_Save (m_Storage, m_SettingsPath, m_Settings))
+	{
+		CBootLog::Get ()->Record (
+			"Boot recovery: defaults could not be saved");
+	}
+
+	/*
+	 * Best effort: even when this fails the settings in memory are already the
+	 * defaults, and the user can release the keys after the restart.
+	 */
+	FILE *pMarker = ATARI_VFS_Open (MarkerPath, "wb");
+	if (pMarker != 0)
+	{
+		fputs ("1\n", pMarker);
+		fclose (pMarker);
+	}
+	else
+	{
+		CBootLog::Get ()->Record (
+			"Boot recovery: marker could not be created; rebooting anyway");
+	}
+
+	m_bRestartPi = TRUE;
 	return TRUE;
 }
 
@@ -1408,6 +1477,13 @@ void CAtariKernel::MountMediaFromSettings (void)
 
 TShutdownMode CAtariKernel::Run (void)
 {
+	// A cold-boot recovery reset finishes start-up with a reboot request so
+	// that the new defaults are applied by the next boot.
+	if (m_bRestartPi)
+	{
+		return ShutdownReboot;
+	}
+
 	if (!m_bInitialized)
 	{
 		return ShutdownHalt;

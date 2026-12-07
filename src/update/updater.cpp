@@ -128,11 +128,17 @@ boolean CAtariUpdater::Scan (CAtariStorage &Storage, char *pMessage,
 		return FALSE;
 	}
 
-	if (!Storage.IsUserVolumeAvailable ())
+	if (!Storage.IsUSBVolumeAvailable ())
 	{
-		snprintf (pMessage, nMessageSize,
-			  "USB drive not found; insert it before power-on");
-		return FALSE;
+		/* The updater always uses the USB root, not the user-media volume. */
+		Storage.RefreshUserVolume ();
+
+		if (!Storage.IsUSBVolumeAvailable ())
+		{
+			snprintf (pMessage, nMessageSize,
+				  "USB drive not found; insert it before power-on");
+			return FALSE;
+		}
 	}
 
 	if (!CAtariStorage::FileExists (UPDATE_MARKER))

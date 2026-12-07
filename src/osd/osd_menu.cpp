@@ -2337,7 +2337,7 @@ void CAtariMenu::ActivateSelection (void)
 			S.nMachine = ATARI_MACHINE_XL;
 			S.nRamKB = ATARI_RAM_KB_64;
 			S.nVideoStandard = ATARI_VIDEO_PAL;
-			S.nArtifact = ATARI_ARTIFACT_PAL_SIMPLE;
+			S.nArtifact = ATARI_ARTIFACT_NONE;
 
 			if (m_pHost != 0)
 			{

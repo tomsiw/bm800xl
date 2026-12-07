@@ -51,7 +51,7 @@ void Settings_SetDefaults (TAtariSettings *pSettings)
 	pSettings->nMachine = ATARI_MACHINE_XL;
 	pSettings->nRamKB = ATARI_RAM_KB_64;
 	pSettings->nVideoStandard = ATARI_VIDEO_PAL;
-	pSettings->nArtifact = ATARI_ARTIFACT_PAL_SIMPLE;
+	pSettings->nArtifact = ATARI_ARTIFACT_NONE;
 
 	pSettings->bSoundEnabled = TRUE;
 	pSettings->nSoundVolume = 80;
@@ -88,7 +88,7 @@ void Settings_SetDefaults (TAtariSettings *pSettings)
 	 * who wants to see the machine keep moving behind the menu.
 	 */
 	pSettings->bStaticOSD = TRUE;
-	pSettings->bPauseOnOSD = FALSE;
+	pSettings->bPauseOnOSD = TRUE;
 	pSettings->nOsdTheme = AtariOsdThemeBlue;
 
 	pSettings->bScanlines = FALSE;

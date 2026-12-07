@@ -125,6 +125,9 @@ public:
 
 	boolean IsPresent (void) override;
 
+	/* TRUE when Shift and Control are held on the same keyboard. */
+	boolean IsShiftControlDown (void) override;
+
 	/* Installs usbkeys.cfg; see keyboard.h.  Call before Initialize(). */
 	void SetKeyMap (const char *pPath, const char *pText) override;
 
@@ -183,6 +186,8 @@ private:
 		CUSBKeyboardDevice	*pKeyboard;	/* 0 when the slot is free */
 		boolean			 bActive;
 		boolean			 bF12Down;	/* F12 was down last report */
+		boolean			 bShift;	/* modifier state of last report */
+		boolean			 bControl;
 		TBitmap			 Held;		/* keys down last report */
 	};
 

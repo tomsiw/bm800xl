@@ -150,6 +150,15 @@ public:
 	virtual boolean IsPresent (void) = 0;
 
 	/*
+	 * TRUE when Shift and Control are held together on this keyboard.
+	 *
+	 * Used only during cold start, before the emulator begins running, to
+	 * offer a settings reset.  The default is FALSE for sources that cannot
+	 * report modifier state.
+	 */
+	virtual boolean IsShiftControlDown (void) { return FALSE; }
+
+	/*
 	 * Settings applied from the OSD menu.
 	 */
 

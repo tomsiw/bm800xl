@@ -183,6 +183,12 @@ private:
 	// Creates the keyboard the settings ask for.
 	boolean InitializeKeyboard (void);
 
+	/*
+	 * Checks the cold-boot recovery shortcut after the keyboard exists.
+	 * Returns TRUE when defaults were restored and the Pi must reboot.
+	 */
+	boolean CheckBootRecovery (void);
+
 	/* Stops and restarts emulated time around an OSD pause. */
 	void PauseEmulation (void);
 	void ResumeEmulation (void);

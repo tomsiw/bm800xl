@@ -758,7 +758,7 @@ void ATARI_DefaultConfig(atari_config_t *cfg)
 	cfg->machine = ATARI_MACHINE_XL;
 	cfg->video = ATARI_VIDEO_PAL;
 	cfg->ram_kb = ATARI_RAM_KB_64;
-	cfg->artifact = ATARI_ARTIFACT_PAL_SIMPLE;
+	cfg->artifact = ATARI_ARTIFACT_NONE;
 	cfg->sound_enabled = 1;
 	cfg->sound_volume = 80;
 	cfg->sound_stereo = 0;
