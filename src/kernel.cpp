@@ -2902,8 +2902,3 @@ const char *CAtariKernel::GetCloseMenuHint (void)
 	/* F12 is available on every USB keyboard, including the Pico adapter. */
 	return "<F12> / <Esc>";
 }
-
-double CAtariKernel::GetFps (void)
-{
-	return ATARI_Fps ();
-}

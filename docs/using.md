@@ -25,7 +25,7 @@ Escape from the main screen, to close it.
 │ Restart Pi                                                   │
 │ Close menu           <F12> / <Esc>                           │
 ├──────────────────────────────────────────────────────────────┤
-│ Atari XL  64 kB  PAL  49.9 fps                               │
+│ Atari XL  64 kB  PAL                                         │
 │ Up/Down  Left/Right  Return  Esc  S-save  L-load             │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -138,7 +138,7 @@ the two 9-pin ports. Swapping applies at once; changing the interface needs the
 Pi switched off and on, because the controllers are created before the emulator
 starts, and the menu says so when you change it.
 
-**Machine and memory** — The machine type (XL, XE, XE Game System), the RAM size,
+**Machine and memory** — The machine type (XL, XE, XE GS), the RAM size,
 the video standard, and a "restore defaults" item that resets the machine
 settings without losing your mounted media.
 

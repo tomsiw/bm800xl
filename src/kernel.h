@@ -162,7 +162,6 @@ public:
 	boolean GetResetShortcut (char *pName, unsigned nSize);
 	boolean GetPowerCycleShortcut (char *pName, unsigned nSize);
 	const char *GetCloseMenuHint (void);
-	double GetFps (void);
 	void MenuOpened (void);
 	void MenuClosed (void);
 	void RecoverUSBStorage (void) override;

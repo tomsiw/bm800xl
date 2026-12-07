@@ -969,9 +969,9 @@ const char *CAtariMenu::MachineName (int nMachine)
 {
 	switch (nMachine)
 	{
-	case ATARI_MACHINE_XL:   return "Atari XL (600XL/800XL)";
-	case ATARI_MACHINE_XE:   return "Atari XE (65XE/130XE)";
-	case ATARI_MACHINE_XEGS: return "Atari XE Game System";
+	case ATARI_MACHINE_XL:   return "Atari XL";
+	case ATARI_MACHINE_XE:   return "Atari XE";
+	case ATARI_MACHINE_XEGS: return "Atari XE GS";
 	default:                 return "?";
 	}
 }
@@ -4361,11 +4361,10 @@ void CAtariMenu::DrawStatusLine (void)
 {
 	char Text[MENU_TEXT_MAX];
 
-	snprintf (Text, sizeof Text, "%s  %s  %s  %.1f fps",
+	snprintf (Text, sizeof Text, "%s  %s  %s",
 		  MachineName (m_pSettings->nMachine),
 		  RamName (m_pSettings->nRamKB),
-		  VideoName (m_pSettings->nVideoStandard),
-		  m_pHost != 0 ? m_pHost->GetFps () : 0.0);
+		  VideoName (m_pSettings->nVideoStandard));
 
 	Truncate (Text, TextColumns (MenuPanelWidth - 8));
 

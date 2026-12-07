@@ -131,9 +131,6 @@ public:
 	// The Close menu hint, already formatted for the value column.
 	virtual const char *GetCloseMenuHint (void) = 0;
 
-	// Frames emulated per second, for the status display.
-	virtual double GetFps (void) = 0;
-
 	/*
 	 * Called once when the OSD actually opens or closes, whichever route was
 	 * taken.  The kernel uses these to hand the controllers to the menu and to
