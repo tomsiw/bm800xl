@@ -2676,6 +2676,23 @@ boolean CFileManager::HandleKeyEvent (int nKey, boolean bPressed,
 		return TRUE;
 	}
 
+	/*
+	 * Printable-key input is enabled for the create prompts.  Space and '*'
+	 * therefore arrive as characters rather than as ATARI_KEY_* codes, so the
+	 * normal selection keys have to be recognised here as well.
+	 */
+	if (!bControl && c == ' ')
+	{
+		ToggleSelection ();
+		return TRUE;
+	}
+
+	if (c == '*')
+	{
+		InvertSelection ();
+		return TRUE;
+	}
+
 	if (bControl && nKey == ATARI_KEY_1)
 	{
 		SetSource (0);
