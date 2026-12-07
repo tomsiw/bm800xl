@@ -716,7 +716,9 @@ boolean CAtariKernel::Initialize (void)
 	 */
 	CBootLog::Get ()->RecordRuntimef (
 		"display configured: %s",
-		m_Settings.nResolution == AtariResolution1080p ? "1080p" : "720p");
+		m_Settings.nResolution == AtariResolution1080p ? "1080p"
+		: m_Settings.nResolution == AtariResolution1024x768 ? "1024x768"
+		: "720p");
 
 	CBootLog::Get ()->RecordRuntimef (
 		"input configured: %s keyboard, numpad as cursor %s, "
@@ -762,7 +764,10 @@ boolean CAtariKernel::Initialize (void)
 	m_pBootLog->Stage (BootStageVideo);
 
 	if (!m_Video.Initialize (m_Settings.nResolution == AtariResolution1080p
-				 ? AtariDisplayMode1080p : AtariDisplayMode720p))
+				 ? AtariDisplayMode1080p
+				 : m_Settings.nResolution == AtariResolution1024x768
+				 ? AtariDisplayMode1024x768
+				 : AtariDisplayMode720p))
 	{
 		m_pBootLog->Record ("PANIC: no framebuffer could be created");
 		ReportStartupFailure ("No framebuffer, so there is no way to show a picture. "
@@ -2102,7 +2107,12 @@ static const char *ArtifactName (int nArtifact)
 
 static const char *ResolutionName (int nResolution)
 {
-	return nResolution == AtariResolution1080p ? "1080p" : "720p";
+	switch (nResolution)
+	{
+	case AtariResolution1080p:    return "1080p";
+	case AtariResolution1024x768: return "1024x768";
+	default:                      return "720p";
+	}
 }
 
 static const char *AspectName (int nAspect)

@@ -93,8 +93,9 @@ boolean CAtariVideoOut::Initialize (TAtariDisplayMode Mode)
 {
 	assert (!m_bInitialized);
 
-	// Try the requested resolution, then fall back to the other one.  A monitor
-	// that cannot do 1080p should still produce a picture rather than nothing.
+	// Try the requested resolution first, then the alternatives.  A monitor
+	// that cannot do the requested mode should still produce a picture rather
+	// than nothing.
 	static const struct {
 		unsigned		nWidth;
 		unsigned		nHeight;
@@ -102,13 +103,28 @@ boolean CAtariVideoOut::Initialize (TAtariDisplayMode Mode)
 	} Modes[] = {
 		{ 1920, 1080, AtariDisplayMode1080p },
 		{ 1280,  720, AtariDisplayMode720p  },
+		{ 1024,  768, AtariDisplayMode1024x768 },
 	};
 
-	unsigned nFirst = Mode == AtariDisplayMode1080p ? 0 : 1;
-
-	for (unsigned nTry = 0; nTry < 2; nTry++)
+	/*
+	 * Fallback order per requested mode:
+	 *   1080p   -> 1024x768 -> 720p
+	 *   720p    -> 1024x768 -> 1080p
+	 *   1024x768-> 720p     -> 1080p
+	 */
+	static const unsigned Fallback[3][3] =
 	{
-		unsigned nIndex = (nFirst + nTry) % 2;
+		{ 0, 2, 1 },
+		{ 1, 2, 0 },
+		{ 2, 1, 0 }
+	};
+
+	unsigned nFirst = Mode == AtariDisplayMode1080p ? 0
+			: Mode == AtariDisplayMode1024x768 ? 2 : 1;
+
+	for (unsigned nTry = 0; nTry < 3; nTry++)
+	{
+		unsigned nIndex = Fallback[nFirst][nTry];
 
 		// Virtual height is twice the screen height: the second half is the
 		// back buffer for double buffering.

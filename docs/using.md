@@ -144,10 +144,10 @@ settings without losing your mounted media.
 
 **Screen** — PAL or NTSC, the artifacting mode, the output resolution, the aspect
 ratio, and the scanline effect with its strength
-(1280x720 or 1920x1080). Changing the resolution stores the new value but cannot
-take effect until the Raspberry Pi is switched off and on again, because the
-framebuffer is created before the emulator is: the menu says so, and the next time
-the board starts it comes up in the mode you chose.
+(1280x720, 1024x768 or 1920x1080). Changing the resolution stores the new value
+but cannot take effect until the Raspberry Pi is switched off and on again,
+because the framebuffer is created before the emulator is: the menu says so, and
+the next time the board starts it comes up in the mode you chose.
 
 That is a restart of the **Pi**, not of the emulated machine — the menu's *Power
 cycle* item rebuilds the emulated Atari and leaves the framebuffer alone, so it
@@ -745,7 +745,7 @@ SYSTEM_DIR=SD:/ATARI
 | `SOUND` | 0 or 1 |
 | `VOLUME` | 0 to 100 |
 | `STEREO` | 0 or 1 — two POKEYs |
-| `RESOLUTION` | 0 = 1280x720, 1 = 1920x1080 — the same setting as the menu's Screen → Resolution; it takes effect the next time the Pi is switched off and on |
+| `RESOLUTION` | 0 = 1280x720, 1 = 1920x1080, 2 = 1024x768 — the same setting as the menu's Screen → Resolution; it takes effect the next time the Pi is switched off and on |
 | `ASPECT` | `4:3`, `2X`, `3X` or `4X` -- the same setting as the menu's Screen -> Aspect ratio, applied at once; `4X` needs a display that can hold 1344x960, so in practice 1080p |
 | `SCANLINES` | 0 or 1 — the scanline effect; the same setting as the menu's Screen → Scanlines, applied at once |
 | `SCANLINE_FACTOR` | 85, 90 or 95 — brightness of the dim bands in per cent; the same setting as Screen → Scanline factor, applied at once |

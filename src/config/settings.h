@@ -43,6 +43,7 @@ enum TAtariResolution
 {
 	AtariResolution720p = 0,
 	AtariResolution1080p,
+	AtariResolution1024x768,
 	AtariResolutionUnknown
 };
 

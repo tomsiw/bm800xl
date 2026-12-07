@@ -1069,9 +1069,10 @@ const char *CAtariMenu::ResolutionName (int nResolution)
 {
 	switch (nResolution)
 	{
-	case AtariResolution720p:  return "1280x720";
-	case AtariResolution1080p: return "1920x1080";
-	default:                   return "?";
+	case AtariResolution720p:    return "1280x720";
+	case AtariResolution1080p:   return "1920x1080";
+	case AtariResolution1024x768:return "1024x768";
+	default:                     return "?";
 	}
 }
 
@@ -1493,8 +1494,28 @@ void CAtariMenu::AdjustSetting (int nDelta)
 			 * menu says as much instead of leaving the row looking as if it
 			 * had taken effect.
 			 */
-			S.nResolution = S.nResolution == AtariResolution720p
-					? AtariResolution1080p : AtariResolution720p;
+			static const int Resolutions[] =
+			{
+				AtariResolution720p,
+				AtariResolution1024x768,
+				AtariResolution1080p
+			};
+			const int nResolutionCount =
+				(int) (sizeof Resolutions / sizeof Resolutions[0]);
+
+			int nIndex = 0;
+			for (int i = 0; i < nResolutionCount; i++)
+			{
+				if (Resolutions[i] == S.nResolution)
+				{
+					nIndex = i;
+					break;
+				}
+			}
+
+			nIndex = (nIndex + nDelta + nResolutionCount)
+				 % nResolutionCount;
+			S.nResolution = Resolutions[nIndex];
 
 			snprintf (m_Message, sizeof m_Message,
 				  "%s: switch the Pi off and on",

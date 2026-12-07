@@ -29,6 +29,7 @@ enum TAtariDisplayMode
 {
 	AtariDisplayMode720p = 0,	///< 1280x720
 	AtariDisplayMode1080p,		///< 1920x1080
+	AtariDisplayMode1024x768,	///< 1024x768
 	AtariDisplayModeUnknown
 };
 

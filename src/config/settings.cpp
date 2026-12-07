@@ -340,7 +340,7 @@ static void ApplySetting (TAtariSettings *pSettings, const char *pKey, char *pVa
 	}
 	else if (strcmp (pKey, "RESOLUTION") == 0)
 	{
-		if (ParseInt (pValue, &nValue) && nValue >= 0 && nValue <= 1)
+		if (ParseInt (pValue, &nValue) && nValue >= 0 && nValue <= 2)
 		{
 			pSettings->nResolution = nValue;
 		}
