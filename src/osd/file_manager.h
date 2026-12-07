@@ -142,15 +142,19 @@ private:
 		CreateType,
 		CreateName,
 		CreateSize,
-		CreateFormat
+		CreateFormat,
+		CreateDirectory
 	};
 
 	void StartCreate (void);
+	void StartCreateDirectory (void);
 	void CancelCreate (void);
 	boolean HandleCreateKey (int nKey, char c);
 	void DrawCreatePrompt (void);
 	boolean MakeCreatePath (char *pPath, unsigned nSize);
+	boolean MakeDirectoryPath (char *pPath, unsigned nSize);
 	void FinishCreate (void);
+	void FinishCreateDirectory (void);
 
 	static int CompareEntries (const void *pA, const void *pB);
 	static const char *BaseName (const char *pPath);

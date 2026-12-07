@@ -245,6 +245,10 @@ The name prompt defaults to `blank`; typing replaces it. For a disk, choose
 overwritten, and Escape cancels at any stage. Formatted disks are empty data
 disks, not bootable DOS disks.
 
+Press **F7** in a real directory to create a subdirectory. Type its name and
+press Enter, or press Escape to cancel. The name must not already exist, and
+directories cannot be created inside an ATR.
+
 **USB storage warning:** the file manager writes directly to the FAT file
 system. Slow or poor-quality USB drives can fail under sustained write load,
 especially when copying or deleting hundreds of files or several directories.

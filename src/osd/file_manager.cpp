@@ -2331,6 +2331,26 @@ void CFileManager::StartCreate (void)
 	m_nMessageFrames = 0;
 }
 
+void CFileManager::StartCreateDirectory (void)
+{
+	TPanel &Panel = m_Panels[m_nActive];
+
+	if (Panel.pAtr != 0)
+	{
+		snprintf (m_Message, sizeof m_Message,
+			  "Cannot create a directory inside an ATR");
+		m_nMessageFrames = 100;
+		return;
+	}
+
+	m_CreateStage = CreateDirectory;
+	m_CreateIsDisk = FALSE;
+	m_bCreateFresh = FALSE;
+	m_CreateName[0] = '\0';
+	m_CreateError[0] = '\0';
+	m_nMessageFrames = 0;
+}
+
 void CFileManager::CancelCreate (void)
 {
 	m_CreateStage = CreateNone;
@@ -2387,6 +2407,42 @@ boolean CFileManager::MakeCreatePath (char *pPath, unsigned nSize)
 
 	char Name[STORAGE_NAME_MAX];
 	snprintf (Name, sizeof Name, "%s%s", Base, pExtension);
+
+	TPanel &Panel = m_Panels[m_nActive];
+	if (!MakeChildPath (pPath, nSize, Panel.Directory, Name))
+	{
+		return FALSE;
+	}
+
+	FILINFO Info;
+	return f_stat (pPath, &Info) == FR_NO_FILE;
+}
+
+boolean CFileManager::MakeDirectoryPath (char *pPath, unsigned nSize)
+{
+	char Name[STORAGE_NAME_MAX];
+	CopyString (Name, sizeof Name, m_CreateName);
+
+	size_t nLength = strlen (Name);
+	while (nLength > 0 && Name[nLength - 1] == ' ')
+	{
+		Name[--nLength] = '\0';
+	}
+
+	if (nLength == 0 || strcmp (Name, ".") == 0 || strcmp (Name, "..") == 0)
+	{
+		return FALSE;
+	}
+
+	for (const char *p = Name; *p != '\0'; p++)
+	{
+		if (*p == '/' || *p == '\\' || *p == ':' || *p == '*'
+		    || *p == '?' || *p == '"' || *p == '<' || *p == '>'
+		    || *p == '|' || (unsigned char) *p < 32)
+		{
+			return FALSE;
+		}
+	}
 
 	TPanel &Panel = m_Panels[m_nActive];
 	if (!MakeChildPath (pPath, nSize, Panel.Directory, Name))
@@ -2520,6 +2576,37 @@ boolean CFileManager::HandleCreateKey (int nKey, char c)
 		}
 		return TRUE;
 
+	case CreateDirectory:
+		if (c == 8 || nKey == ATARI_KEY_BACKSPACE
+		    || nKey == ATARI_KEY_DELETE_CHAR)
+		{
+			size_t nLength = strlen (m_CreateName);
+			if (nLength > 0)
+			{
+				m_CreateName[nLength - 1] = '\0';
+			}
+			m_CreateError[0] = '\0';
+			return TRUE;
+		}
+
+		if (c != 0)
+		{
+			size_t nLength = strlen (m_CreateName);
+			if (nLength < sizeof m_CreateName - 1)
+			{
+				m_CreateName[nLength] = c;
+				m_CreateName[nLength + 1] = '\0';
+			}
+			m_CreateError[0] = '\0';
+			return TRUE;
+		}
+
+		if (nKey == ATARI_KEY_RETURN)
+		{
+			FinishCreateDirectory ();
+		}
+		return TRUE;
+
 	default:
 		return TRUE;
 	}
@@ -2564,6 +2651,34 @@ void CFileManager::FinishCreate (void)
 	SetCursorToPath (Panel, Path);
 }
 
+void CFileManager::FinishCreateDirectory (void)
+{
+	char Path[STORAGE_PATH_MAX];
+	if (!MakeDirectoryPath (Path, sizeof Path))
+	{
+		CopyString (m_CreateError, sizeof m_CreateError,
+			    "Invalid or existing name");
+		return;
+	}
+
+	if (f_mkdir (Path) != FR_OK)
+	{
+		CopyString (m_CreateError, sizeof m_CreateError,
+			    "Could not create directory");
+		return;
+	}
+
+	char Name[STORAGE_NAME_MAX];
+	CopyString (Name, sizeof Name, BaseName (Path));
+	CancelCreate ();
+	snprintf (m_Message, sizeof m_Message, "Created directory: %s", Name);
+	m_nMessageFrames = 100;
+
+	TPanel &Panel = m_Panels[m_nActive];
+	LoadPanel (Panel);
+	SetCursorToPath (Panel, Path);
+}
+
 void CFileManager::DrawCreatePrompt (void)
 {
 	if (m_CreateStage == CreateNone || m_pVideo == 0)
@@ -2598,6 +2713,12 @@ void CFileManager::DrawCreatePrompt (void)
 			  "Enter=create  Esc=cancel",
 			  m_nCreateFormat == AtrCreateSparta ? 'S'
 			  : m_nCreateFormat == AtrCreateMyDos ? 'M' : 'U');
+		break;
+
+	case CreateDirectory:
+		snprintf (Text, sizeof Text,
+			  "Directory: %s  Enter=create  Esc=cancel",
+			  m_CreateName[0] != '\0' ? m_CreateName : "_");
 		break;
 
 	default:
@@ -2673,6 +2794,12 @@ boolean CFileManager::HandleKeyEvent (int nKey, boolean bPressed,
 	if (!bControl && (c == 'C' || c == 'c'))
 	{
 		StartCreate ();
+		return TRUE;
+	}
+
+	if (nKey == ATARI_KEY_SELECT)
+	{
+		StartCreateDirectory ();
 		return TRUE;
 	}
 
@@ -2969,7 +3096,8 @@ void CFileManager::DrawFooter (void)
 			    "Tab panel  Enter open  Space select  Ctrl-1/2 source");
 	m_pVideo->DrawText (m_nX + FILE_MANAGER_MARGIN,
 			    nY + 4 + m_nLineHeight, ATARI_COLOR_WHITE,
-			    "F5 copy  F6 move  F8 delete  C create  Esc up/close");
+			    "F5 copy  F6 move  F7 mkdir  F8 delete  C image  "
+			    "Esc up");
 }
 
 void CFileManager::DrawMessage (void)

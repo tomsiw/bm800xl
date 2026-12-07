@@ -85,7 +85,8 @@ static char TextCharForUsage (unsigned nUsage, boolean bShift)
 {
 	if (nUsage >= 0x04 && nUsage <= 0x1d)		/* A..Z */
 	{
-		return (char) ('a' + (nUsage - 0x04));
+		char c = (char) ('a' + (nUsage - 0x04));
+		return bShift ? (char) (c - 'a' + 'A') : c;
 	}
 
 	if (nUsage >= 0x1e && nUsage <= 0x26)		/* 1..9 */
@@ -535,6 +536,16 @@ int CUSBAtariKeyboard::MenuKeyForUsage (unsigned nUsage, boolean bNumpadAsCursor
 	if (nUsage == USB_HID_OPTION)
 	{
 		return ATARI_KEY_OPTION;
+	}
+
+	/*
+	 * F7 is the Select console key during emulation.  While the OSD is open
+	 * it is the File manager's create-directory key, so hand it to the menu
+	 * as its own action instead of leaving it as a console flag.
+	 */
+	if (nUsage == USB_HID_SELECT)
+	{
+		return ATARI_KEY_SELECT;
 	}
 
 	int nKeyCode = AtariKeyForUsage (nUsage);
