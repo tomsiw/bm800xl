@@ -31,7 +31,7 @@ Escape from the main screen, to close it.
 ```
 
 The highlighted characters in **D**isk drives, Car**t**ridges, **C**assettes
-and cold **r**eset are shown inversely and act as direct main-screen shortcuts.
+and **R**estart Pi are shown inversely and act as direct main-screen shortcuts.
 The **S** and **L** in the footer do the same for save and load.
 
 The version in the header is the release currently running. It is also written
@@ -69,7 +69,7 @@ in the row:
 | `D` / `d` | Disk drives |
 | `T` / `t` | Cartridges |
 | `C` / `c` | Cassettes |
-| `R` / `r` | Cold reset |
+| `R` / `r` | Restart Pi |
 
 They are case-insensitive and work only on the main screen. They are an
 additional way to activate the row; cursor-key and joystick navigation, Return

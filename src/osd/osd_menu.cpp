@@ -77,10 +77,10 @@ static const char MainShortcuts[MainItemCount] =
 	0,	// Sound
 	0,	// Save states
 	0,	// Other options
-	'R',	// Cold reset
+	0,	// Cold reset
 	0,	// Warm reset
 	0,	// Power cycle
-	0,	// Restart Pi
+	'R',	// Restart Pi
 	0	// Close menu
 };
 static const unsigned DiskItemCount		= SETTINGS_MAX_DRIVES * 2;	// insert and eject
