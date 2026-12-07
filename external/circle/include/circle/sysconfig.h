@@ -236,7 +236,7 @@
 // used for other purposes. This option has no influence on the
 // Raspberry Pi 4 and 5.
 
-//#define USE_USB_FIQ
+#define USE_USB_FIQ
 
 #ifdef USE_USB_FIQ
 #define USE_USB_SOF_INTR

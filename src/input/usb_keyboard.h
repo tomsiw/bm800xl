@@ -203,6 +203,30 @@ private:
 		boolean	 bOption;
 	};
 
+	/*
+	 * A key transition captured by the USB report handler.  Events are
+	 * produced in interrupt/FIQ context and consumed once per frame.
+	 */
+	struct TKeyTransition
+	{
+		int	 nKeyCode;
+		boolean	 bRelease;
+		boolean	 bShift;
+		boolean	 bControl;
+		unsigned nFrames;
+	};
+
+	static const unsigned TransitionCount = 8;
+	static const unsigned PendingPressLimit = 2;
+	static TKeyTransition s_Transition[TransitionCount];
+	static unsigned s_nTransitionCount;
+	static unsigned s_nPressPending;
+
+	static void QueueTransition (int nKeyCode, boolean bRelease,
+				     boolean bShift, boolean bControl);
+	static boolean RemoveOldestPress (void);
+	static void ClearTransitions (void);
+
 	/* Lowest set bit, or ATARI_KEY_NONE when the map is empty. */
 	static int FirstSetBit (const TBitmap &rBitmap);
 

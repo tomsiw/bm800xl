@@ -145,6 +145,11 @@ volatile unsigned CUSBAtariKeyboard::s_nLastEvent = (unsigned) -1;
 
 CUSBAtariKeyboard::TEventState CUSBAtariKeyboard::s_Event[USB_KEYBOARD_MAX_DEVICES];
 
+CUSBAtariKeyboard::TKeyTransition
+	CUSBAtariKeyboard::s_Transition[CUSBAtariKeyboard::TransitionCount];
+unsigned CUSBAtariKeyboard::s_nTransitionCount = 0;
+unsigned CUSBAtariKeyboard::s_nPressPending = 0;
+
 CUSBAtariKeyboard::TReport CUSBAtariKeyboard::s_Report[USB_KEYBOARD_MAX_DEVICES];
 
 unsigned CUSBAtariKeyboard::s_nMetaPending = 0;
@@ -251,6 +256,67 @@ int CUSBAtariKeyboard::FirstSetBit (const TBitmap &rBitmap)
 	}
 
 	return (int) ATARI_KEY_NONE;
+}
+
+boolean CUSBAtariKeyboard::RemoveOldestPress (void)
+{
+	for (unsigned i = 0; i < s_nTransitionCount; i++)
+	{
+		if (!s_Transition[i].bRelease)
+		{
+			for (unsigned j = i + 1; j < s_nTransitionCount; j++)
+			{
+				s_Transition[j - 1] = s_Transition[j];
+			}
+			s_nTransitionCount--;
+			if (s_nPressPending > 0)
+			{
+				s_nPressPending--;
+			}
+			return TRUE;
+		}
+	}
+
+	return FALSE;
+}
+
+void CUSBAtariKeyboard::QueueTransition (int nKeyCode, boolean bRelease,
+					 boolean bShift, boolean bControl)
+{
+	if (!bRelease && s_nPressPending >= PendingPressLimit)
+	{
+		return;
+	}
+
+	if (s_nTransitionCount == TransitionCount)
+	{
+		if (!RemoveOldestPress ())
+		{
+			for (unsigned i = 1; i < s_nTransitionCount; i++)
+			{
+				s_Transition[i - 1] = s_Transition[i];
+			}
+			s_nTransitionCount--;
+		}
+	}
+
+	TKeyTransition &rEvent = s_Transition[s_nTransitionCount++];
+	rEvent.nKeyCode = nKeyCode;
+	rEvent.bRelease = bRelease;
+	rEvent.bShift = bShift;
+	rEvent.bControl = bControl;
+	rEvent.nFrames = 2;
+
+	if (!bRelease)
+	{
+		s_nPressPending++;
+	}
+}
+
+void CUSBAtariKeyboard::ClearTransitions (void)
+{
+	s_nTransitionCount = 0;
+	s_nPressPending = 0;
 }
 
 /* ---------------------------------------------------------------------------
@@ -710,6 +776,7 @@ void CUSBAtariKeyboard::DeviceChanged (unsigned nSlot, boolean bPresent)
 		memset (&s_Event[nSlot], 0, sizeof s_Event[nSlot]);
 		s_bMenuWarmKeyHandled = FALSE;
 		s_nMenuWarmUsage = 0;
+		ClearTransitions ();
 	}
 
 	s_SpinLock.Release ();
@@ -724,6 +791,7 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 {
 	TReport &rReport = s_Report[nEvent];
 	TEventState &rEvent = s_Event[nEvent];
+	int nPreviousKey = rEvent.nKeyCode;
 
 	/*
 	 * The interrupt handler is free of the object, so the two settings the
@@ -753,6 +821,9 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 	{
 		Gone.Words[i] = rReport.Held.Words[i] & ~Now.Words[i];
 	}
+
+	/* Preserve the presses after the menu loop consumes Newly. */
+	TBitmap Pressed = Newly;
 
 	/*
 	 * Remember the raw report before the key scan below consumes Now.  This is
@@ -1113,6 +1184,59 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 		bHaveKey = TRUE;
 	}
 
+	/* Prefer a key that went down in this report over one already held. */
+	int nPriorityKey = ATARI_KEY_NONE;
+	boolean bPriorityExact = FALSE;
+	{
+		TBitmap Scan = Pressed;
+		int nScan = FirstSetBit (Scan);
+		while (nScan != (int) ATARI_KEY_NONE)
+		{
+			unsigned nUsage = (unsigned) nScan;
+			Scan.Words[nUsage >> 6] &= ~((u64) 1 << (nUsage & 63));
+			nScan = FirstSetBit (Scan);
+
+			if (   MenuKeyForUsage (nUsage, bNumpadAsCursor, bMenuActive)
+			    != ATARI_KEY_NONE)
+			{
+				continue;
+			}
+			if (   nUsage == USB_HID_START
+			    || nUsage == USB_HID_SELECT
+			    || nUsage == USB_HID_OPTION)
+			{
+				continue;
+			}
+
+			TUsbKeyResult R;
+			if (s_KeyMap.Resolve (nUsage, nMods, &R))
+			{
+				if (R.Action == UsbKeyActionKey)
+				{
+					nPriorityKey = R.Code;
+					bPriorityExact = R.bExact;
+					break;
+				}
+				continue;
+			}
+
+			int nDefault = AtariKeyForUsage (nUsage);
+			if (nDefault != ATARI_KEY_NONE)
+			{
+				nPriorityKey = nDefault;
+				bPriorityExact = FALSE;
+				break;
+			}
+		}
+	}
+
+	if (nPriorityKey != ATARI_KEY_NONE)
+	{
+		nKeyCode = nPriorityKey;
+		bKeyExact = bPriorityExact;
+		bHaveKey = TRUE;
+	}
+
 	/*
 	 * A binding that names its modifiers produces its function exactly:
 	 * those modifiers chose the line, so they are not folded in again.  The
@@ -1132,6 +1256,25 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 	rEvent.bSelect = bSelect;
 	rEvent.bOption = bOption;
 	rEvent.nKeyCode = bHaveKey ? nKeyCode : ATARI_KEY_NONE;
+
+	if (!bMenuActive)
+	{
+		if (nPreviousKey >= 0 && nKeyCode != nPreviousKey)
+		{
+			QueueTransition (nPreviousKey, TRUE, bShiftLine, bCtrlLine);
+		}
+		if (nKeyCode >= 0 && nKeyCode != nPreviousKey)
+		{
+			QueueTransition (nKeyCode, FALSE, bShiftLine, bCtrlLine);
+		}
+		else if (   nKeyCode >= 0
+			 && nPriorityKey == nKeyCode
+			 && nPreviousKey == nKeyCode)
+		{
+			QueueTransition (nKeyCode, TRUE, bShiftLine, bCtrlLine);
+			QueueTransition (nKeyCode, FALSE, bShiftLine, bCtrlLine);
+		}
+	}
 
 	/*
 	 * The machine follows the keyboard that last sent a report.  This is a
@@ -1357,19 +1500,51 @@ void CUSBAtariKeyboard::GetState (atari_keyboard_state_t *pState)
 	s_SpinLock.Acquire ();
 
 	unsigned nEvent = s_nLastEvent;
+	boolean bFromTransition = FALSE;
+
+	if (s_nTransitionCount > 0)
+	{
+		TKeyTransition &rTransition = s_Transition[0];
+		nKeyCode = rTransition.bRelease
+			 ? ATARI_KEY_NONE : rTransition.nKeyCode;
+		bShift = rTransition.bShift;
+		bControl = rTransition.bControl;
+		bFromTransition = TRUE;
+
+		if (--rTransition.nFrames == 0)
+		{
+			boolean bWasPress = !rTransition.bRelease;
+
+			for (unsigned i = 1; i < s_nTransitionCount; i++)
+			{
+				s_Transition[i - 1] = s_Transition[i];
+			}
+			s_nTransitionCount--;
+
+			if (bWasPress && s_nPressPending > 0)
+			{
+				s_nPressPending--;
+			}
+		}
+	}
+
 	if (nEvent < USB_KEYBOARD_MAX_DEVICES && s_Event[nEvent].bActive)
 	{
-		nKeyCode = s_Event[nEvent].nKeyCode;
-		bShift = s_Event[nEvent].bShift;
-		bControl = s_Event[nEvent].bControl;
+		if (!bFromTransition)
+		{
+			nKeyCode = s_Event[nEvent].nKeyCode;
+			bShift = s_Event[nEvent].bShift;
+			bControl = s_Event[nEvent].bControl;
+
+			if (s_bMenuWarmKeyHandled && nKeyCode == ATARI_KEY_WARMSTART)
+			{
+				nKeyCode = ATARI_KEY_NONE;
+			}
+		}
+
 		bStart = s_Event[nEvent].bStart;
 		bSelect = s_Event[nEvent].bSelect;
 		bOption = s_Event[nEvent].bOption;
-
-		if (s_bMenuWarmKeyHandled && nKeyCode == ATARI_KEY_WARMSTART)
-		{
-			nKeyCode = ATARI_KEY_NONE;
-		}
 	}
 
 	s_SpinLock.Release ();
@@ -1603,6 +1778,7 @@ void CUSBAtariKeyboard::SetMenuActive (boolean bActive)
 		 * transition, so it cannot fire after the menu closes.
 		 */
 		s_nMetaPending = 0;
+		ClearTransitions ();
 	}
 
 	if (!bActive)
