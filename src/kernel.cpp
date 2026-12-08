@@ -827,20 +827,24 @@ boolean CAtariKernel::Initialize (void)
 	 */
 	CRuntimeLogTarget::SetReady (TRUE);
 
-	if (m_Settings.bSoundEnabled)
+	if (!InitializeAudio ())
 	{
-		if (!InitializeAudio ())
-		{
-			m_pBootLog->Record ("Audio could not be started; "
-					  "the emulator will run silently");
-		}
-		else
-		{
-			m_pBootLog->Record ("Sound device started");
-		}
+		m_pBootLog->Record ("Audio could not be started; "
+				  "the emulator will run silently");
+	}
+	else if (m_Settings.bSoundEnabled)
+	{
+		m_pBootLog->Record ("Sound device started");
 	}
 	else
 	{
+		/*
+		 * The host sink is created even while sound is switched off.  The
+		 * emulated machine still starts silently, but turning sound on in the
+		 * menu then has a device to open; creating the sink only once sound was
+		 * enabled left that path with nothing to open, so it stayed silent
+		 * until the next restart.
+		 */
 		m_pBootLog->Record ("Sound is switched off in the settings");
 	}
 
