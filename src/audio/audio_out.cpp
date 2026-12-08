@@ -1,40 +1,20 @@
 //
 // audio_out.cpp
 //
-// HDMI audio output for the bare-metal Atari XL/XE emulator: the kernel side of
-// the interface in src/port/audio_out.h.
+// Audio output for the bare-metal Atari XL/XE emulator: the kernel side of the
+// interface in src/port/audio_out.h.
 //
-// The emulation core produces signed 16-bit PCM, one emulated frame at a time,
-// and Circle's CHDMISoundBaseDevice carries it out over the HDMI link.  Three
-// things are worth knowing before reading the code:
-//
-//  1. HDMI audio is a sample stream, not a duty cycle.  The device declares
-//     SoundFormatIEC958 and takes one signed 32-bit sample per channel per word,
-//     building the S/PDIF subframes itself.  Each 16-bit sample is therefore
-//     written left-justified in the top half of a word, and digital silence is
-//     zero.  (The PWM path this driver used to take needed mid-scale duty values
-//     instead; that distinction is why this code looks the way it does.)
-//
-//  2. The samples travel through Circle's own queue.  They are written with
-//     Write() from the emulation loop, and the base class drains that queue in
-//     GetChunk(), which runs in the DMA interrupt handler -- a place where
-//     nothing may allocate, log or wait.  The queue is therefore the only
-//     meeting point between the two threads, and it is also what performs the
-//     IEC958 framing.  Left to itself the queue holds the stream exactly as the
-//     emulator produces it; for a mono stream the same sample goes to both
-//     output channels.
-//
-//  3. The sample rate and chunk size are fixed in CHDMISoundBaseDevice's
-//     constructor, and the chunk must be a whole number of IEC958 blocks (384
-//     words).  A different stream shape therefore needs a different object: the
-//     device is constructed into static storage on open() and destroyed again on
-//     close(), never reconfigured in place.
+// The emulation core produces signed 16-bit PCM, one emulated frame at a time.
+// It can be sent to HDMI, to the 3.5 mm jack through the PWM audio device, or
+// to both.  Each route has its own Circle queue and DMA stream; this file is
+// the fan-out between the emulator's single stream and those devices.
 //
 #include "../port/audio_out.h"
 
 #include <circle/interrupt.h>
 #include <circle/new.h>
 #include <circle/sound/hdmisoundbasedevice.h>
+#include <circle/sound/pwmsoundbasedevice.h>
 #include <circle/synchronize.h>
 #include <circle/timer.h>
 #include <circle/types.h>
@@ -42,34 +22,11 @@
 
 #include <assert.h>
 
-// Bytes of digital silence written at a time when the stream runs dry.
+namespace
+{
+
 enum
 {
-	/*
-	 * Latency budget.
-	 *
-	 * Everything here sits between POKEY and the speaker, and it all adds up: a
-	 * real Atari has none of it, so the key click and every note arrive at once
-	 * there and late here.  Measured against a real machine, the original values
-	 * put two buffers in series:
-	 *
-	 *     DMA chunk 1920 words = 1920 stereo frames at 44.1 kHz = 43.5 ms each,
-	 *     and the DMA is cyclic with two of them, so 87 ms of buffer;
-	 *     plus a 100 ms output queue;
-	 *
-	 * roughly 90-100 ms of delay in use, up to 187 ms.  That is what was heard.
-	 *
-	 * Now: 384 words = 8.7 ms per DMA buffer, 17.4 ms for the pair, and a 35 ms
-	 * queue -- about 26 ms in total.  The queue is still larger than one frame
-	 * (20 ms) plus an OSD redraw (up to 30 ms), which is what it has to survive
-	 * without underrunning: below that the emulator pads silence into a gap and
-	 * the delay is traded for a click, which is worse.
-	 *
-	 * The chunk is not a free choice: the HDMI device asserts that it is a multiple
-	 * of IEC958_SUBFRAMES_PER_BLOCK, which is 2 * 192 = 384 words.  384 is the
-	 * smallest that satisfies it, and the previous 1920 was a multiple by luck
-	 * rather than by design -- 480, the first value tried here, aborted the boot.
-	 */
 	AudioChunkWords		= 384,		// 32-bit words per DMA chunk
 	AudioQueueMsecs		= 35,		// size of Circle's output queue
 	AudioZeroChunkBytes	= 256,		// silence is fed in chunks of this size
@@ -77,14 +34,18 @@ enum
 	AudioCancelTimeout	= CLOCKHZ	// how long close() waits for the DMA
 };
 
-namespace
-{
-
-class CAtariAudioDevice : public CHDMISoundBaseDevice
+/*
+ * Common producer side of an output route.
+ *
+ * Everything above the hardware queue is shared: volume, muting, silence
+ * padding and the whole-frame bookkeeping.  The derived class only supplies the
+ * queue and the actual write, which differ between HDMI and PWM.
+ */
+class CAtariAudioOutput
 {
 public:
-	CAtariAudioDevice (CInterruptSystem *pInterrupt, unsigned nSampleRate,
-			   unsigned nChannels);
+	CAtariAudioOutput (unsigned nChannels);
+	virtual ~CAtariAudioOutput (void) { }
 
 	/// \return Stream bytes that write() accepts right now
 	unsigned FreeBytes (void);
@@ -98,117 +59,66 @@ public:
 	/// \note Stops early when the queue is full; never waits
 	void PadSilence (unsigned nCount);
 
-	/*
-	 * Silences the output while still consuming the emulator's samples.
-	 *
-	 * Used while the OSD menu is open.  The samples are still taken at the rate
-	 * the emulated machine produces them -- the queue must not run dry, or the
-	 * sound that comes back is late and broken -- but what goes into it is
-	 * silence instead of the Atari's output.
-	 */
 	void SetMuted (boolean bMuted)	{ m_bMuted = bMuted; }
 
-	/*
-	 * Output gain, 0..256 with 256 meaning "as loud as the emulation produces".
-	 *
-	 * 0..100 in the menu maps to 0..256 here by multiplying by 256 and dividing
-	 * by 100, so 100% is a bit-exact passthrough and the loop below is skipped
-	 * entirely -- which is the default.
-	 */
+	/// Output gain, 0..256 with 256 meaning "as loud as the emulation produces".
 	void SetGain (unsigned nGain)	{ m_nGain = nGain > 256 ? 256 : nGain; }
 
+	virtual unsigned GetQueueSizeFrames (void) = 0;
+	virtual boolean StartStream (void) = 0;
+	virtual boolean IsActive (void) const = 0;
+	virtual void Cancel (void) = 0;
+	virtual void Destroy (void) = 0;
+
+protected:
+	virtual unsigned DeviceFreeFrames (void) = 0;
+	virtual int DeviceWrite (const void *pData, unsigned nCount) = 0;
+
 private:
-	/// \return Bytes of silence accepted, at most COUNT
 	unsigned WriteSilence (unsigned nCount);
 
+protected:
 	unsigned	m_nChannels;	// channels of the emulated stream: 1 or 2
-	u32		m_nSilence;
-	boolean		m_bSwapChannels;
+
+private:
 	boolean		m_bMuted;
 	unsigned	m_nGain;	/* 0..256, 256 = passthrough */
 };
 
-CAtariAudioDevice::CAtariAudioDevice (CInterruptSystem *pInterrupt, unsigned nSampleRate,
-				      unsigned nChannels)
-:	CHDMISoundBaseDevice (pInterrupt, nSampleRate, AudioChunkWords),
-	m_nChannels (nChannels)
+CAtariAudioOutput::CAtariAudioOutput (unsigned nChannels)
+:	m_nChannels (nChannels),
+	m_bMuted (FALSE),
+	m_nGain (256)
 {
-	/*
-	 * This class no longer overrides GetChunk().  CHDMISoundBaseDevice produces
-	 * SoundFormatIEC958, and the base class's own GetChunk builds the S/PDIF
-	 * subframes -- control channel, parity and preamble -- while draining the
-	 * queue that Write() fills.  Overriding it bypassed exactly that encoding,
-	 * which is what made the sound distorted.
-	 *
-	 * Silence is zero here, not a mid-scale duty value.  The PWM's "average the
-	 * duty cycle to 1.5 V" has no analogue in a sample stream: zero is silence,
-	 * and a mid-scale value would be a loud DC offset.
-	 */
-	m_nSilence = 0;
-	m_bSwapChannels = FALSE;
-	m_bMuted = FALSE;
-	m_nGain = 256;
 }
 
-//
-// Producer side, called from the emulation loop
-//
-
-/*
- * These hand the stream to Circle's own queue instead of to a ring of ours.
- *
- * The class used to override GetChunk(), which meant GetChunkInternal() -- the
- * only place that inserts IEC958 subframe framing (control channel, parity,
- * preamble) -- was never called, and the DMA was given raw PCM where the
- * hardware expects framed S/PDIF subframes.  That is audible as distortion that
- * no amount of rate, buffer or framing tuning can remove.
- *
- * Without the override, the base class drains its queue through that path and
- * encodes the stream itself, which is what the queue exists for.
- */
-unsigned CAtariAudioDevice::FreeBytes (void)
+unsigned CAtariAudioOutput::FreeBytes (void)
 {
 	// Space left in Circle's queue, in whole frames.  A partial frame would break
 	// the channel interleaving of everything written after it.
 	unsigned nFrameSize = m_nChannels * sizeof (s16);
-	unsigned nUsed = GetQueueFramesAvail ();
-	unsigned nSize = GetQueueSizeFrames ();
-
-	unsigned nFreeFrames = nSize > nUsed ? nSize - nUsed : 0;
-
-	return nFreeFrames * nFrameSize;
+	return DeviceFreeFrames () * nFrameSize;
 }
-unsigned CAtariAudioDevice::WriteStream (const void *pData, unsigned nCount)
+
+unsigned CAtariAudioOutput::WriteStream (const void *pData, unsigned nCount)
 {
 	if (m_bMuted)
 	{
-		/*
-		 * Silence of the same length, not a dropped write.
-		 *
-		 * The queue is what the emulator is paced against: a write that never
-		 * arrived would leave the queue empty, the DMA would underrun, and the
-		 * first second after the menu closes would stutter.  So the bytes are
-		 * still taken, and only their contents are replaced.
-		 */
+		// Silence of the same length, not a dropped write.  The queue is what
+		// the emulator is paced against, so it must keep moving.
 		return WriteSilence (nCount);
 	}
 
 	if (m_nGain >= 256)
 	{
 		/* Full volume: the buffer goes out untouched, which is the usual case. */
-		int nResult = Write (pData, nCount);
-
+		int nResult = DeviceWrite (pData, nCount);
 		return nResult > 0 ? (unsigned) nResult : 0;
 	}
 
-	/*
-	 * Attenuation, applied here rather than in the emulation core.
-	 *
-	 * The core's own volume has to be set by re-initialising POKEY's mixer, and
-	 * doing that while the machine runs resets the serial timing the cassette
-	 * loads through.  Scaling the samples on their way to the sink changes
-	 * nothing the emulated machine can see.
-	 */
+	// Attenuation, applied here rather than in the emulation core.  The core's
+	// own volume has to be set by re-initialising POKEY's mixer, and doing that
+	// while the machine runs resets the serial timing the cassette loads through.
 	static s16 Buffer[AudioGainChunkBytes / sizeof (s16)];
 
 	const s16 *pSource = (const s16 *) pData;
@@ -217,15 +127,6 @@ unsigned CAtariAudioDevice::WriteStream (const void *pData, unsigned nCount)
 
 	while (nDone < nCount)
 	{
-		/*
-		 * The source is advanced by what has already been written, not by the
-		 * chunk size.
-		 *
-		 * Without that, the loop scaled the opening chunk of the buffer again for
-		 * every chunk it wrote: one frame of audio went out as its first few
-		 * milliseconds repeated, which is heard as severe distortion at any
-		 * volume below 100%.
-		 */
 		const s16 *pChunk = pSource + nDone / sizeof (s16);
 
 		unsigned nChunk = nCount - nDone;
@@ -247,7 +148,7 @@ unsigned CAtariAudioDevice::WriteStream (const void *pData, unsigned nCount)
 			Buffer[i] = (s16) (((int) pChunk[i] * (int) m_nGain) / 256);
 		}
 
-		nResult = Write (Buffer, nSamples * sizeof (s16));
+		nResult = DeviceWrite (Buffer, nSamples * sizeof (s16));
 		if (nResult <= 0)
 		{
 			break;
@@ -259,10 +160,10 @@ unsigned CAtariAudioDevice::WriteStream (const void *pData, unsigned nCount)
 	return nDone;
 }
 
-unsigned CAtariAudioDevice::WriteSilence (unsigned nCount)
+unsigned CAtariAudioOutput::WriteSilence (unsigned nCount)
 {
-	// Bounded chunks, like PadSilence(), so a caller offering more than fits is
-	// not held up; the size is a whole number of frames for both channel counts.
+	// Bounded chunks, so a caller offering more than fits is not held up; the
+	// size is a whole number of frames for both channel counts.
 	static const u8 ZeroPCM[AudioZeroChunkBytes] = { };
 
 	unsigned nDone = 0;
@@ -275,7 +176,7 @@ unsigned CAtariAudioDevice::WriteSilence (unsigned nCount)
 			nChunk = (unsigned) sizeof ZeroPCM;
 		}
 
-		int nResult = Write (ZeroPCM, nChunk);
+		int nResult = DeviceWrite (ZeroPCM, nChunk);
 		if (nResult <= 0)
 		{
 			break;
@@ -287,12 +188,8 @@ unsigned CAtariAudioDevice::WriteSilence (unsigned nCount)
 	return nDone;
 }
 
-void CAtariAudioDevice::PadSilence (unsigned nCount)
+void CAtariAudioOutput::PadSilence (unsigned nCount)
 {
-	// All-zero PCM is digital silence: in a sample stream zero is the absence of
-	// signal, so the padding is simply zeroed samples.  The chunks are bounded so
-	// that a caller offering more than fits is not delayed, and the loop stops as
-	// soon as the queue is full.
 	static const u8 ZeroPCM[AudioZeroChunkBytes] = { };
 
 	unsigned nMaxChunk = (unsigned) sizeof ZeroPCM;
@@ -312,68 +209,178 @@ void CAtariAudioDevice::PadSilence (unsigned nCount)
 }
 
 //
-// Consumer side, called from the DMA interrupt handler
+// HDMI output
 //
 
-//
-// Lifetime
-//
-// There is exactly one device.  It is constructed in place when the stream is
-// opened and destroyed again when it is closed, because the sample rate is a
-// property of the object rather than of a call.
-//
-
-u8 s_DeviceMemory[sizeof (CAtariAudioDevice)]
-	__attribute__ ((aligned (alignof (CAtariAudioDevice))));
-
-CAtariAudioDevice *s_pDevice;		// 0 while the output is closed
-
-/*
- * The volume the settings asked for, 0..100.
- *
- * A device is rebuilt whenever the sink is opened -- a stereo change does it --
- * and it starts at full scale unless told otherwise.  Keeping the value here makes
- * every new device come up at the right volume, which is also what a power-on
- * needs: the settings are applied before the first device exists.
- */
-static unsigned s_nGainPercent = 100;
-CInterruptSystem *s_pInterrupt;		// handed over by the factory
-
-CAtariAudioDevice *DeviceOf (audio_sink_t *pSelf)
+class CAtariHDMIAudioOutput : public CAtariAudioOutput
 {
-	return static_cast<CAtariAudioDevice *> (pSelf->impl);
+public:
+	CAtariHDMIAudioOutput (CInterruptSystem *pInterrupt, unsigned nSampleRate,
+			       unsigned nChannels);
+
+	boolean StartStream (void) override;
+
+	unsigned GetQueueSizeFrames (void) override	{ return m_Device.GetQueueSizeFrames (); }
+	boolean IsActive (void) const override		{ return m_Device.IsActive (); }
+	void Cancel (void) override			{ m_Device.Cancel (); }
+	void Destroy (void) override			{ this->~CAtariHDMIAudioOutput (); }
+
+private:
+	unsigned DeviceFreeFrames (void) override;
+	int DeviceWrite (const void *pData, unsigned nCount) override;
+
+	CHDMISoundBaseDevice m_Device;
+};
+
+CAtariHDMIAudioOutput::CAtariHDMIAudioOutput (CInterruptSystem *pInterrupt,
+					      unsigned nSampleRate, unsigned nChannels)
+:	CAtariAudioOutput (nChannels),
+	m_Device (pInterrupt, nSampleRate, AudioChunkWords)
+{
+}
+
+boolean CAtariHDMIAudioOutput::StartStream (void)
+{
+	if (!m_Device.AllocateQueue (AudioQueueMsecs))
+	{
+		return FALSE;
+	}
+
+	m_Device.SetWriteFormat (SoundFormatSigned16, m_nChannels);
+	return m_Device.Start ();
+}
+
+unsigned CAtariHDMIAudioOutput::DeviceFreeFrames (void)
+{
+	unsigned nUsed = m_Device.GetQueueFramesAvail ();
+	unsigned nSize = m_Device.GetQueueSizeFrames ();
+	return nSize > nUsed ? nSize - nUsed : 0;
+}
+
+int CAtariHDMIAudioOutput::DeviceWrite (const void *pData, unsigned nCount)
+{
+	return m_Device.Write (pData, nCount);
+}
+
+//
+// 3.5 mm jack output, through the PWM audio device
+//
+
+class CAtariPWMAudioOutput : public CAtariAudioOutput
+{
+public:
+	CAtariPWMAudioOutput (CInterruptSystem *pInterrupt, unsigned nSampleRate,
+			      unsigned nChannels);
+
+	boolean StartStream (void) override;
+
+	unsigned GetQueueSizeFrames (void) override	{ return m_Device.GetQueueSizeFrames (); }
+	boolean IsActive (void) const override		{ return m_Device.IsActive (); }
+	void Cancel (void) override			{ m_Device.Cancel (); }
+	void Destroy (void) override			{ this->~CAtariPWMAudioOutput (); }
+
+private:
+	unsigned DeviceFreeFrames (void) override;
+	int DeviceWrite (const void *pData, unsigned nCount) override;
+
+	CPWMSoundBaseDevice m_Device;
+};
+
+CAtariPWMAudioOutput::CAtariPWMAudioOutput (CInterruptSystem *pInterrupt,
+					    unsigned nSampleRate, unsigned nChannels)
+:	CAtariAudioOutput (nChannels),
+	m_Device (pInterrupt, nSampleRate, AudioChunkWords)
+{
+}
+
+boolean CAtariPWMAudioOutput::StartStream (void)
+{
+	if (!m_Device.AllocateQueue (AudioQueueMsecs))
+	{
+		return FALSE;
+	}
+
+	m_Device.SetWriteFormat (SoundFormatSigned16, m_nChannels);
+	return m_Device.Start ();
+}
+
+unsigned CAtariPWMAudioOutput::DeviceFreeFrames (void)
+{
+	unsigned nUsed = m_Device.GetQueueFramesAvail ();
+	unsigned nSize = m_Device.GetQueueSizeFrames ();
+	return nSize > nUsed ? nSize - nUsed : 0;
+}
+
+int CAtariPWMAudioOutput::DeviceWrite (const void *pData, unsigned nCount)
+{
+	return m_Device.Write (pData, nCount);
+}
+
+//
+// Sink lifetime and routing
+//
+
+u8 s_HDMIMemory[sizeof (CAtariHDMIAudioOutput)]
+	__attribute__ ((aligned (alignof (CAtariHDMIAudioOutput))));
+u8 s_PWMMemory[sizeof (CAtariPWMAudioOutput)]
+	__attribute__ ((aligned (alignof (CAtariPWMAudioOutput))));
+
+CAtariAudioOutput *s_pOutput[2];
+unsigned s_nOutputCount = 0;
+
+/* The volume the settings asked for, 0..100. */
+static unsigned s_nGainPercent = 100;
+CInterruptSystem *s_pInterrupt;
+
+/* 0 = HDMI, 1 = jack, 2 = both.  Selected before the sink is opened. */
+static int s_nOutputMode = 0;
+
+unsigned s_nChannels = 0;
+
+CAtariAudioOutput *AddOutput (CAtariAudioOutput *pOutput)
+{
+	if (pOutput == 0 || s_nOutputCount >= 2)
+	{
+		return 0;
+	}
+
+	pOutput->SetGain (s_nGainPercent * 256 / 100);
+
+	if (!pOutput->StartStream ())
+	{
+		pOutput->Destroy ();
+		return 0;
+	}
+
+	s_pOutput[s_nOutputCount++] = pOutput;
+	return pOutput;
 }
 
 void SinkClose (audio_sink_t *pSelf)
 {
 	(void) pSelf;
 
-	if (s_pDevice == 0)
+	while (s_nOutputCount > 0)
 	{
-		return;			// safe to call when nothing is open
+		CAtariAudioOutput *pOutput = s_pOutput[--s_nOutputCount];
+
+		pOutput->Cancel ();
+
+		// Cancel() takes effect after the chunk that is being played at the
+		// time, and the destructor insists that the DMA has really stopped.
+		unsigned nStart = CTimer::GetClockTicks ();
+		while (   pOutput->IsActive ()
+		       && CTimer::GetClockTicks () - nStart < AudioCancelTimeout)
+		{
+		}
+
+		pOutput->Destroy ();
 	}
-
-	s_pDevice->Cancel ();
-
-	// Cancel() takes effect after the chunk that is being played at the time,
-	// and the device's destructor insists that the DMA has really stopped, so
-	// wait for it.  On the RP1 (Pi 5) variant Cancel() is immediate and this
-	// loop runs once.
-	unsigned nStart = CTimer::GetClockTicks ();
-	while (   s_pDevice->IsActive ()
-	       && CTimer::GetClockTicks () - nStart < AudioCancelTimeout)
-	{
-		// Wait for the DMA to finish; one chunk is a few dozen milliseconds.
-	}
-
-	s_pDevice->~CAtariAudioDevice ();
-	s_pDevice = 0;
 }
 
 unsigned SinkOpen (audio_sink_t *pSelf, unsigned nSampleRate,
 		   unsigned nChannels, unsigned nSampleSize)
 {
-	// Signed 16-bit PCM, mono or stereo, that is all this device takes.
 	if (s_pInterrupt == 0 || nSampleRate == 0 || nSampleSize != 2
 	    || (nChannels != 1 && nChannels != 2))
 	{
@@ -384,65 +391,112 @@ unsigned SinkOpen (audio_sink_t *pSelf, unsigned nSampleRate,
 	// count are compiled into the hardware configuration.
 	SinkClose (pSelf);
 
-	s_pDevice = new (s_DeviceMemory) CAtariAudioDevice (s_pInterrupt, nSampleRate,
-							    nChannels);
+	s_nChannels = nChannels;
 
-	/*
-	 * The volume the settings asked for, applied before a sample is written.
-	 *
-	 * This is the power-on path: the settings are applied while no device exists
-	 * yet, so the gain has to be set here as well as when the menu changes it.
-	 */
-	s_pDevice->SetGain (s_nGainPercent * 256 / 100);
-
-	// The queue is the buffer the emulator is told about, and the one the
-	// samples themselves travel through.
-	if (!s_pDevice->AllocateQueue (AudioQueueMsecs))
+	if (s_nOutputMode == 0 || s_nOutputMode == 2)
 	{
-		SinkClose (pSelf);
+		AddOutput (new (s_HDMIMemory) CAtariHDMIAudioOutput (
+			s_pInterrupt, nSampleRate, nChannels));
+	}
+
+	if (s_nOutputMode == 1 || s_nOutputMode == 2)
+	{
+		AddOutput (new (s_PWMMemory) CAtariPWMAudioOutput (
+			s_pInterrupt, nSampleRate, nChannels));
+	}
+
+	if (s_nOutputCount == 0)
+	{
 		return 0;
 	}
 
-	s_pDevice->SetWriteFormat (SoundFormatSigned16, nChannels);
-
-	if (!s_pDevice->Start ())
+	// The shortest queue is the one the emulator may fill; with both outputs
+	// this keeps neither route ahead of the other.
+	unsigned nFrames = s_pOutput[0]->GetQueueSizeFrames ();
+	for (unsigned i = 1; i < s_nOutputCount; i++)
 	{
-		SinkClose (pSelf);
-		return 0;
+		unsigned nOther = s_pOutput[i]->GetQueueSizeFrames ();
+		if (nOther < nFrames)
+		{
+			nFrames = nOther;
+		}
 	}
 
-	// Report the queue length: it is the only buffer between the core and the
-	// hardware now that the ring is gone.
-	return s_pDevice->GetQueueSizeFrames ();
+	return nFrames;
 }
 
 unsigned SinkFreeBytes (audio_sink_t *pSelf)
 {
-	return s_pDevice != 0 ? DeviceOf (pSelf)->FreeBytes () : 0;
-}
+	(void) pSelf;
 
-unsigned SinkWrite (audio_sink_t *pSelf, const void *pData, unsigned nCount)
-{
-	if (s_pDevice == 0 || pData == 0 || nCount == 0)
+	if (s_nOutputCount == 0)
 	{
 		return 0;
 	}
 
-	return DeviceOf (pSelf)->WriteStream (pData, nCount);
+	unsigned nFree = s_pOutput[0]->FreeBytes ();
+	for (unsigned i = 1; i < s_nOutputCount; i++)
+	{
+		unsigned nOther = s_pOutput[i]->FreeBytes ();
+		if (nOther < nFree)
+		{
+			nFree = nOther;
+		}
+	}
+
+	return nFree;
+}
+
+unsigned SinkWrite (audio_sink_t *pSelf, const void *pData, unsigned nCount)
+{
+	(void) pSelf;
+
+	if (s_nOutputCount == 0 || pData == 0 || nCount == 0)
+	{
+		return 0;
+	}
+
+	unsigned nFrameSize = s_nChannels * sizeof (s16);
+	unsigned nWrite = nCount - nCount % nFrameSize;
+
+	for (unsigned i = 0; i < s_nOutputCount; i++)
+	{
+		unsigned nFree = s_pOutput[i]->FreeBytes ();
+		if (nFree < nWrite)
+		{
+			nWrite = nFree;
+		}
+	}
+
+	nWrite -= nWrite % nFrameSize;
+	if (nWrite == 0)
+	{
+		return 0;
+	}
+
+	unsigned nDone = nWrite;
+	for (unsigned i = 0; i < s_nOutputCount; i++)
+	{
+		unsigned nWritten = s_pOutput[i]->WriteStream (pData, nWrite);
+		if (nWritten < nDone)
+		{
+			nDone = nWritten;
+		}
+	}
+
+	return nDone;
 }
 
 void SinkPadSilence (audio_sink_t *pSelf, unsigned nCount)
 {
-	if (s_pDevice == 0 || nCount == 0)
-	{
-		return;
-	}
+	(void) pSelf;
 
-	DeviceOf (pSelf)->PadSilence (nCount);
+	for (unsigned i = 0; i < s_nOutputCount; i++)
+	{
+		s_pOutput[i]->PadSilence (nCount);
+	}
 }
 
-// The sink the kernel installs.  It lives in static storage, as does the
-// device its impl field points at.
 audio_sink_t s_Sink =
 {
 	SinkOpen,
@@ -450,7 +504,7 @@ audio_sink_t s_Sink =
 	SinkFreeBytes,
 	SinkWrite,
 	SinkPadSilence,
-	s_DeviceMemory
+	0
 };
 
 }	// namespace
@@ -459,35 +513,38 @@ extern "C" audio_sink_t *ATARI_CreateAudioSink (CInterruptSystem *pInterrupt)
 {
 	if (pInterrupt == 0)
 	{
-		// The PWM device hands chunks to a completion handler that runs from
-		// the interrupt system, so without one there is no way to supply
-		// samples at all.
 		return 0;
 	}
 
 	s_pInterrupt = pInterrupt;
-
 	return &s_Sink;
 }
 
-extern "C" void ATARI_AudioSinkSetMuted (audio_sink_t *pSink, int bMuted)
+extern "C" void ATARI_AudioSinkSetOutput (audio_sink_t *pSink, int nOutput)
 {
-	// Safe when nothing is open: the kernel calls this every frame from the
-	// first one, which may be before the sound device exists.
-	if (s_pDevice == 0 || pSink == 0)
+	if (pSink == 0 || nOutput < 0 || nOutput > 2)
 	{
 		return;
 	}
 
-	DeviceOf (pSink)->SetMuted (bMuted != 0);
+	// Stored for the next SinkOpen().  The output is not reconfigured here:
+	// changing HDMI routing at runtime is not safe on this hardware.
+	s_nOutputMode = nOutput;
 }
 
-/*
- * Sets the output gain from a 0..100 volume.
- *
- * Separate from the sink's function table on purpose: the table is the core's
- * contract for moving samples, and this is a decision the emulator makes.
- */
+extern "C" void ATARI_AudioSinkSetMuted (audio_sink_t *pSink, int bMuted)
+{
+	if (pSink == 0)
+	{
+		return;
+	}
+
+	for (unsigned i = 0; i < s_nOutputCount; i++)
+	{
+		s_pOutput[i]->SetMuted (bMuted != 0);
+	}
+}
+
 extern "C" void ATARI_AudioSinkSetVolume (audio_sink_t *pSink, int nVolume)
 {
 	if (nVolume < 0)
@@ -499,22 +556,15 @@ extern "C" void ATARI_AudioSinkSetVolume (audio_sink_t *pSink, int nVolume)
 		nVolume = 100;
 	}
 
-	/*
-	 * Remembered FIRST, applied if there is a device.
-	 *
-	 * At power-on this is called before the audio device exists -- the settings
-	 * are applied while the sink is only an object -- so the value has to be kept
-	 * even when there is nothing to set it on.  SinkOpen() then gives it to the
-	 * device it builds, which is how the first sound already has the right
-	 * volume.  Returning early here, as this did, meant the volume was never
-	 * stored at start-up and every boot came up at full scale.
-	 */
 	s_nGainPercent = (unsigned) nVolume;
 
-	if (s_pDevice == 0 || pSink == 0)
+	if (pSink == 0)
 	{
 		return;
 	}
 
-	DeviceOf (pSink)->SetGain (s_nGainPercent * 256 / 100);
+	for (unsigned i = 0; i < s_nOutputCount; i++)
+	{
+		s_pOutput[i]->SetGain (s_nGainPercent * 256 / 100);
+	}
 }

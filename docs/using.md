@@ -154,7 +154,9 @@ cycle* item rebuilds the emulated Atari and leaves the framebuffer alone, so it
 does not make a resolution change take effect. The tape-mode notice works the
 other way round: it is satisfied by that same *Power cycle* item.
 
-**Sound** — On or off, volume in 5% steps, and stereo (two POKEYs).
+**Sound** — On or off, volume in 5% steps, stereo (two POKEYs), and the output
+route: HDMI, the 3.5 mm audio jack, or both. Changing the output route takes
+effect after a Pi restart.
 
 **Save states** — Save, load or erase a machine snapshot. Warm reset, cold reset and
 power cycle are separate items on the main screen.
@@ -362,8 +364,9 @@ new mode reaches the machine.
 
 One thing is the exception, and the menu says so when you change it:
 
-- **Switching sound back on** reopens the audio device; if that fails the menu
-  reports it.
+- **Changing the sound output route** (HDMI, audio jack, or both) needs a Pi
+  restart. **Switching sound back on** reopens the audio device; if that fails
+  the menu reports it.
 
 ### On a slower board: `STATIC_OSD`
 
@@ -727,6 +730,7 @@ ARTIFACT=0
 SOUND=1
 VOLUME=80
 STEREO=0
+AUDIO_OUTPUT=HDMI
 RESOLUTION=0
 ASPECT=4:3
 KEYBOARD=0
@@ -758,6 +762,7 @@ SYSTEM_DIR=SD:/ATARI
 | `SOUND` | 0 or 1 |
 | `VOLUME` | 0 to 100 |
 | `STEREO` | 0 or 1 — two POKEYs |
+| `AUDIO_OUTPUT` | `HDMI`, `JACK` or `BOTH` — the same setting as the menu's Sound → Output; it takes effect the next time the Pi is switched off and on |
 | `RESOLUTION` | 0 = 1280x720, 1 = 1920x1080, 2 = 1024x768 — the same setting as the menu's Screen → Resolution; it takes effect the next time the Pi is switched off and on |
 | `ASPECT` | `4:3`, `2X`, `3X` or `4X` -- the same setting as the menu's Screen -> Aspect ratio, applied at once; `4X` needs a display that can hold 1344x960, so in practice 1080p |
 | `SCANLINES` | 0 or 1 — the scanline effect; the same setting as the menu's Screen → Scanlines, applied at once |

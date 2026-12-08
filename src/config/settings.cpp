@@ -56,6 +56,7 @@ void Settings_SetDefaults (TAtariSettings *pSettings)
 	pSettings->bSoundEnabled = TRUE;
 	pSettings->nSoundVolume = 80;
 	pSettings->bSoundStereo = FALSE;
+	pSettings->nAudioOutput = AtariAudioOutputHDMI;
 
 	pSettings->nResolution = AtariResolution720p;
 
@@ -336,6 +337,21 @@ static void ApplySetting (TAtariSettings *pSettings, const char *pKey, char *pVa
 		if (ParseBool (pValue, &bValue))
 		{
 			pSettings->bSoundStereo = bValue;
+		}
+	}
+	else if (strcmp (pKey, "AUDIO_OUTPUT") == 0)
+	{
+		if (EqualsIgnoreCase (pValue, "HDMI"))
+		{
+			pSettings->nAudioOutput = AtariAudioOutputHDMI;
+		}
+		else if (EqualsIgnoreCase (pValue, "JACK"))
+		{
+			pSettings->nAudioOutput = AtariAudioOutputJack;
+		}
+		else if (EqualsIgnoreCase (pValue, "BOTH"))
+		{
+			pSettings->nAudioOutput = AtariAudioOutputBoth;
 		}
 	}
 	else if (strcmp (pKey, "RESOLUTION") == 0)
@@ -688,6 +704,9 @@ boolean Settings_Save (const CAtariStorage &Storage, const char *pPath,
 	AppendLine (Buffer, sizeof Buffer, &nUsed, "SOUND=%d\n", Settings.bSoundEnabled ? 1 : 0);
 	AppendLine (Buffer, sizeof Buffer, &nUsed, "VOLUME=%d\n", Settings.nSoundVolume);
 	AppendLine (Buffer, sizeof Buffer, &nUsed, "STEREO=%d\n", Settings.bSoundStereo ? 1 : 0);
+	AppendLine (Buffer, sizeof Buffer, &nUsed, "AUDIO_OUTPUT=%s\n",
+		    Settings.nAudioOutput == AtariAudioOutputJack ? "JACK"
+		    : Settings.nAudioOutput == AtariAudioOutputBoth ? "BOTH" : "HDMI");
 
 	AppendLine (Buffer, sizeof Buffer, &nUsed, "RESOLUTION=%d\n", Settings.nResolution);
 

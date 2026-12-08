@@ -38,6 +38,15 @@ enum TAtariKeyboardMode
 	AtariKeyboardModeUnknown
 };
 
+/* Where the emulated sound is sent. */
+enum TAtariAudioOutput
+{
+	AtariAudioOutputHDMI = 0,
+	AtariAudioOutputJack,
+	AtariAudioOutputBoth,
+	AtariAudioOutputUnknown
+};
+
 /* Output resolution preference. */
 enum TAtariResolution
 {
@@ -106,6 +115,7 @@ struct TAtariSettings
 	boolean		bSoundEnabled;
 	int		nSoundVolume;		///< 0..100
 	boolean		bSoundStereo;
+	int		nAudioOutput;		///< TAtariAudioOutput
 
 	// Display
 	int		nResolution;

@@ -1004,6 +1004,7 @@ boolean CAtariKernel::InitializeAudio (void)
 	}
 
 	ATARI_SetHostAudioSink (m_pAudioSink);
+	ATARI_AudioSinkSetOutput (m_pAudioSink, m_Settings.nAudioOutput);
 
 	/*
 	 * The volume the settings asked for, handed over now: the device does not
@@ -2329,6 +2330,18 @@ boolean CAtariKernel::ApplySettings (const TAtariSettings &Settings)
 		if (m_pAudioSink != 0)
 		{
 			ATARI_AudioSinkSetVolume (m_pAudioSink, Settings.nSoundVolume);
+		}
+	}
+
+	if (Settings.nAudioOutput != m_AppliedSettings.nAudioOutput)
+	{
+		if (bRunning)
+		{
+			CBootLog::Get ()->RecordRuntimef (
+				"apply: audio output set to %s (at next start)",
+				Settings.nAudioOutput == AtariAudioOutputJack ? "jack"
+				: Settings.nAudioOutput == AtariAudioOutputBoth
+					? "HDMI + jack" : "HDMI");
 		}
 	}
 

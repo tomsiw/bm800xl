@@ -94,6 +94,14 @@ struct audio_sink {
 audio_sink_t *ATARI_CreateAudioSink (CInterruptSystem *pInterrupt);
 
 /*
+ * Selects the output route before the sink is opened:
+ *   0 = HDMI, 1 = 3.5 mm jack (PWM), 2 = both.
+ * The setting takes effect when the sink is next opened; it is not a live
+ * reconfiguration.
+ */
+void ATARI_AudioSinkSetOutput (audio_sink_t *pSink, int nOutput);
+
+/*
  * Silences the output, or lets it speak again.
  *
  * Muted, the sink still accepts every byte the emulator offers and puts it in

@@ -93,7 +93,7 @@ static const unsigned MAX_SNAPSHOT_NAME_PART	= 8;
 static const unsigned MAX_SNAPSHOT_MEDIA	= 24;
 
 static const unsigned VideoItemCount		= 6;	// standard, artifacting, resolution, aspect, scanlines, factor
-static const unsigned SoundItemCount		= 3;	// enable, volume, stereo
+static const unsigned SoundItemCount		= 4;	// enable, volume, stereo, output
 static const unsigned SnapshotItemCount		= 4;	// save, save new, load, erase
 static const unsigned OtherItemCount		= 11;	// static OSD, theme, BRK, numpad, keyboard, user dir, crash action, pause, view log, file manager, updates
 
@@ -928,6 +928,7 @@ const char *CAtariMenu::GetItemLabel (unsigned nIndex) const
 		case 0: return "Enabled";
 		case 1: return "Volume";
 		case 2: return "Stereo (two POKEYs)";
+		case 3: return "Output";
 		}
 		break;
 
@@ -1277,6 +1278,10 @@ const char *CAtariMenu::GetItemValue (unsigned nIndex) const
 			snprintf (Text, sizeof Text, "%d%%", S.nSoundVolume);
 			return Text;
 		case 2: return S.bSoundStereo ? "On" : "Off";
+		case 3:
+			return S.nAudioOutput == AtariAudioOutputJack ? "Audio jack"
+			     : S.nAudioOutput == AtariAudioOutputBoth
+				? "HDMI + audio jack" : "HDMI";
 		}
 		break;
 
@@ -1638,9 +1643,21 @@ void CAtariMenu::AdjustSetting (int nDelta)
 			if (nValue > 100) nValue = 100;
 			S.nSoundVolume = nValue;
 		}
-		else
+		else if (m_nSelected == 2)
 		{
 			S.bSoundStereo = S.bSoundStereo ? FALSE : TRUE;
+		}
+		else
+		{
+			int nOutput = (S.nAudioOutput + nDelta + 3) % 3;
+			S.nAudioOutput = nOutput;
+
+			snprintf (m_Message, sizeof m_Message,
+				  "%s: switch the Pi off and on",
+				  nOutput == AtariAudioOutputJack ? "Audio jack"
+				  : nOutput == AtariAudioOutputBoth
+					? "HDMI + audio jack" : "HDMI");
+			m_nMessageFrames = MESSAGE_FRAMES;
 		}
 		break;
 
