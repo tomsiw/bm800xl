@@ -725,6 +725,13 @@ int ATARI_RewindCassette(unsigned position);
 /* Inserts a bootable executable (XEX) and reboots into it. */
 int ATARI_BootFile(const char *path);
 
+/*
+ * Loads an Atari executable (.XEX) into the emulated machine.  The core's
+ * BINLOAD performs the cold start; this must be called outside the OSD key
+ * handler.
+ */
+int ATARI_LoadExecutable(const char *path);
+
 /* ---------------------------------------------------------------------------
  * Snapshots
  * ------------------------------------------------------------------------- */

@@ -400,6 +400,7 @@ CAtariKernel::CAtariKernel (void)
 	m_bInitialized (FALSE),
 	m_bRestartPi (FALSE),
 	m_bAudioOpen (FALSE),
+	m_bXexPending (FALSE),
 	m_bUSBReady (FALSE),
 	m_bFirstFrameDrawn (FALSE),
 	m_bStaticOSDWasOpen (FALSE),
@@ -412,6 +413,7 @@ CAtariKernel::CAtariKernel (void)
 	m_nKeyboardFrames (0)
 {
 	m_SettingsPath[0] = '\0';
+	m_XexPath[0] = '\0';
 	m_LastFrameError[0] = '\0';
 	memset (&m_EmulatorConfig, 0, sizeof m_EmulatorConfig);
 
@@ -1761,6 +1763,23 @@ void CAtariKernel::RunFrame (void)
 			ATARI_ApplyPendingColdStart ();
 
 			/*
+			 * An executable was selected from the Disk drives menu.  Load it
+			 * here, after the OSD has released the display and input: BINLOAD
+			 * performs a cold start of the emulated machine.
+			 */
+			if (m_bXexPending)
+			{
+				m_bXexPending = FALSE;
+
+				if (!ATARI_LoadExecutable (m_XexPath))
+				{
+					m_Logger.Write (FromKernel, LogWarning,
+							"Cannot load executable %s: %s",
+							m_XexPath, ATARI_LastError ());
+				}
+			}
+
+			/*
 			 * The menu session may have contained a long blocking write --
 			 * a settings save from an aspect or scanline change, or the
 			 * thirty-second runtime log line.  The pacer drops its own debt
@@ -2443,6 +2462,39 @@ boolean CAtariKernel::MountCartridge (const char *pPath)
 boolean CAtariKernel::MountCassette (const char *pPath, boolean bReadOnly)
 {
 	return ATARI_MountCassette (pPath, bReadOnly) ? TRUE : FALSE;
+}
+
+boolean CAtariKernel::LoadExecutable (const char *pPath)
+{
+	if (!m_bInitialized || pPath == 0 || pPath[0] == '\0'
+	    || !CAtariStorage::FileExists (pPath))
+	{
+		return FALSE;
+	}
+
+	/*
+	 * Check the XEX marker before closing the menu, so an ordinary file
+	 * selected from the browser is rejected while its name is still visible.
+	 * AFILE can also load BASIC files, but this row is specifically for XEX.
+	 */
+	FILE *pFile = ATARI_VFS_Open (pPath, "rb");
+	if (pFile == 0)
+	{
+		return FALSE;
+	}
+
+	u8 Marker[2];
+	size_t nRead = ATARI_VFS_Read (Marker, 1, sizeof Marker, pFile);
+	ATARI_VFS_Close (pFile);
+
+	if (nRead != sizeof Marker || Marker[0] != 0xff || Marker[1] != 0xff)
+	{
+		return FALSE;
+	}
+
+	snprintf (m_XexPath, sizeof m_XexPath, "%s", pPath);
+	m_bXexPending = TRUE;
+	return TRUE;
 }
 
 boolean CAtariKernel::SetCassetteWriteProtect (boolean bReadOnly)

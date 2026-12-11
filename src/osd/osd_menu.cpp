@@ -83,7 +83,7 @@ static const char MainShortcuts[MainItemCount] =
 	'R',	// Restart Pi
 	0	// Close menu
 };
-static const unsigned DiskItemCount		= SETTINGS_MAX_DRIVES * 2;	// insert and eject
+static const unsigned DiskItemCount		= SETTINGS_MAX_DRIVES * 2 + 1;	// insert, eject, load XEX
 static const unsigned CartridgeItemCount	= 2;	// insert, eject
 static const unsigned CassetteItemCount		= 3;	// insert, rewind, eject
 static const unsigned JoystickItemCount		= 2;	// interface, swap ports
@@ -858,6 +858,11 @@ const char *CAtariMenu::GetItemLabel (unsigned nIndex) const
 
 	case ScreenDisks:
 		{
+			if (nIndex == DiskItemCount - 1)
+			{
+				return "Load executable";
+			}
+
 			// The rows are interleaved: an insert row and an eject row for
 			// each drive, so ejecting never means loading another image
 			// first to get a row to press Delete on.
@@ -1194,6 +1199,11 @@ const char *CAtariMenu::GetItemValue (unsigned nIndex) const
 
 	case ScreenDisks:
 		{
+			if (nIndex == DiskItemCount - 1)
+			{
+				return "XEX";
+			}
+
 			unsigned nDrive = nIndex / 2;
 			if (nDrive >= SETTINGS_MAX_DRIVES)
 			{
@@ -2310,7 +2320,11 @@ void CAtariMenu::ActivateSelection (void)
 		break;
 
 	case ScreenDisks:
-		if ((m_nSelected % 2) == 0)
+		if (m_nSelected == DiskItemCount - 1)
+		{
+			OpenBrowser (BrowseExecutable);
+		}
+		else if ((m_nSelected % 2) == 0)
 		{
 			OpenBrowser ((TBrowseTarget) (BrowseDisk1 + m_nSelected / 2));
 		}
@@ -2459,6 +2473,8 @@ CAtariMenu::TMenuScreen CAtariMenu::BrowseOrigin (TBrowseTarget Target) const
 		return ScreenCartridge;
 	case BrowseCassette:
 		return ScreenCassette;
+	case BrowseExecutable:
+		return ScreenDisks;
 	case BrowseSnapshotLoad:
 	case BrowseSnapshotSave:
 	case BrowseSnapshotErase:
@@ -2692,6 +2708,9 @@ void CAtariMenu::OpenBrowser (TBrowseTarget Target)
 		break;
 	case BrowseCassette:
 		pExtensions = "CAS";
+		break;
+	case BrowseExecutable:
+		pExtensions = "XEX";
 		break;
 	case BrowseSnapshotLoad:
 	case BrowseSnapshotSave:
@@ -3349,7 +3368,8 @@ boolean CAtariMenu::AtBrowserRoot (void) const
 	if (   m_BrowseTarget == BrowseDisk1 || m_BrowseTarget == BrowseDisk2
 	    || m_BrowseTarget == BrowseDisk3 || m_BrowseTarget == BrowseDisk4
 	    || m_BrowseTarget == BrowseCartridge
-	    || m_BrowseTarget == BrowseCassette)
+	    || m_BrowseTarget == BrowseCassette
+	    || m_BrowseTarget == BrowseExecutable)
 	{
 		return SamePath (m_BrowseDirectory, m_pStorage->GetUserBase ());
 	}
@@ -3577,6 +3597,10 @@ void CAtariMenu::BrowserChoose (void)
 		}
 		break;
 
+	case BrowseExecutable:
+		bOK = m_pHost != 0 && m_pHost->LoadExecutable (Path);
+		break;
+
 	case BrowseSnapshotLoad:
 		bOK = m_pHost->LoadSnapshot (Path);
 		if (bOK)
@@ -3595,6 +3619,16 @@ void CAtariMenu::BrowserChoose (void)
 
 	default:
 		break;
+	}
+
+	/*
+	 * An executable is queued, not loaded here: BINLOAD performs a cold
+	 * start, which must happen after the OSD has released the machine.
+	 */
+	if (bOK && m_BrowseTarget == BrowseExecutable)
+	{
+		ExitMenu (ExitClose);
+		return;
 	}
 
 	// Remember where the user was browsing, for next time.
@@ -3647,8 +3681,16 @@ void CAtariMenu::BrowserChoose (void)
 	}
 	else
 	{
-		snprintf (m_Message, sizeof m_Message, "Failed: %s",
-			  m_pHost->GetLastError ());
+		if (m_BrowseTarget == BrowseExecutable)
+		{
+			CopyText (m_Message, "Not an Atari executable",
+				  sizeof m_Message);
+		}
+		else
+		{
+			snprintf (m_Message, sizeof m_Message, "Failed: %s",
+				  m_pHost->GetLastError ());
+		}
 		m_nMessageFrames = MESSAGE_FRAMES;
 	}
 }

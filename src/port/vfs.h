@@ -82,6 +82,9 @@ int ATARI_VFS_Close(FILE *file);
 /* Reads up to SIZE * COUNT bytes; returns the number of items read. */
 size_t ATARI_VFS_Read(void *buffer, size_t size, size_t count, FILE *file);
 
+/* Reads one byte, or EOF.  The core's BINLOAD uses fgetc() while loading XEX. */
+int ATARI_VFS_GetC(FILE *file);
+
 /* Writes up to SIZE * COUNT bytes; returns the number of items written. */
 size_t ATARI_VFS_Write(const void *buffer, size_t size, size_t count, FILE *file);
 

@@ -510,6 +510,7 @@ size_t ATARI_VFS_Read(void *buffer, size_t size, size_t count, FILE *handle)
 		return 0;
 	}
 
+	/* A direct read starts at the logical position; drop read-ahead. */
 	/* FatFs counts in bytes, so clamp to what a single UINT can express. */
 	if (count > (size_t)0xFFFFFFFFu / size) {
 		count = (size_t)0xFFFFFFFFu / size;
@@ -557,6 +558,16 @@ size_t ATARI_VFS_Read(void *buffer, size_t size, size_t count, FILE *handle)
 		file->eof = 1;
 	}
 	return got / size;
+}
+
+int ATARI_VFS_GetC(FILE *handle)
+{
+	unsigned char c;
+
+	if (ATARI_VFS_Read(&c, 1, 1, handle) != 1) {
+		return EOF;
+	}
+	return (int)c;
 }
 
 size_t ATARI_VFS_Write(const void *buffer, size_t size, size_t count, FILE *handle)
@@ -665,6 +676,7 @@ long ATARI_VFS_Tell(FILE *handle)
 		ATARI_RuntimeLog("file tell error - invalid handle");
 		return -1;
 	}
+
 	return (long)f_tell(&file->fil);
 }
 

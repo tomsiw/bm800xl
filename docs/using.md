@@ -421,6 +421,10 @@ images are all loaded through the menu:
    Escape to go back up.
 5. Press Return on a file to load it.
 
+**Disk drives** also has a last row, **Load executable**, for `.XEX` files. The
+program starts after the menu closes; mounted disks and cartridges are left as
+they are.
+
 ### Finding a file quickly
 
 The browser can filter its list as you type:
@@ -474,13 +478,15 @@ the path it was given. Load an image from the current volume to replace it.
 | Media | Formats | Read | Write |
 |---|---|---|---|
 | Disk | ATR, XFD | yes | **yes** |
+| Executable | XEX | yes | — |
 | Cartridge | CAR, ROM | yes | — |
 | Cassette | CAS | yes | **yes** |
 
 Compressed disk images (**DCM**, and **gzip-compressed** ATR or XFD) are **not**
-supported. Decompressing them needs a temporary file, and the file layer
-deliberately does not claim the temporary-file functions, because on bare metal
-there is nowhere for them to go. Uncompress those images on a PC first.
+supported. The same applies to **XEX.GZ** executables. Decompressing them needs
+a temporary file, and the file layer deliberately does not claim the
+temporary-file functions, because on bare metal there is nowhere for them to go.
+Uncompress those images on a PC first.
 
 ### Writing back to images
 

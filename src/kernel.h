@@ -133,6 +133,7 @@ public:
 	boolean MountDisk (int nDrive, const char *pPath, boolean bReadOnly);
 	boolean MountCartridge (const char *pPath);
 	boolean MountCassette (const char *pPath, boolean bReadOnly);
+	boolean LoadExecutable (const char *pPath);
 	boolean SetCassetteWriteProtect (boolean bReadOnly);
 	unsigned GetCassettePosition (void);
 	unsigned GetCassetteSize (void);
@@ -284,6 +285,13 @@ private:
 	boolean			m_bInitialized;
 	boolean			m_bRestartPi;
 	boolean			m_bAudioOpen;
+
+	/*
+	 * A .XEX selected from the OSD is loaded after the menu closes: BINLOAD
+	 * performs a cold start, which must not happen inside the OSD key handler.
+	 */
+	boolean			m_bXexPending;
+	char			m_XexPath[SETTINGS_PATH_MAX];
 
 	/*
 	 * Whether the USB host controller started.  Enumeration is driven from the

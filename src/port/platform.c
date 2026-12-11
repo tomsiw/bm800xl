@@ -2830,6 +2830,39 @@ int ATARI_BootFile(const char *path){
 	return 0;
 }
 
+int ATARI_LoadExecutable(const char *path)
+{
+	int file_type;
+	int saved_disable_basic;
+
+	if (!s_initialised || path == 0 || path[0] == '\0') {
+		return 0;
+	}
+
+	/*
+	 * XEX programs commonly load data at $A000-$BFFF, where the BASIC ROM
+	 * otherwise hides RAM.  Loading a Dropzone-scale executable with BASIC
+	 * enabled leaves those segments unwritten and jumps into garbage.
+	 *
+	 * Atari800's own default is BASIC disabled; this port deliberately turns
+	 * it on for the normal machine.  Disable it for the executable's lifetime
+	 * so XEX files that use the upper RAM work.  A power cycle restores the
+	 * configured machine.
+	 */
+	saved_disable_basic = Atari800_disable_basic;
+	Atari800_disable_basic = TRUE;
+
+	file_type = AFILE_OpenFile(path, FALSE, 1, FALSE);
+	if (file_type == AFILE_XEX) {
+		ATARI_RuntimeLog("xex: loaded %s", path);
+		return 1;
+	}
+
+	Atari800_disable_basic = saved_disable_basic;
+	SetError("%s is not an Atari executable", path);
+	return 0;
+}
+
 /* ===========================================================================
  * Snapshots
  * ======================================================================== */

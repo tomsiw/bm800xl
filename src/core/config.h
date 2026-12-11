@@ -367,6 +367,7 @@ typedef atari_vfs_dir_t DIR;
 #define fopen    ATARI_VFS_Open
 #define fclose   ATARI_VFS_Close
 #define fread    ATARI_VFS_Read
+#define fgetc    ATARI_VFS_GetC
 #define fwrite   ATARI_VFS_Write
 #define fseek    ATARI_VFS_Seek
 #define ftell    ATARI_VFS_Tell

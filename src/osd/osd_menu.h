@@ -54,6 +54,13 @@ public:
 	virtual boolean MountCartridge (const char *pPath) = 0;
 	virtual boolean MountCassette (const char *pPath, boolean bReadOnly) = 0;
 
+	/*
+	 * Queues an Atari executable for loading after the OSD closes.  The core's
+	 * BINLOAD performs a cold start, which must not run inside the menu's key
+	 * handler.
+	 */
+	virtual boolean LoadExecutable (const char *pPath) = 0;
+
 	// Changes the inserted cassette's write protection without re-inserting it,
 	// which would rewind the tape.
 	virtual boolean SetCassetteWriteProtect (boolean bReadOnly) = 0;
@@ -250,6 +257,7 @@ private:
 		BrowseDisk4,
 		BrowseCartridge,
 		BrowseCassette,
+		BrowseExecutable,
 		BrowseSnapshotLoad,
 		BrowseSnapshotSave,
 		BrowseSnapshotErase,
