@@ -3065,7 +3065,7 @@ void CFileManager::DrawPanel (TPanel &Panel, unsigned x)
 
 		char Line[STORAGE_NAME_MAX + 24];
 		const char *pKind = Entry.Kind == FileKindDirectory ? "[DIR] "
-				  : Entry.Kind == FileKindAtr ? "[DISK] " : "      ";
+				  : Entry.Kind == FileKindAtr ? "[DSK] " : "      ";
 		snprintf (Line, sizeof Line, "%s%s", pKind, Entry.pName);
 		unsigned nMax = (nWidth - 16) / (m_pVideo->GetTextWidth () != 0
 					       ? m_pVideo->GetTextWidth () : 8);
