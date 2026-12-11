@@ -233,8 +233,12 @@ The emulated machine is paused while the file manager is open, even when
 Copy and move operations can span the two panels and recurse through
 directories. Existing destinations ask for confirmation. Multi-file operations
 show a file-count progress bar, and **Escape** cancels the operation. When no
-operation is running, Escape goes up one directory — including out of an ATR —
-and closes the file manager only from a panel's root.
+operation is running, Escape goes up one directory — including out of an ATR or
+XFD — and closes the file manager only from a panel's root.
+
+ATR and XFD disk images open as read-only virtual directories. The supported
+filesystems are SpartaDOS/BW-DOS, MyDOS, and Atari DOS 2.0/2.5; MyDOS
+subdirectories are not shown.
 
 Press **C** in a real directory to create an empty image:
 

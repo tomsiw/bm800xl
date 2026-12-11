@@ -875,10 +875,13 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 
 		/*
 		 * While the file browser asks for text, printable keys become filter
-		 * characters and never reach the Atari key handling below.  Delete is
-		 * deliberately not mapped here: it keeps its browser erase meaning.
+		 * characters and never reach the Atari key handling below.  Control
+		 * combinations are not text: the File Manager uses Ctrl-1 and Ctrl-2
+		 * to choose the source panel, and they have to remain menu keys even
+		 * while text input is enabled.  Delete is deliberately not mapped
+		 * here: it keeps its browser erase meaning.
 		 */
-		if (s_bTextInputActive)
+		if (s_bTextInputActive && !bCtrlDown)
 		{
 			char c = TextCharForUsage ((unsigned) nUsage, bShiftDown);
 

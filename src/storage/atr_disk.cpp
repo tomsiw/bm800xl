@@ -148,7 +148,7 @@ boolean CAtrDisk::LoadImage (const char *pPath)
 	}
 
 	FSIZE_t nFileSize = f_size (&File);
-	if (nFileSize < ATR_HEADER_SIZE || nFileSize > ATR_MAX_IMAGE_SIZE)
+	if (nFileSize < 128 || nFileSize > ATR_MAX_IMAGE_SIZE)
 	{
 		f_close (&File);
 		return FALSE;
@@ -166,43 +166,96 @@ boolean CAtrDisk::LoadImage (const char *pPath)
 		      && nRead == (UINT) nFileSize;
 	f_close (&File);
 
-	if (!bOK || pRaw[0] != 0x96 || pRaw[1] != 0x02)
+	if (!bOK)
 	{
 		delete[] pRaw;
 		return FALSE;
 	}
 
-	m_nSectorSize = Read16 (pRaw + 4);
-	if (m_nSectorSize != 128 && m_nSectorSize != 256)
-	{
-		delete[] pRaw;
-		return FALSE;
-	}
+	/*
+	 * An ATR starts with its 16-byte header.  Everything else that is a
+	 * plausible multiple of a sector size is treated as a raw XFD image.
+	 * XFD has no header, so its geometry has to be inferred from the file
+	 * size, exactly as Atari800 does.
+	 */
+	boolean bAtr = nFileSize >= ATR_HEADER_SIZE
+		      && pRaw[0] == 0x96 && pRaw[1] == 0x02;
 
-	unsigned nImageData = (unsigned) pRaw[2] << 4
-			    | (unsigned) pRaw[3] << 12
-			    | (unsigned) pRaw[6] << 20;
-	if (nImageData == 0)
-	{
-		delete[] pRaw;
-		return FALSE;
-	}
+	unsigned nHeaderSize = 0;
+	unsigned nImageData = 0;
+	boolean bXfdLogicalBoot = FALSE;
 
-	if (m_nSectorSize == 256)
+	if (bAtr)
 	{
-		unsigned nRemainder = nImageData % 256;
-		if (nRemainder == 0)
+		nHeaderSize = ATR_HEADER_SIZE;
+		m_nSectorSize = Read16 (pRaw + 4);
+		if (m_nSectorSize != 128 && m_nSectorSize != 256)
 		{
-			m_nSectorCount = nImageData / 256;
+			delete[] pRaw;
+			return FALSE;
+		}
+
+		nImageData = (unsigned) pRaw[2] << 4
+			   | (unsigned) pRaw[3] << 12
+			   | (unsigned) pRaw[6] << 20;
+		if (nImageData == 0)
+		{
+			delete[] pRaw;
+			return FALSE;
+		}
+
+		if (m_nSectorSize == 256)
+		{
+			unsigned nRemainder = nImageData % 256;
+			m_nSectorCount = nRemainder == 0
+				       ? nImageData / 256
+				       : (nImageData + 3 * 128) / 256;
 		}
 		else
 		{
-			m_nSectorCount = (nImageData + 3 * 128) / 256;
+			m_nSectorCount = nImageData / 128;
 		}
 	}
 	else
 	{
-		m_nSectorCount = nImageData / 128;
+		/*
+		 * Single density XFD: 90 KB (720 sectors) or 130 KB (1040
+		 * sectors), all sectors 128 bytes.  Anything larger is double
+		 * density, where the first three sectors may be stored as 128-
+		 * byte logical boot sectors or as 256-byte physical sectors.
+		 */
+		if (nFileSize <= 1040u * 128u)
+		{
+			if ((nFileSize & 0x7f) != 0)
+			{
+				delete[] pRaw;
+				return FALSE;
+			}
+			m_nSectorSize = 128;
+			m_nSectorCount = (unsigned) nFileSize / 128;
+		}
+		else
+		{
+			m_nSectorSize = 256;
+
+			if (((unsigned) nFileSize & 0xff) == 0)
+			{
+				m_nSectorCount = (unsigned) nFileSize / 256;
+			}
+			else
+			{
+				bXfdLogicalBoot = TRUE;
+				m_nSectorCount = ((unsigned) nFileSize + 3 * 128) / 256;
+
+				/* Exactly three 128-byte boot sectors, then 256. */
+				if ((unsigned) nFileSize
+				    != 3 * 128 + (m_nSectorCount - 3) * 256)
+				{
+					delete[] pRaw;
+					return FALSE;
+				}
+			}
+		}
 	}
 
 	if (m_nSectorCount == 0 || m_nSectorCount > 65535)
@@ -220,17 +273,45 @@ boolean CAtrDisk::LoadImage (const char *pPath)
 	}
 	memset (m_pData, 0, m_nDataSize);
 
-	unsigned nFilePos = ATR_HEADER_SIZE;
+	unsigned nFilePos = nHeaderSize;
 	for (unsigned i = 0; i < m_nSectorCount; i++)
 	{
-		unsigned nChunk = (m_nSectorSize == 256 && i < 3) ? 128
+		unsigned nChunk;
+		unsigned nSource;
+
+		if (bAtr)
+		{
+			nChunk = (m_nSectorSize == 256 && i < 3) ? 128
 							       : m_nSectorSize;
-		if (nFilePos + nChunk > (unsigned) nFileSize)
+			nSource = nFilePos;
+			nFilePos += nChunk;
+		}
+		else if (m_nSectorSize == 128)
+		{
+			nChunk = 128;
+			nSource = i * 128;
+		}
+		else if (!bXfdLogicalBoot)
+		{
+			nChunk = 256;
+			nSource = i * 256;
+		}
+		else if (i < 3)
+		{
+			nChunk = 128;
+			nSource = i * 128;
+		}
+		else
+		{
+			nChunk = 256;
+			nSource = 3 * 128 + (i - 3) * 256;
+		}
+
+		if (nSource + nChunk > (unsigned) nFileSize)
 		{
 			break;
 		}
-		memcpy (m_pData + i * m_nSectorSize, pRaw + nFilePos, nChunk);
-		nFilePos += nChunk;
+		memcpy (m_pData + i * m_nSectorSize, pRaw + nSource, nChunk);
 	}
 
 	delete[] pRaw;

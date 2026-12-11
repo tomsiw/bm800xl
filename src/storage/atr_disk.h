@@ -1,9 +1,10 @@
 /*
- * atr_disk.h -- read-only ATR container and Atari filesystem browsing.
+ * atr_disk.h -- read-only ATR/XFD container and Atari filesystem browsing.
  *
- * Supports SpartaDOS/BW-DOS and DOS 2.0/2.5/MyDOS images.  The parser is
- * derived from the on-disk layouts used by Altirra's Disk Explorer and
- * atrfs.  Writes are intentionally not exposed yet.
+ * Supports SpartaDOS/BW-DOS and DOS 2.0/2.5/MyDOS images.  Both the ATR
+ * container and raw XFD sector images are accepted.  The parser is derived
+ * from the on-disk layouts used by Altirra's Disk Explorer and atrfs.  Writes
+ * are intentionally not exposed yet.
  */
 #ifndef ATARI_PI_ATR_DISK_H
 #define ATARI_PI_ATR_DISK_H

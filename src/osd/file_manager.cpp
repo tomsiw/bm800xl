@@ -525,7 +525,8 @@ void CFileManager::LoadPanel (TPanel &Panel)
 			Entry.Size = m_pStorage->GetEntrySize (i);
 
 			const char *pExt = Extension (pName);
-			if (CompareText (pExt, "ATR") == 0)
+			if (   CompareText (pExt, "ATR") == 0
+			    || CompareText (pExt, "XFD") == 0)
 			{
 				Entry.Kind = FileKindAtr;
 			}
@@ -2820,12 +2821,20 @@ boolean CFileManager::HandleKeyEvent (int nKey, boolean bPressed,
 		return TRUE;
 	}
 
-	if (bControl && nKey == ATARI_KEY_1)
+	/*
+	 * Some keyboard paths deliver the Control line folded into bit 7 of the
+	 * key code (AKEY_CTRL), while the menu event also carries bControl.  Accept
+	 * either form so Ctrl-1 and Ctrl-2 reach the same handler.
+	 */
+	int nBaseKey = nKey & 0x7f;
+	boolean bCtrlHeld = bControl || (nKey & 0x80) != 0;
+
+	if (bCtrlHeld && nBaseKey == ATARI_KEY_1)
 	{
 		SetSource (0);
 		return TRUE;
 	}
-	if (bControl && nKey == ATARI_KEY_2)
+	if (bCtrlHeld && nBaseKey == ATARI_KEY_2)
 	{
 		SetSource (1);
 		return TRUE;
@@ -3056,7 +3065,7 @@ void CFileManager::DrawPanel (TPanel &Panel, unsigned x)
 
 		char Line[STORAGE_NAME_MAX + 24];
 		const char *pKind = Entry.Kind == FileKindDirectory ? "[DIR] "
-				  : Entry.Kind == FileKindAtr ? "[ATR] " : "      ";
+				  : Entry.Kind == FileKindAtr ? "[DISK] " : "      ";
 		snprintf (Line, sizeof Line, "%s%s", pKind, Entry.pName);
 		unsigned nMax = (nWidth - 16) / (m_pVideo->GetTextWidth () != 0
 					       ? m_pVideo->GetTextWidth () : 8);
