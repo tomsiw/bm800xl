@@ -14,7 +14,7 @@ The result is in the same spirit as [BMC64](https://github.com/randyrossi/bmc64)
 (a bare-metal Commodore 64 for the Pi). The Atari800 sources and Circle library are used mostly 
 unmodified.
 
-## A portable build
+## Example setup
 
 A Pi 3 running the emulator in a custom-made case, with a compact USB keyboard,
 a portable 15-inch monitor and a real 9-pin Atari joystick connected. The second
@@ -24,8 +24,8 @@ picture shows *Draconus* running.
 *The complete setup: Pi 3, compact keyboard, 15-inch monitor and the real 9-pin
 Atari joystick.*
 
-![Draconus running on the portable setup](docs/portable-game.jpg)
-*Draconus running on the emulator.*
+![Game running on the portable setup](docs/portable-game.jpg)
+*Game running on the emulator.*
 
 ---
 
