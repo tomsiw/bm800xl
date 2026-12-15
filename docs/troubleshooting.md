@@ -48,7 +48,7 @@ machine hangs immediately afterwards or the power is cut. **Read it on a PC**;
 that is the point of it. It is plain text:
 
 ```
-[       0 ms] BM800XL v0.9.12 emulator for Raspberry Pi
+[       0 ms] BM800XL v1.0.0 emulator for Raspberry Pi
 [       0 ms] Build: Feb 14 2026 11:02:31
 [       0 ms] --- stage: power-on (Circle started) ---
 [      12 ms] SD card interface started
@@ -272,9 +272,8 @@ cannot be detected automatically.
    Pi 3 have **no 3.5 mm jack**. Audio comes out of the PWM pins (GPIO 12 and 13)
    and needs a simple RC low-pass filter and an amplifier. On the Pi 4 and Pi 5
    the jack exists, but the Pi 5 needs a suitable adapter.
-3. **HDMI audio** is not used by this emulator. It is deliberately routed through
-   the PWM device, which is the one Circle sound device with the same API on
-   every model from the Pi Zero 2 W to the Pi 5.
+3. **Check the sound output setting.** F12 → Sound → Output selects HDMI, the
+   3.5 mm audio jack, or both. Changing that setting needs a Pi restart.
 4. **Check the log.** Start-up messages report whether audio was opened. If it
    says the sound device could not be opened, the emulator runs silently rather
    than refusing to start — that is intended, but it does mean a failure here is
@@ -305,8 +304,8 @@ cannot be detected automatically.
 5. **Does the Pi supply enough power?** A keyboard plus a USB drive on a Pi Zero
    2 W can brown out the board. Use a powered hub.
 6. **On the Pi 5**, USB is provided by two xHCI controllers behind PCIe; both are
-   initialised, so any port should work. If it does not, try another port — this
-   is one of the areas flagged as needing real-hardware verification.
+   initialised, so any port should work. USB keyboards and gamepads have been
+   verified on Pi 5 hardware. If one does not work, try another port.
 
 If the machine does not reach the first frame **at all** when a hub is attached,
 that was an older bug: enumeration used to be driven during start-up, and a device

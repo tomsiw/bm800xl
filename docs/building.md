@@ -116,10 +116,10 @@ under the makefile's target name.
 The release version is one line in `src/version.h`:
 
 ```cpp
-#define ATARI_VERSION		"0.9.12"
+#define ATARI_VERSION		"1.0.0"
 ```
 
-It appears in the main OSD header as `BM800XL v0.9.12` and in the first line of
+It appears in the main OSD header as `BM800XL v1.0.0` and in the first line of
 the boot log. Changing the line and rebuilding is the whole procedure; the OSD
 adds the `v`. The separate updater compatibility code in
 `src/update/updater.h` is not tied to this number.
@@ -163,7 +163,7 @@ forth is safe rather than a source of confusing link errors.
 A healthy build prints, at the end:
 
 ```
-    OK   kernel8.img  (878.3 KiB)
+    OK   kernel8.img  (927.9 KiB)
 ```
 
 Then confirm the images really are what they claim to be:
@@ -173,9 +173,9 @@ pwsh -ExecutionPolicy Bypass -File scripts\verify.ps1
 ```
 
 ```
-  OK   kernel64        kernel8.img           878.3 KiB  Pi Zero 2 W, Pi 3, Pi 4, Pi 400, CM3/CM4
-  OK   kernel64-pi5    kernel_2712.img       899.0 KiB  Raspberry Pi 5 (AArch64, Cortex-A76, RP1)
-  OK   kernel64-pi4    kernel8-rpi4.img      896.7 KiB  Pi 4, Pi 400, CM4 (AArch64, Cortex-A72 optimised)
+  OK   kernel64        kernel8.img           927.9 KiB  Pi Zero 2 W, Pi 3, Pi 4, Pi 400, CM3/CM4
+  OK   kernel64-pi5    kernel_2712.img       955.5 KiB  Raspberry Pi 5 (AArch64, Cortex-A76, RP1)
+  OK   kernel64-pi4    kernel8-rpi4.img      943.8 KiB  Pi 4, Pi 400, CM4 (AArch64, Cortex-A72 optimised)
 
   All built images verified.
 ```

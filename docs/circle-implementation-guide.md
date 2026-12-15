@@ -23,7 +23,7 @@ Path convention: paths are relative to the Circle root (`external/circle/`).
 | **Pi 2 Model B, Pi 3 B, 3 A+, 3 B+** | Tested | | 192–195 |
 | **Pi 4 Model B, Pi 400** | Tested | | 196–197 |
 | **Pi 5** | Tested | *"With BCM2712 C1 and D0 steppings"* | 198 |
-| Pi 500 | **Unknown** | not confirmed | 199 |
+| Pi 500 | **Tested in this project** | Same `kernel_2712.img` as Pi 5; Circle's README marks it unknown | 199 |
 | CM1/CM3/CM3+/CM4/CM5/CM0 | Reported to work / Should work | | 201–207 |
 
 `CMachineInfo::GetMachineModel()` reports `MachineModelZero2W` explicitly (`include/circle/machineinfo.h:39`), and `TSoCType` has `SoCTypeBCM2837` for Zero 2 W / Pi 3 and `SoCTypeBCM2711` / `SoCTypeBCM2712` for Pi 4 / Pi 5 (`machineinfo.h:59–67`). `TSoCStepping` distinguishes Pi 5 C1 vs D0 (`machineinfo.h:69–74`).
@@ -153,7 +153,7 @@ boot/Makefile:17   BASEURL = https://github.com/raspberrypi/firmware/raw/$(FIRMW
 Notes that matter:
 * `kernel_address=0x80000` matches `Rules.mk:123` `LOADADDR = 0x80000` for AArch64; the AArch32 load address is `0x8000` (`Rules.mk:102`).
 * `max_framebuffers=2` is needed for the two-display support of Circle on Pi 4 (`README.md:284`; `CBcmFrameBuffer::GetNumDisplays()` uses `PROPTAG_GET_NUM_DISPLAYS`, `lib/bcmframebuffer.cpp:441–463`).
-* `[pi5] #framebuffer_depth=32` / `#framebuffer_ignore_alpha=1` are **commented out** in the shipped file — a hint that 32 bpp on Pi 5 may need explicit firmware configuration. Reason is not documented in this tree; treat as a hardware-verification item (§10.8).
+* `[pi5] #framebuffer_depth=32` / `#framebuffer_ignore_alpha=1` are **commented out** in the shipped file. This project requests a 16 bpp framebuffer and writes RGB565 pixels; leave these settings commented out on Pi 5.
 * There is **no `[pi5]` entry in `config32.txt`** — consistent with AArch32 being impossible on Pi 5.
 
 ---
@@ -1021,12 +1021,13 @@ CHDMISoundBaseDevice (unsigned nSampleRate = 48000);    // polling mode
 * `nChunkSize` must be a multiple of 384 (= `IEC958_SUBFRAMES_PER_BLOCK`, `soundbasedevice.h:37–38`): `assert (m_nChunkSize % IEC958_SUBFRAMES_PER_BLOCK == 0)` (`lib/sound/hdmisoundbasedevice.cpp:141`).
 * The audio clock is derived from the **pixel clock**: `rational_best_approximation (m_ulAudioClockRate, m_nSampleRate, …)` and `nCTS` from `m_ulPixelClockRate` (`lib/sound/hdmisoundbasedevice.cpp:368–392`). Because of this the rate must be one the HDMI stream can carry; `SampleRateToHWFormat()` recognises exactly (`.cpp:565–581`): `8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000, 128000, 176400, 192000` — anything else yields `MaiFormatSampleRateNotIndicated`.
 * Registers as device `"sndhdmi"` (`lib/sound/hdmisoundbasedevice.cpp:121, 143`).
-* **Pi 5 status is contradictory in this tree.** The driver builds for `RASPPI=5` (`lib/sound/Makefile:27`) and contains real Pi 5 code paths, including BCM2712 D0-stepping-specific DMA DREQ and MAI threshold values:
+* **Pi 5 HDMI audio is verified in this project.** The driver builds for `RASPPI=5` (`lib/sound/Makefile:27`) and contains real Pi 5 code paths, including BCM2712 D0-stepping-specific DMA DREQ and MAI threshold values:
   ```
   lib/sound/hdmisoundbasedevice.cpp:265–270   if (GetSoCStepping() >= SoCSteppingD0) DREQ = DREQSourceHDMI_D0;
   lib/sound/hdmisoundbasedevice.cpp:417–425   D0-specific MaiThreshold panic/DREQ values
   ```
-  but the README feature table marks HDMI sound as supported on Pi 5 (`README.md:131`), while `sample/34-sounddevices/README:8–9` says *"HDMI sound device via sound-capable HDMI monitor (without VCHIQ, HDMI0 only, **not on Raspberry Pi 5**)"*. Treat Pi 5 HDMI audio as **unverified** and test it (§10.8).
+  The README feature table marks HDMI sound as supported on Pi 5 (`README.md:131`), while `sample/34-sounddevices/README:8–9` says *"HDMI sound device via sound-capable HDMI monitor (without VCHIQ, HDMI0 only, **not on Raspberry Pi 5**)"*. The sample's warning does not apply to this project's build: HDMI audio has been confirmed working on Pi 5 hardware.
+
 * Known link problem: `doc/issues.txt:33–34` — *"The class CHDMISoundBaseDevice will not link with STDLIB_SUPPORT = 0 and AARCH = 32."*
 
 ### 5.6 `CUSBSoundBaseDevice` (USB audio class)
@@ -1063,12 +1064,12 @@ enum TDeviceMode { DeviceModeTXOnly, DeviceModeRXOnly, DeviceModeTXRX, DeviceMod
 |---|---|---|---|---|---|---|
 | `CPWMSoundBaseDevice` | yes (GPIO12/13 + RC filter — no jack) | yes (jack) | yes (jack) | yes (`with adapter`, `README.md:124`) | Zero/Zero 2 W: RC filter + jack/amp; Pi 5: adapter/header | `AllocateQueue` + `Write` |
 | `CI2SSoundBaseDevice` | yes | yes | yes | yes | I2S DAC (PCM5102A/PCM5122/WM8960) | `AllocateQueue` + `Write` |
-| `CHDMISoundBaseDevice` | yes (HDMI0) | yes | yes (HDMI0 only) | **unverified** (§5.5) | sound-capable HDMI sink | `GetChunk` + `ConvertIEC958Sample` |
+| `CHDMISoundBaseDevice` | yes (HDMI0) | yes | yes (HDMI0 only) | yes (§5.5) | sound-capable HDMI sink | `GetChunk` + `ConvertIEC958Sample` |
 | `CUSBSoundBaseDevice` | **no** | **no** | yes | yes | USB audio class device | `GetChunk` |
 
 Justification: PWM is the only device whose class exists for every one of the four targets with the *same* constructor and the *same* sample-feeding API (`AllocateQueue`/`SetWriteFormat`/`Write`), which means one binary-portable audio path. It is also fully interrupt/DMA driven, so the emulator never has to be re-entrant into the audio path. Its weakness on Zero/Zero 2 W is that it needs a small analogue filter, and its rate accuracy is quantised by the PWM clock divider (`250/125/50 MHz ÷ integer`).
 
-**Is HDMI audio viable on all four?** No, not demonstrably: it requires a sound-capable HDMI sink (a monitor with speakers or an audio extractor) on every target, and on Pi 5 the in-tree documentation contradicts itself (§5.5). It is also restricted to HDMI0 on Pi 4 and its chunk size must be a multiple of 384 with IEC958 framing applied by hand.
+**Is HDMI audio viable on all four?** The Pi 5 HDMI path has been verified in this project, but it still requires a sound-capable HDMI sink (a monitor with speakers or an audio extractor) on every target. It is also restricted to HDMI0 on Pi 4 and its chunk size must be a multiple of 384 with IEC958 framing applied by hand.
 
 **Minimal working example of the recommended device** (API-verified against `sample/34-sounddevices/kernel.cpp:142–238` and `lib/sound/soundbasedevice.cpp`):
 
@@ -1796,7 +1797,7 @@ if (!m_Clock0.StartRate (CLOCK_RATE))   // sample uses 125000 Hz
 * **The RP1 must be initialised first.** `CGPIOPin::SetMode` asserts `CSouthbridge::IsInitialized ()` (`lib/gpiopin2712.cpp:185`, same at `:275`). That is handled for you by `sysinit()` (`lib/sysinit.cpp:385–391`, `CSouthbridge Southbridge (&InterruptSystem); … Initialize()`, skipped only if `NO_SOUTHBRIDGE_EARLY`).
 * Every `CGPIOPin` on Pi 5 holds its own `CSpinLock` (`gpiopin2712.h:119`) plus a static one (`:121`), whereas the pre-Pi-5 class has only a static lock (`gpiopin.h:177`).
 * Pi-5-only interrupt modes `GPIOInterruptOnDebouncedHighLevel` / `…LowLevel` (`gpiopin.h:76–77`).
-* `CGPIOClock` on Pi 5 is a different class body (`gpioclock-rp1.h`); the enum values above remain valid, but verify the RP1 clock-source semantics on hardware — this is a **hardware-verification item** (§10.8), not something the tree documents.
+* `CGPIOClock` on Pi 5 is a different class body (`gpioclock-rp1.h`); the enum values above remain valid. Consult the RP1 implementation before adding new Pi 5 GPIO or clock code; this tree does not document its source semantics.
 
 ### 8.5 Working snippets
 
@@ -2208,18 +2209,19 @@ Key constraints:
 * Substitutes inside Circle: `CString` (`include/circle/string.h`), `CPtrList`/`CPtrListFIQ`/`CPtrArray` (`ptrlist.h`, `ptrarray.h`), `CNumberPool` (`numberpool.h`), `CClassAllocator` (`classallocator.h`), plus the scheduler's `CMutex`/`CSemaphore`/`CSynchronizationEvent`/`CPipe` (`include/circle/sched/`). `CPipe` (FIFO IPC) is new in 51.x (`README.md:70–71`).
 * `std::thread` has no meaning here — use `CTask`, and remember it is cooperative and single-core (`doc/multicore.txt:62–64`).
 
-### 10.8 Unconfirmed / must be verified on hardware
+### 10.8 Hardware items and project verification
 
-These are **not** resolvable from this tree; do not assume either way:
+These are not all resolvable from this tree alone; items marked verified have been
+exercised on this project's hardware:
 
-1. **HDMI audio on Pi 5.** The driver compiles and contains BCM2712 D0-specific code (`lib/sound/hdmisoundbasedevice.cpp:265–270, 417–425`; `lib/sound/Makefile:27`), and `README.md:131` marks HDMI sound supported on Pi 5 — but `sample/34-sounddevices/README:8–9` says *"not on Raspberry Pi 5"*. Contradiction inside the tree. Test it.
-2. **Pi 5 framebuffer depth / `SetArea` + `SetVirtualOffset` behaviour.** `boot/config64.txt:41–42` ships *commented-out* `framebuffer_depth=32` and `framebuffer_ignore_alpha=1` under `[pi5]` with no explanation, and `lib/2dgraphics.cpp:542` compiles the VSync double-buffer path only for `RASPPI <= 4`. Whether `PROPTAG_SET_DEPTH` + `WaitForVerticalSync` + `SetVirtualOffset` work correctly on Pi 5 is untested here.
+1. **HDMI audio on Pi 5 — verified.** The driver compiles and contains BCM2712 D0-specific code (`lib/sound/hdmisoundbasedevice.cpp:265–270, 417–425`; `lib/sound/Makefile:27`). The sample's *"not on Raspberry Pi 5"* warning does not apply to this project's build: HDMI audio has been confirmed working on Pi 5 hardware. The README feature table (`README.md:131`) is therefore correct for this project.
+2. **Pi 5 framebuffer `SetArea` / `SetVirtualOffset` behaviour — verified.** `SetVirtualOffset` page flipping flickers and eventually freezes the display after repeated updates, so this project does not use it on Pi 5. A separately allocated composition buffer with `SetArea()` copies presents the frame correctly, and the OSD is steady.
 3. **`CBcmFrameBuffer::GetBuffer()` on machines with > 1 GB RAM.** The address is masked to 30 bits (`lib/bcmframebuffer.cpp:176` `& 0x3FFFFFFF`). If the firmware ever places the framebuffer above 1 GB on Pi 4/5, `GetBuffer()` returns a wrong pointer. Pi 5 with ≥ 4 GB and `framebuffer_depth=32` at 1920×1080×2 = ~16 MB is a plausible trigger. Verify, and prefer `SetArea()` (which uses the same masked value internally) over raw-pointer access if you see corruption.
 4. **`CGPIOClock` on Pi 5 / RP1.** `gpioclock-rp1.h` is a distinct implementation; the shared `TGPIOClockSource` values from `gpioclock.h:40–47` are documented for Pi 1–4 only. `StartRate()` behaviour on RP1 is undocumented in this tree.
 5. **Which GPIO pins are usable on Pi 5.** `lib/gpiopin2712.cpp:678–698` maps pins 0–53 to RP1 banks, with `// TODO: Support non-RP1 GPIO pins` (`:31`). Pins 0–27 correspond to the 40-pin header, but that specific mapping is not stated in the tree — confirm against the RP1 documentation before hard-coding a pin number.
-6. **USB on Pi 5 with hubs and high-bandwidth devices.** `README.md:143` says the hub driver is USB 2.0 only; `CUSBSubSystem` drives two xHCI instances (`usbsubsystem.h:61–70`). Whether a USB stick attached behind a hub on Pi 5 works reliably is untested here. `doc/issues.txt:36–39` also notes babble errors with some devices on Pi 4.
+6. **USB on Pi 5 with hubs and high-bandwidth devices.** USB keyboards and gamepads have been verified directly on Pi 5 hardware. `README.md:143` says the hub driver is USB 2.0 only; `CUSBSubSystem` drives two xHCI instances (`usbsubsystem.h:61–70`). A USB stick behind a hub on Pi 5 has not been separately exercised. `doc/issues.txt:36–39` also notes babble errors with some devices on Pi 4.
 7. **Pi 5 + HDMI + WLAN known issue** (`doc/issues.txt:51–52`): *"The WLAN connection is delicate on the Raspberry Pi 5, when a HDMI display is used at the same time."* Not relevant unless you add networking.
-8. **`Pi 500` support** is `Unknown` (`README.md:199`) even though the build target `kernel_2712` and DTB are provided.
+8. **`Pi 500` support — verified in this project.** It uses the same `kernel_2712.img` build as the Pi 5 with the `kernel_2712` target and DTB. Circle's README marks Pi 500 as unknown, but the emulator has been run on Pi 500 hardware.
 9. **`RASPPI=3` AArch32 on Pi Zero 2 W.** `README.md:231` claims Zero 2 W for `RASPPI=3`, but the produced filename is `kernel8-32.img`, which nothing in `boot/config32.txt` selects. Whether the firmware will load a renamed/`kernel=`-selected `kernel8-32.img` on a Zero 2 W is not documented; the safe choice is `RASPPI=2`.
 10. **`CHDMISoundBaseDevice` + `STDLIB_SUPPORT=0` + `AARCH=32` link failure** is documented (`doc/issues.txt:33–34`) but not explained; avoid that combination.
 11. **`CKernelOptions` has no `GetSoundDevice()` default** — it returns an empty string unless `sounddev=` is on the command line (`lib/koptions.cpp:48, 283`), so your device-selection code must handle the `else` case (as `sample/34-sounddevices/kernel.cpp:161–169` does).

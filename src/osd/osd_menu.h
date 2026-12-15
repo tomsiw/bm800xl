@@ -175,6 +175,27 @@ public:
 	/// \return Is the File manager screen currently open?
 	boolean IsFileManagerOpen (void) const	{ return m_Screen == ScreenFileManager; }
 
+#if RASPPI == 5
+	/*
+	 * Returns TRUE while a transient message, erase confirmation or update
+	 * prompt is counting down.  The Pi 5 redraw path uses this to keep such a
+	 * prompt alive without repainting the idle OSD forever.
+	 */
+	boolean NeedsPeriodicRedraw (void) const
+	{
+		return m_nMessageFrames != 0 || m_nEraseFrames != 0
+		    || m_nUpdateFrames != 0;
+	}
+
+	/*
+	 * Pi 5 uses these for incremental OSD updates.  A selection move can
+	 * redraw only the two affected rows instead of clearing and repainting
+	 * the whole panel in the visible framebuffer.
+	 */
+	boolean ConsumeSelectionMove (void);
+	boolean DrawSelectionChange (void);
+#endif
+
 	/*
 	 * The snapshot path the menu currently treats as "current": the file the
 	 * Save action would overwrite and the Load action last used.  Empty until
@@ -470,6 +491,9 @@ private:
 			 int nShortcutOffset2 = -1);
 	void DrawItem (unsigned nY, boolean bSelected, const char *pLabel,
 		       const char *pValue, char cShortcut = 0);
+#if RASPPI == 5
+	void DrawRow (unsigned nRow, boolean bSelected);
+#endif
 	void DrawStatusLine (void);
 
 	unsigned GetItemCount (void) const;
@@ -537,6 +561,15 @@ private:
 	TMenuScreen m_Screen;
 	unsigned m_nSelected;
 	boolean m_bBackSelected;
+
+#if RASPPI == 5
+	boolean m_bSelectionMoved;
+	boolean m_bDrawnValid;
+	unsigned m_nDrawnScreen;
+	unsigned m_nDrawnRow;
+	unsigned m_nDrawnCount;
+	int m_nDrawnTheme;
+#endif
 
 	// Auto-repeat: the held navigation key, and when it next fires.
 	int m_nRepeatKey;

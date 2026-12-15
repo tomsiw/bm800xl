@@ -173,11 +173,10 @@ destination size exactly, a geometry change cannot make the picture drift.
 
 Double buffering uses Circle's framebuffer paging — the framebuffer is allocated
 twice as tall as the screen and the visible window is moved between halves — but
-**only on `RASPPI <= 4`**. Circle's own drawing layer deliberately does not use
-virtual-height double buffering on the Pi 5, and the behaviour of the virtual
-offset there is not established, so on the Pi 5 the emulator draws straight into
-the visible buffer. The cost is possible tearing; the alternative is risking a
-stuck or absent picture.
+**only on `RASPPI <= 4`**. Pi 5 cannot use that virtual-offset path reliably:
+repeated offset changes flicker and eventually freeze its display. On the Pi 5 a
+separate composition buffer is allocated, and `Present()` copies the completed
+frame into the visible framebuffer.
 
 Two things exist because the picture does not always fit the frame:
 

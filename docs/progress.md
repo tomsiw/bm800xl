@@ -54,7 +54,7 @@ and the OSD's open and close. Checked on a Pi 400 and a Zero 2 W.
 | USB gamepads | resolver, hot plug and both pad kinds **verified on hardware** — see section 8 |
 | Joystick ports | two inputs (`STICK(0)`, `STICK(1)`); one interface at a time, chosen in the OSD as USB gamepads, the two 9-pin GPIO ports, or keys on the USB keyboard (`Joy1_Up` .. `Joy2_Fire` in `usbkeys.cfg`, nothing bound by default), with the ports swappable live; the 9-pin path has never been run on hardware |
 | Pi 3, Pi 4 / 400 | `kernel8.img` runs on a Zero 2 W, 3B, 3B+, 4 and 400 at 720p or 1080p, and so does the A72 build on the 4 / 400 |
-| Pi 5 | image builds; never run |
+| Pi 5 / Pi 500 | `kernel_2712.img` verified at 1080p: HDMI video and audio, USB keyboard and gamepads, and a steady OSD using a separate composition buffer |
 
 ---
 
@@ -543,9 +543,11 @@ failures. They are listed because they are invisible until they bite.
   worth repainting at all.
 - **The `stereo change deferred` message** is now accurate, but the underlying
   inability remains.
-- **The Pi 5 is unverified.** Its image has a page-flip branch that has never
-  executed.  The A53 image, by contrast, has run on a Zero 2 W, a 3B, a 3B+, a 4
-  and a 400, at 720p or 1080p.
+- **The Pi 5 and Pi 500 were verified later.**  Virtual-offset page flipping is
+  not used there; it was found to flicker and eventually freeze the Pi 5
+  display.  Pi 5 and Pi 500 instead compose into a separate buffer and copy the
+  finished frame.  The image runs at 1080p with HDMI video and audio, USB
+  keyboard and gamepads, and a steady OSD.
 - **The OSD font is the one piece of this repository that is not ours to
   license.** `src/osd/atari_font.cpp` holds the XL/XE character shapes, extracted
   from an OS image. The ROM images themselves are excluded from version control,
@@ -575,7 +577,9 @@ and erase from the Erase snapshot screen; the Joysticks screen — opening it,
 stepping the interface and the swap row, the footer messages, and the two-port
 order surviving a power cycle; the keyboard interface — `Joy1_*` keys moving `STICK(0)` while the rest of the keyboard still types, and a mapped key no longer typing its character.
 
-Not verified: the Pi 5.
+Verified later on a Pi 5 and Pi 500: boot, HDMI video and audio, USB keyboard
+and gamepads, performance (about 3.7 ms per frame at 1080p), and OSD behavior
+with `STATIC_OSD` and `PAUSE_ON_OSD` both on and off.
 
 Verified since, on a Zero 2 W, a 3B, a 3B+, a 4 and a 400: every RAM
 configuration -- 64 / 128 / 192 / 320 (RAMBO) / 320 (Compy Shop) kB -- and NTSC
@@ -768,9 +772,8 @@ the frame loop, and the probe remains the tool for that kind of detail.
    `C:\Projects\ai\deepseek\SD\SD-card-content\ATARI\settings.cfg` has `ASPECT`
    and `STATIC_OSD=1` but not `SCANLINES` or `SCANLINE_FACTOR` (the emulator
    rewrites the file on the first change).
-3. **Pi 5 / Pi 500.**  The image builds but has never run, and it is the only
-   platform whose page-flip branch has never executed.  Rebuild
-   `kernel_2712.img` after any change.
+3. **Pi 5 / Pi 500.**  Both are verified with the same
+   `kernel_2712.img`.  Rebuild `kernel_2712.img` after any change.
 4. **Stereo needs a restart.**  The channel count belongs to the open device, and
    reopening the HDMI sink hangs on this hardware.  Understanding why would
    unlock live stereo and sample-rate changes.

@@ -293,6 +293,10 @@ private:
 	unsigned m_nRowRuns;
 
 	u16 *m_pBackBuffer;
+#if RASPPI == 5
+	u16 *m_pComposition;		// Pi 5 separate composition buffer
+	boolean m_bSeparateComposition;
+#endif
 	boolean m_bDoubleBuffered;	// frame is composed in an off-screen half
 	boolean m_bFrontIsFirst;	// which half the display currently shows
 

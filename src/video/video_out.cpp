@@ -76,6 +76,10 @@ CAtariVideoOut::CAtariVideoOut (void)
 	m_nDestWidth (0),
 	m_nColumnMapSize (0),
 	m_pBackBuffer (0),
+#if RASPPI == 5
+	m_pComposition (0),
+	m_bSeparateComposition (FALSE),
+#endif
 	m_bDoubleBuffered (FALSE),
 	m_bFrontIsFirst (FALSE),
 	m_bMarginsCleared (FALSE),
@@ -85,6 +89,11 @@ CAtariVideoOut::CAtariVideoOut (void)
 
 CAtariVideoOut::~CAtariVideoOut (void)
 {
+#if RASPPI == 5
+	delete [] m_pComposition;
+	m_pComposition = 0;
+#endif
+
 	delete m_pFrameBuffer;
 	m_pFrameBuffer = 0;
 }
@@ -166,23 +175,30 @@ boolean CAtariVideoOut::Initialize (TAtariDisplayMode Mode)
 		// SetVirtualOffset().  That works on the Raspberry Pi 1 to 4, but
 		// Circle's own drawing layer deliberately does not use it on the
 		// Pi 5, and the behaviour of the virtual offset there is not
-		// established.  Rather than risk a stuck or absent picture on the
-		// Pi 5, this uses the page-flip only where it is known to work, and
-		// otherwise draws straight into the visible buffer.
-		//
-		// The cost on the Pi 5 is possible tearing at the top of the screen,
-		// which is far better than no picture at all.
-		//
-		m_bFrontIsFirst = TRUE;
+		// established.  Pi 5 instead composes into a separate buffer and
+		// copies the finished frame in Present().
 #if RASPPI <= 4
 		m_bDoubleBuffered = pFrameBuffer->SetVirtualOffset (0, m_nHeight);
+#elif RASPPI == 5
+		/*
+		 * Pi 5: the firmware's framebuffer has no usable second half (writing
+		 * the second half prevents the display from coming up at all), and
+		 * repeated virtual-offset changes hang the display.  Allocate a
+		 * separate composition buffer instead and copy the finished frame to
+		 * the visible framebuffer in Present().
+		 */
+		m_pComposition = new u16[(size_t) m_nPitchPixels * m_nHeight];
+		m_bSeparateComposition = m_pComposition != 0;
+		m_bDoubleBuffered = m_bSeparateComposition;
 #else
 		m_bDoubleBuffered = FALSE;
 #endif
+#if RASPPI <= 4
 		if (!m_bDoubleBuffered)
 		{
 			pFrameBuffer->SetVirtualOffset (0, 0);
 		}
+#endif
 		m_pBackBuffer = BackBuffer ();
 
 		m_bInitialized = TRUE;
@@ -515,13 +531,31 @@ void CAtariVideoOut::ClearMargins (void)
 	 * stale.
 	 */
 	u16 *pFirst = (u16 *) (uintptr) m_pFrameBuffer->GetBuffer ();
-	unsigned nHalf = m_bDoubleBuffered
-		       ? m_nPitchPixels * m_nHeight : 0;
-	unsigned nHalves = m_bDoubleBuffered ? 2 : 1;
+	u16 *pBuffers[2];
+	unsigned nBuffers = 0;
 
-	for (unsigned nBuffer = 0; nBuffer < nHalves; nBuffer++)
+#if RASPPI == 5
+	if (m_bSeparateComposition)
 	{
-		u16 *pFrame = pFirst + (uintptr) nHalf * nBuffer;
+		pBuffers[nBuffers++] = pFirst;
+		pBuffers[nBuffers++] = m_pComposition;
+	}
+	else
+#endif
+	if (m_bDoubleBuffered)
+	{
+		unsigned nHalf = m_nPitchPixels * m_nHeight;
+		pBuffers[nBuffers++] = pFirst;
+		pBuffers[nBuffers++] = pFirst + (uintptr) nHalf;
+	}
+	else
+	{
+		pBuffers[nBuffers++] = pFirst;
+	}
+
+	for (unsigned nBuffer = 0; nBuffer < nBuffers; nBuffer++)
+	{
+		u16 *pFrame = pBuffers[nBuffer];
 
 		/* Above and below the picture: the full width. */
 		for (unsigned nY = 0; nY < m_nDestTop; nY++)
@@ -574,14 +608,26 @@ void CAtariVideoOut::ClearBuffers (void)
 	u16 *pBuffer = (u16 *) (uintptr) m_pFrameBuffer->GetBuffer ();
 	size_t nBytes = (size_t) m_nPitchPixels * m_nHeight * sizeof (u16);
 
-	memset (pBuffer, 0, nBytes);
-
+#if RASPPI == 5
+	if (m_bSeparateComposition)
+	{
+		memset (pBuffer, 0, nBytes);
+		memset (m_pComposition, 0, nBytes);
+		m_bFrontIsFirst = TRUE;
+	}
+	else
+#endif
 	if (m_bDoubleBuffered)
 	{
+		memset (pBuffer, 0, nBytes);
 		memset (pBuffer + (uintptr) m_nPitchPixels * m_nHeight, 0, nBytes);
 
 		m_bFrontIsFirst = TRUE;
 		m_pFrameBuffer->SetVirtualOffset (0, 0);
+	}
+	else
+	{
+		memset (pBuffer, 0, nBytes);
 	}
 
 	m_pBackBuffer = BackBuffer ();
@@ -593,6 +639,13 @@ u16 *CAtariVideoOut::BackBuffer (void) const
 
 	// Without double buffering there is only one buffer, and it is both the
 	// one being composed and the one on screen.
+#if RASPPI == 5
+	if (m_bSeparateComposition)
+	{
+		return m_pComposition;
+	}
+#endif
+
 	if (!m_bDoubleBuffered)
 	{
 		return (u16 *) (uintptr) m_pFrameBuffer->GetBuffer ();
@@ -615,7 +668,11 @@ u16 *CAtariVideoOut::FrontBuffer (void) const
 
 	u16 *pBuffer = (u16 *) (uintptr) m_pFrameBuffer->GetBuffer ();
 
-	if (m_bDoubleBuffered && !m_bFrontIsFirst)
+	if (m_bDoubleBuffered && !m_bFrontIsFirst
+#if RASPPI == 5
+	    && !m_bSeparateComposition
+#endif
+	   )
 	{
 		pBuffer += (uintptr) m_nPitchPixels * m_nHeight;
 	}
@@ -935,6 +992,32 @@ void CAtariVideoOut::CopyFrontToBack (void)
 void CAtariVideoOut::Present (void)
 {
 	assert (m_bInitialized);
+#if RASPPI == 5
+	if (m_bSeparateComposition)
+	{
+		/*
+		 * Pi 5: copy the finished composition into the visible framebuffer.
+		 * This writes final pixels only; the OSD is never cleared/rebuilt in
+		 * the visible buffer.
+		 */
+		if (m_nPitchPixels == m_nWidth)
+		{
+			CDisplay::TArea Area = { 0, m_nWidth - 1, 0, m_nHeight - 1 };
+			m_pFrameBuffer->SetArea (Area, m_pComposition);
+		}
+		else
+		{
+			u16 *pFront = FrontBuffer ();
+			for (unsigned nY = 0; nY < m_nHeight; nY++)
+			{
+				memcpy (pFront + (uintptr) nY * m_nPitchPixels,
+					m_pComposition + (uintptr) nY * m_nPitchPixels,
+					m_nWidth * sizeof (u16));
+			}
+		}
+	}
+	else
+#endif
 	if (m_bDoubleBuffered)
 	{
 		// Swap the visible window to the half just drawn.  No copying.
@@ -970,17 +1053,40 @@ void CAtariVideoOut::FillSolid (TAtariColor Color)
 		return;
 	}
 
-	/* Two halves when double buffered, one otherwise. */
-	unsigned nHalves = m_bDoubleBuffered ? 2 : 1;
-	unsigned nTotalRows = m_nHeight * nHalves;
+	/* Fill every buffer that may be presented. */
+	u16 *pBuffers[2];
+	unsigned nBuffers = 0;
 
-	for (unsigned nY = 0; nY < nTotalRows; nY++)
+#if RASPPI == 5
+	if (m_bSeparateComposition)
 	{
-		u16 *pRow = pBase + (uintptr) nY * m_nPitchPixels;
+		pBuffers[nBuffers++] = pBase;
+		pBuffers[nBuffers++] = m_pComposition;
+	}
+	else
+#endif
+	if (m_bDoubleBuffered)
+	{
+		unsigned nHalf = m_nPitchPixels * m_nHeight;
+		pBuffers[nBuffers++] = pBase;
+		pBuffers[nBuffers++] = pBase + (uintptr) nHalf;
+	}
+	else
+	{
+		pBuffers[nBuffers++] = pBase;
+	}
 
-		for (unsigned nX = 0; nX < m_nWidth; nX++)
+	for (unsigned nBuffer = 0; nBuffer < nBuffers; nBuffer++)
+	{
+		for (unsigned nY = 0; nY < m_nHeight; nY++)
 		{
-			pRow[nX] = Color;
+			u16 *pRow = pBuffers[nBuffer]
+				  + (uintptr) nY * m_nPitchPixels;
+
+			for (unsigned nX = 0; nX < m_nWidth; nX++)
+			{
+				pRow[nX] = Color;
+			}
 		}
 	}
 
@@ -991,7 +1097,11 @@ void CAtariVideoOut::FillSolid (TAtariColor Color)
 	m_bMarginsCleared = FALSE;
 
 	/* Make sure the half being shown is the one that was painted. */
-	if (m_bDoubleBuffered)
+	if (m_bDoubleBuffered
+#if RASPPI == 5
+	    && !m_bSeparateComposition
+#endif
+	   )
 	{
 		m_pFrameBuffer->SetVirtualOffset (0, m_bFrontIsFirst ? 0 : m_nHeight);
 	}

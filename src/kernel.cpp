@@ -1648,6 +1648,7 @@ void CAtariKernel::RunFrame (void)
 	// reduced cadence while it is open (see the draw section below), and an
 	// interaction must be visible immediately rather than on the next tick.
 	boolean bMenuKeyHandled = FALSE;
+	boolean bSelectionMove = FALSE;
 
 	// The menu takes precedence over the emulated machine while it is open:
 	// the same arrow keys move the selection rather than the Atari cursor.
@@ -1703,6 +1704,10 @@ void CAtariKernel::RunFrame (void)
 	{
 		bMenuKeyHandled = TRUE;
 	}
+
+#if RASPPI == 5
+	bSelectionMove = m_Menu.ConsumeSelectionMove ();
+#endif
 
 	/*
 	 * Pause on OSD.  The machine is stopped at a frame boundary, after all
@@ -1931,19 +1936,60 @@ void CAtariKernel::RunFrame (void)
 
 	static unsigned nMenuCountdown = 0;
 	static unsigned nSinceRedraw = MenuKeyRedrawFloor;
+#if RASPPI == 5
+	static boolean bMenuWasOpenForRedraw = FALSE;
+	static boolean bHadTransient = FALSE;
+#endif
 
 	boolean bMenuOpen = m_Menu.IsOpen ();
 	boolean bRedraw = TRUE;
 
 	if (bMenuOpen)
 	{
-		bRedraw = nMenuCountdown == 0
+		boolean bTimedRedraw = nMenuCountdown == 0;
+#if RASPPI == 5
+		/*
+		 * Pi 5 has no atomic page flip: the OSD is written straight into the
+		 * visible buffer.  Repainting an unchanged static OSD every ten loop
+		 * iterations is therefore visible as flicker.  Redraw only when it
+		 * opens, a key changes it, or a transient prompt needs its timeout
+		 * processed; the background is static when STATIC_OSD or PAUSE_ON_OSD
+		 * keeps it from changing.
+		 */
+		boolean bMenuJustOpened = !bMenuWasOpenForRedraw;
+		boolean bTransient = m_Menu.NeedsPeriodicRedraw ();
+		boolean bTransientEnded = bHadTransient && !bTransient;
+		boolean bStableBackground = m_Settings.bStaticOSD
+					    || m_Settings.bPauseOnOSD;
+
+		if (bStableBackground && !bTransient && !bTransientEnded)
+		{
+			bTimedRedraw = FALSE;
+		}
+		bTimedRedraw = bTimedRedraw || bMenuJustOpened
+			       || bTransientEnded;
+		bMenuWasOpenForRedraw = TRUE;
+		bHadTransient = bTransient;
+#endif
+		bRedraw = bTimedRedraw
 			  || (bMenuKeyHandled && nSinceRedraw >= MenuKeyRedrawFloor);
-		nMenuCountdown = bRedraw ? MenuRedrawInterval - 1 : nMenuCountdown - 1;
+#if RASPPI == 5
+		if (bSelectionMove)
+		{
+			bRedraw = TRUE;
+		}
+#endif
+		nMenuCountdown = bRedraw ? MenuRedrawInterval - 1
+					 : (nMenuCountdown > 0
+					    ? nMenuCountdown - 1 : 0);
 	}
 	else
 	{
 		nMenuCountdown = 0;
+#if RASPPI == 5
+		bMenuWasOpenForRedraw = FALSE;
+		bHadTransient = FALSE;
+#endif
 	}
 
 	nSinceRedraw = bRedraw ? 0 : nSinceRedraw + 1;
@@ -2015,7 +2061,16 @@ void CAtariKernel::RunFrame (void)
 		{
 			unsigned long long nStart = CTimer::Get ()->GetClockTicks64 ();
 
+#if RASPPI == 5
+			boolean bIncremental = bSelectionMove
+					       && m_Menu.DrawSelectionChange ();
+			if (!bIncremental)
+			{
+				m_Menu.Draw ();
+			}
+#else
 			m_Menu.Draw ();
+#endif
 
 			m_nOsdUs = (unsigned) (CTimer::Get ()->GetClockTicks64 () - nStart);
 		}

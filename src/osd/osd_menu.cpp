@@ -235,6 +235,14 @@ CAtariMenu::CAtariMenu (void)
 	m_Screen (ScreenMain),
 	m_nSelected (0),
 	m_bBackSelected (FALSE),
+#if RASPPI == 5
+	m_bSelectionMoved (FALSE),
+	m_bDrawnValid (FALSE),
+	m_nDrawnScreen (0),
+	m_nDrawnRow (0),
+	m_nDrawnCount (0),
+	m_nDrawnTheme (0),
+#endif
 	m_nRepeatKey (ATARI_KEY_NONE),
 	m_nRepeatAtTicks (0),
 	m_nRepeatIntervalMs (MENU_REPEAT_INTERVAL_MS),
@@ -418,6 +426,10 @@ void CAtariMenu::Toggle (void)
 	}
 
 	m_bOpen = TRUE;
+#if RASPPI == 5
+	m_bDrawnValid = FALSE;
+	m_bSelectionMoved = FALSE;
+#endif
 
 	if (m_pSettings != 0)
 	{
@@ -531,6 +543,10 @@ void CAtariMenu::Close (void)
 	boolean bWasOpen = m_bOpen;
 
 	m_bOpen = FALSE;
+#if RASPPI == 5
+	m_bDrawnValid = FALSE;
+	m_bSelectionMoved = FALSE;
+#endif
 	m_Screen = ScreenMain;
 	m_nSelected = 0;
 	m_bBackSelected = FALSE;
@@ -1377,6 +1393,10 @@ void CAtariMenu::MoveSelection (int nDelta)
 	{
 		return;
 	}
+
+#if RASPPI == 5
+	m_bSelectionMoved = TRUE;
+#endif
 
 	if (HasBackItem ())
 	{
@@ -4412,6 +4432,74 @@ void CAtariMenu::DrawItem (unsigned nY, boolean bSelected, const char *pLabel,
 	(void) nRowWidth;
 }
 
+#if RASPPI == 5
+void CAtariMenu::DrawRow (unsigned nRow, boolean bSelected)
+{
+	unsigned nY = MenuMarginY + m_nItemTop + nRow * m_nRowPitch;
+	TMenuTheme Theme = ThemeFor (m_nActiveOsdTheme);
+	char cShortcut = (m_Screen == ScreenMain && nRow < MainItemCount)
+			? MainShortcuts[nRow] : 0;
+
+	/*
+	 * Static OSD uses an opaque panel.  Fill the row first so an old
+	 * selection bar and old text are removed before the new row is drawn.
+	 * This is the only background this incremental path is allowed to use;
+	 * a tinted background would be dimmed a second time.
+	 */
+	m_pVideo->DrawRect (MenuMarginX + 4, nY - 2, MenuPanelWidth - 8,
+			    m_nRowPitch - 4, Theme.Dark);
+	DrawItem (nY, bSelected, GetItemLabel (nRow), GetItemValue (nRow),
+		  cShortcut);
+}
+
+boolean CAtariMenu::ConsumeSelectionMove (void)
+{
+	boolean bMoved = m_bSelectionMoved;
+
+	m_bSelectionMoved = FALSE;
+	return bMoved;
+}
+
+boolean CAtariMenu::DrawSelectionChange (void)
+{
+	if (!m_bOpen || m_pVideo == 0 || m_pSettings == 0
+	    || !m_pSettings->bStaticOSD)
+	{
+		return FALSE;
+	}
+
+	if (   m_Screen == ScreenBrowse || m_Screen == ScreenRuntimeLog
+	    || m_Screen == ScreenFileManager || m_bRewindPrompt
+	    || NeedsPeriodicRedraw ())
+	{
+		return FALSE;
+	}
+
+	if (!m_bDrawnValid || m_nDrawnScreen != (unsigned) m_Screen
+	    || m_nDrawnTheme != m_nActiveOsdTheme
+	    || m_nDrawnCount != GetItemCount ())
+	{
+		return FALSE;
+	}
+
+	unsigned nCurrent = HasBackItem ()
+			  ? (m_bBackSelected ? 0 : m_nSelected + 1)
+			  : m_nSelected;
+
+	if (nCurrent == m_nDrawnRow || nCurrent >= m_nDrawnCount
+	    || m_nDrawnRow >= m_nDrawnCount)
+	{
+		return FALSE;
+	}
+
+	DrawRow (m_nDrawnRow, FALSE);
+	DrawRow (nCurrent, TRUE);
+	m_nDrawnRow = nCurrent;
+	return TRUE;
+}
+
+#endif
+
 /*
  * The status line shows what the emulator is doing, so that the user can tell
  * at a glance whether the machine is running at the right speed.
@@ -4619,6 +4707,9 @@ void CAtariMenu::Draw (void)
 		TMenuTheme Theme = ThemeFor (m_nActiveOsdTheme);
 		m_FileManager.SetTheme (Theme.Light, Theme.Dark);
 		m_FileManager.Draw ();
+#if RASPPI == 5
+		m_bDrawnValid = FALSE;
+#endif
 		return;
 	}
 
@@ -4709,4 +4800,14 @@ void CAtariMenu::Draw (void)
 	{
 		m_Updater.Clear ();
 	}
+
+#if RASPPI == 5
+	m_bDrawnValid = TRUE;
+	m_nDrawnScreen = (unsigned) m_Screen;
+	m_nDrawnRow = HasBackItem ()
+		    ? (m_bBackSelected ? 0 : m_nSelected + 1)
+		    : m_nSelected;
+	m_nDrawnCount = GetItemCount ();
+	m_nDrawnTheme = m_nActiveOsdTheme;
+#endif
 }

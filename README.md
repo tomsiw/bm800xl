@@ -219,7 +219,7 @@ pwsh -ExecutionPolicy Bypass -File scripts\build.ps1 -Profile kernel64-pi4
 pwsh -ExecutionPolicy Bypass -File scripts\verify.ps1
 ```
 
-All three build to about 875–900 KiB, comfortably inside Circle's **2 MiB**
+All three build to about 925–955 KiB, comfortably inside Circle's **2 MiB**
 kernel limit. Then follow [Building](docs/building.md), or jump straight to
 [docs/sd-card-setup.md](docs/sd-card-setup.md) if you already have the images.
 
@@ -364,7 +364,7 @@ This matters, so it is stated plainly rather than buried.
 **Verified in this repository (build-time):**
 
 - All kernel images build cleanly and link as AArch64
-  (`aarch64-none-elf`), about 875–900 KiB each.
+  (`aarch64-none-elf`), about 925–955 KiB each.
 - `scripts/verify.ps1` confirms each image is ELF64/AArch64, has its entry point
   at 0x80000, contains `_start`, carries the filename the firmware looks for on
   that board, and that its `.bss` ends before Circle's 2 MiB kernel region.
@@ -436,10 +436,16 @@ The **8BitDo Pro 2 Wired for Xbox** was checked on a Pi 3: it attaches through
 Circle's Xbox One driver and its controls reach the Atari.  The support is one
 permitted Circle patch; the ledger records why it was needed and its scope.
 
-**NOT yet verified:**
+**Verified on hardware (Raspberry Pi 5 and Pi 500, 1080p, HDMI):**
 
-- **Pi 5 (and Pi 500).** Its image builds and verifies, but it has never been
-  run, and it is the only platform whose page-flip branch has never executed.
+- Both boot to BASIC with `kernel_2712.img`.
+- HDMI video and HDMI audio work.
+- USB keyboard and USB gamepads work.
+- Frame cost is about 3.7 ms, of which roughly 0.4 ms is emulation and 3.3 ms
+  drawing.
+- The OSD is steady at idle, during cursor navigation and with popup messages.
+  Pi 5 and Pi 500 use a separate composition buffer and copy the finished frame
+  to the display; they do not use virtual-offset page flipping.
 
 ### A USB hub is not enumerated on the Zero 2 W
 
