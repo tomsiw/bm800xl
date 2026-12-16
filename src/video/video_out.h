@@ -120,6 +120,16 @@ public:
 	void InvalidatePadding (void);
 	unsigned GetPixelScale (void) const	{ return m_nScale; }
 
+#if RASPPI == 5
+	/*
+	 * Pi 5 only: choose whether drawing goes to the separate composition
+	 * buffer or straight to the visible framebuffer.  The OSD needs the
+	 * composition buffer to avoid clear/redraw flicker; normal emulation does
+	 * not, and skipping the full-frame copy restores the frame-time headroom.
+	 */
+	void SetCompositionMode (boolean bUseComposition);
+#endif
+
 	/*
 	 * Presentation
 	 */
@@ -296,6 +306,7 @@ private:
 #if RASPPI == 5
 	u16 *m_pComposition;		// Pi 5 separate composition buffer
 	boolean m_bSeparateComposition;
+	boolean m_bCompositionInUse;
 #endif
 	boolean m_bDoubleBuffered;	// frame is composed in an off-screen half
 	boolean m_bFrontIsFirst;	// which half the display currently shows

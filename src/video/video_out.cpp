@@ -79,6 +79,7 @@ CAtariVideoOut::CAtariVideoOut (void)
 #if RASPPI == 5
 	m_pComposition (0),
 	m_bSeparateComposition (FALSE),
+	m_bCompositionInUse (FALSE),
 #endif
 	m_bDoubleBuffered (FALSE),
 	m_bFrontIsFirst (FALSE),
@@ -642,7 +643,9 @@ u16 *CAtariVideoOut::BackBuffer (void) const
 #if RASPPI == 5
 	if (m_bSeparateComposition)
 	{
-		return m_pComposition;
+		return m_bCompositionInUse
+		       ? m_pComposition
+		       : (u16 *) (uintptr) m_pFrameBuffer->GetBuffer ();
 	}
 #endif
 
@@ -985,9 +988,26 @@ void CAtariVideoOut::CopyFrontToBack (void)
 		return;			// one buffer: nothing to synchronise
 	}
 
+#if RASPPI == 5
+	if (m_bSeparateComposition)
+	{
+		memcpy (m_pComposition, FrontBuffer (),
+			(size_t) m_nPitchPixels * m_nHeight * sizeof (u16));
+		return;
+	}
+#endif
+
 	memcpy (BackBuffer (), FrontBuffer (),
 		(size_t) m_nPitchPixels * m_nHeight * sizeof (u16));
 }
+
+#if RASPPI == 5
+void CAtariVideoOut::SetCompositionMode (boolean bUseComposition)
+{
+	m_bCompositionInUse = bUseComposition;
+	m_pBackBuffer = BackBuffer ();
+}
+#endif
 
 void CAtariVideoOut::Present (void)
 {
@@ -1000,7 +1020,11 @@ void CAtariVideoOut::Present (void)
 		 * This writes final pixels only; the OSD is never cleared/rebuilt in
 		 * the visible buffer.
 		 */
-		if (m_nPitchPixels == m_nWidth)
+		if (!m_bCompositionInUse)
+		{
+			// Direct mode: the visible framebuffer is already the frame.
+		}
+		else if (m_nPitchPixels == m_nWidth)
 		{
 			CDisplay::TArea Area = { 0, m_nWidth - 1, 0, m_nHeight - 1 };
 			m_pFrameBuffer->SetArea (Area, m_pComposition);

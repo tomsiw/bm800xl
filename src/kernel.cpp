@@ -1988,6 +1988,16 @@ void CAtariKernel::RunFrame (void)
 	boolean bMenuOpen = m_Menu.IsOpen ();
 	boolean bRedraw = TRUE;
 
+#if RASPPI == 5
+	/*
+	 * The separate composition buffer is only needed while the OSD is open.
+	 * With the menu closed, writing straight to the visible framebuffer avoids
+	 * a full 4 MB copy on every frame, which is what previously made Present()
+	 * cost about 10 ms at 1080p.
+	 */
+	m_Video.SetCompositionMode (bMenuOpen);
+#endif
+
 	if (bMenuOpen)
 	{
 		boolean bTimedRedraw = nMenuCountdown == 0;
