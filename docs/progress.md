@@ -33,6 +33,11 @@ next power cycle and the joystick port swap at once; and the runtime log carries
 30-second stats line with the frame budget, the skip count when there was one,
 and the OSD's open and close. Checked on a Pi 400 and a Zero 2 W.
 
+The Atari800 core is updated to **7.3.1** (`ATARI800_7_3_1`), which brings the
+POKEY timer-IRQ hang fix and the short-gap tape fix. The project title banner is
+unchanged; the package version string in `src/core/config.h` now identifies the
+7.3.1 core.
+
 ---
 
 ## 1. Status at a glance

@@ -753,7 +753,7 @@ int ATARI_LoadExecutable(const char *path);
 /* A human readable description of the last failure, or "" if none. */
 const char *ATARI_LastError(void);
 
-/* The core's version banner. */
+/* The core's banner (the project's custom title, not the upstream version). */
 const char *ATARI_CoreVersion(void);
 
 #ifdef __cplusplus

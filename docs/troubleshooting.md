@@ -59,7 +59,7 @@ that is the point of it. It is plain text:
 [      31 ms] --- stage: framebuffer created ---
 [      44 ms] Display: 1280x720, picture 960x720
 [      47 ms] Sound device started
-[     120 ms] Emulation core started: Atari800 7.2.1
+[     120 ms] Emulation core started: Atari XL/XE bare-metal emulator for Raspberry Pi
 [     180 ms] --- stage: running (first frame drawn) ---
 ```
 
@@ -708,7 +708,7 @@ The log tells you, in order:
 - whether a USB drive was found
 - the display resolution and whether it is double buffered
 - whether audio opened
-- whether the emulation core started, and its version
+- whether the emulation core started
 - whether an OS ROM was found, or whether it fell back to AltirraOS
 - whether a keyboard was found, and which kind
 

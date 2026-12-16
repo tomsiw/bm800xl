@@ -1242,9 +1242,12 @@ int PLATFORM_Keyboard(void)
 		case SDL_WINDOWEVENT:
 			switch (event.window.event) {
 			case SDL_WINDOWEVENT_SIZE_CHANGED:
-			case SDL_WINDOWEVENT_RESIZED:
-				VIDEOMODE_SetWindowSize(event.window.data1, event.window.data2);
+			case SDL_WINDOWEVENT_RESIZED: {
+				int width, height;
+				SDL_GetWindowSize(SDL_VIDEO_wnd, &width, &height);
+				VIDEOMODE_SetWindowSize(width, height);
 				break;
+			}
 			case SDL_WINDOWEVENT_EXPOSED:
 				PLATFORM_DisplayScreen();
 				break;
@@ -1376,9 +1379,7 @@ int PLATFORM_Keyboard(void)
 				return AKEY_PBI_BB_MENU;
 			case SDLK_m:
 				grab_mouse = !grab_mouse;
-#if SDL2
-	/* TODO - there's no mouse grab function in SDL2 */
-#else
+#if !SDL2 /* in SDL2 UpdateMouseGrab() does it */
 				SDL_WM_GrabInput(grab_mouse ? SDL_GRAB_ON : SDL_GRAB_OFF);
 #endif
 				key_pressed = 0;
@@ -2095,10 +2096,33 @@ int PLATFORM_Keyboard(void)
 	return AKEY_NONE;
 }
 
+#if SDL2
+/* Brings the state of the window in line with grab_mouse. Called every frame
+   because changing the video mode may replace the window with a new one. */
+static void UpdateMouseGrab(int grab)
+{
+	/* The relative mode keeps reporting motion even when the pointer can't move
+	   any further (SDL1 did that for any grabbed and hidden pointer). It is no
+	   good for the direct mouse which needs the absolute position. */
+	SDL_bool window_grab = grab ? SDL_TRUE : SDL_FALSE;
+	SDL_bool relative = (grab && !INPUT_direct_mouse) ? SDL_TRUE : SDL_FALSE;
+
+	if (SDL_VIDEO_wnd == NULL)
+		return;
+	if (SDL_GetWindowGrab(SDL_VIDEO_wnd) != window_grab)
+		SDL_SetWindowGrab(SDL_VIDEO_wnd, window_grab);
+	if (SDL_GetRelativeMouseMode() != relative)
+		SDL_SetRelativeMouseMode(relative);
+}
+#endif
+
 void SDL_INPUT_Mouse(void)
 {
 	Uint8 buttons;
 
+#if SDL2
+	UpdateMouseGrab(grab_mouse);
+#endif
 	if(INPUT_direct_mouse) {
 		int potx, poty;
 
@@ -2385,7 +2409,9 @@ int SDL_INPUT_Initialise(int *argc, char *argv[])
 
 void SDL_INPUT_Exit(void)
 {
-#if !SDL2
+#if SDL2
+	UpdateMouseGrab(FALSE);
+#else
 	SDL_WM_GrabInput(SDL_GRAB_OFF);
 #endif
 }
@@ -2890,7 +2916,18 @@ static int SDL_controller_kb(void)
 
 static int SDL_consol_keys(void)
 {
+	/* This runs on the frames without a keyboard event, so the keyboard's
+	   console keys are read here too: starting from none pressed released
+	   START, SELECT and OPTION one frame after they went down */
 	INPUT_key_consol = INPUT_CONSOL_NONE;
+	if (kbhits != NULL) {
+		if (get_key_state(kbhits, KBD_OPTION))
+			INPUT_key_consol &= ~INPUT_CONSOL_OPTION;
+		if (get_key_state(kbhits, KBD_SELECT))
+			INPUT_key_consol &= ~INPUT_CONSOL_SELECT;
+		if (get_key_state(kbhits, KBD_START))
+			INPUT_key_consol &= ~INPUT_CONSOL_START;
+	}
 
 	/* Console START/SELECT/OPTION via joystick only makes sense for a
 	   joystick that is a real Atari port controller. The fallback stick
@@ -2910,20 +2947,14 @@ static int SDL_consol_keys(void)
 				else
 					INPUT_key_consol |= INPUT_CONSOL_START;
 			}
-			else {
+			else
 				ui_leave_in_progress = FALSE;
-				INPUT_key_consol |= INPUT_CONSOL_START;
-			}
 
 			if (osk_joystick_button(OSK_BUTTON_SELECT))
 				INPUT_key_consol &= ~INPUT_CONSOL_SELECT;
-			else
-				INPUT_key_consol |= INPUT_CONSOL_SELECT;
 
 			if (osk_joystick_button(OSK_BUTTON_OPTION))
 				INPUT_key_consol &= ~INPUT_CONSOL_OPTION;
-			else
-				INPUT_key_consol |= INPUT_CONSOL_OPTION;
 		}
 	}
 	else {

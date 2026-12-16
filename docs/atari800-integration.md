@@ -3,7 +3,7 @@
 How the Atari800 emulation core is configured and driven by this project, and the
 exact changes made to the upstream sources.
 
-**Revision used:** Atari800 **7.2.1** (`ATARI800_7_2_1`), pinned in
+**Revision used:** Atari800 **7.3.1** (`ATARI800_7_3_1`), pinned in
 `external/SOURCES.txt`.
 
 **Changes to upstream:** one, in `src/libatari800/libatari800.h`, described at

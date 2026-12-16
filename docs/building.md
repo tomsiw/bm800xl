@@ -46,6 +46,12 @@ vendored trees, or to confirm you have the pinned revisions — run:
 pwsh -ExecutionPolicy Bypass -File scripts\fetch-sources.ps1
 ```
 
+To refresh one upstream without touching the other, select it by name:
+
+```powershell
+pwsh -ExecutionPolicy Bypass -File scripts\fetch-sources.ps1 -Names atari800 -Force
+```
+
 That script downloads the exact revisions recorded in
 `external/SOURCES.txt`, verifies each archive's SHA-256, extracts it, and applies
 the patches this project needs (see [Pinned revisions](#pinned-revisions)). The
@@ -232,8 +238,8 @@ so, in full:
 ```
 circle https://codeload.github.com/rsta2/circle/tar.gz/refs/heads/master \
        circle-master 569e5bf8...8723 patches/circle-8bitdo-xbox.patch
-atari800 https://codeload.github.com/atari800/atari800/tar.gz/refs/tags/ATARI800_7_2_1 \
-       atari800-ATARI800_7_2_1 c85cd024...a832a0a \
+atari800 https://codeload.github.com/atari800/atari800/tar.gz/refs/tags/ATARI800_7_3_1 \
+       atari800-ATARI800_7_3_1 23a7884a...104c1a3 \
        patches/atari800-statesav-size.patch
 ```
 

@@ -19,12 +19,21 @@
     DISCARDS local changes to the upstream trees, including the patches this
     script applies.
 
+.PARAMETER Names
+    Optional list of source names to fetch, for example `atari800`.  Without
+    this parameter every entry in external/SOURCES.txt is fetched.  Use it
+    together with -Force when updating one upstream without touching the other.
+
 .EXAMPLE
     pwsh -ExecutionPolicy Bypass -File scripts\fetch-sources.ps1
+
+.EXAMPLE
+    pwsh -ExecutionPolicy Bypass -File scripts\fetch-sources.ps1 -Names atari800 -Force
 #>
 [CmdletBinding()]
 param(
-    [switch]$Force
+    [switch]$Force,
+    [string[]]$Names
 )
 
 Set-StrictMode -Version Latest
@@ -82,6 +91,10 @@ foreach ($line in $lines) {
     $subdir  = $parts[2]
     $sha     = $parts[3].ToLowerInvariant()
     $patch   = $parts[4]
+
+    if ($Names -and ($Names -notcontains $name)) {
+        continue
+    }
 
     $target  = Join-Path $extDir $name
     $tarball = Join-Path $extDir "$name.tar.gz"
@@ -159,8 +172,19 @@ legitimately moved, update external/SOURCES.txt deliberately and re-run.
         }
 
         Write-Host "    applying $patch" -ForegroundColor DarkGray
-        & $gitExe -C $target apply --verbose $patchPath 2>&1 | ForEach-Object {
-            Write-Host "      $_" -ForegroundColor DarkGray
+        $relativeTarget = $target.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')
+        # git writes its progress to stderr; with $ErrorActionPreference = 'Stop'
+        # PowerShell 5.1 turns those lines into terminating errors even when the
+        # patch applies.  Let git finish, then decide from its exit code.
+        $previousErrorAction = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & $gitExe -C $root apply --verbose "--directory=$relativeTarget" $patchPath 2>&1 | ForEach-Object {
+                Write-Host "      $_" -ForegroundColor DarkGray
+            }
+        }
+        finally {
+            $ErrorActionPreference = $previousErrorAction
         }
         if ($LASTEXITCODE -ne 0) {
             throw "Applying $patch to external/$name failed"

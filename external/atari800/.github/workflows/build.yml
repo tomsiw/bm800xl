@@ -376,7 +376,7 @@ jobs:
 
   build-macos-arm64:
     name: Build on MacOS (arm64 slice)
-    runs-on: macos-14
+    runs-on: macos-15
 
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -391,8 +391,9 @@ jobs:
         # configure identically: AC_CHECK_LIB would otherwise silently
         # enable PNG screenshots/codecs and MP3 recording on whatever
         # runner happens to have them, diverging the dep closure below.
-        brew install sdl2 automake readline libpng lame
-        brew list --versions sdl2 automake readline libpng lame
+        brew install automake readline libpng lame
+        brew list --versions automake readline libpng lame
+        .github/scripts/install-sdl2-framework.sh "$RUNNER_TEMP/sdl2"
     - name: autogen
       run: ./autogen.sh
     - name: build arm64 slice
@@ -400,11 +401,13 @@ jobs:
         # Point the build at Homebrew kegs explicitly: /usr/local is in
         # Apple's default search paths but /opt/homebrew (ARM) is not,
         # so without this ARM configure checks silently miss brew libs.
+        SDL2_PREFIX="$RUNNER_TEMP/sdl2"
+        export SDL2_CONFIG="$SDL2_PREFIX/bin/sdl2-config"
         BREW_PREFIX=$(brew --prefix)
         export CPPFLAGS="-I$BREW_PREFIX/include $CPPFLAGS"
         export LDFLAGS="-L$BREW_PREFIX/lib $LDFLAGS"
         mkdir -p macos-slice
-        ./configure --with-opengl --with-video=sdl2 --with-sound=sdl2 --with-mp3=lame >macos-slice/configure.log 2>&1
+        ./configure --with-sdl2-prefix="$SDL2_PREFIX" --with-opengl --with-video=sdl2 --with-sound=sdl2 --with-mp3=lame >macos-slice/configure.log 2>&1
         rc=$?
         tail -25 macos-slice/configure.log
         test $rc -eq 0
@@ -414,6 +417,7 @@ jobs:
         grep "Supported audio codecs" macos-slice/configure.log | grep -q mp3 || { echo "::error::MP3 support not detected"; grep -B2 -A12 "lame_init\|lame\.h" config.log | head -40; exit 1; }
         grep "Supported video codecs" macos-slice/configure.log | grep -q png || { echo "::error::PNG video codec not detected"; grep -B2 -A12 "png_get_libpng_ver" config.log | head -40; exit 1; }
         make -j$(sysctl -n hw.ncpu)
+        test -x "$SDL2_CONFIG"
     - name: stage slice and Homebrew dylibs
       run: |
         # NB: no rm -rf here: the build step already placed
@@ -425,7 +429,7 @@ jobs:
         # them with the x86_64 counterparts via lipo.
         deps_of() {
           otool -L "$1" \
-            | sed -nE 's/^[[:space:]]+((\/opt\/homebrew|\/usr\/local\/opt)\/[^ ]*).*/\1/p' \
+            | sed -nE 's/^[[:space:]]+((\/opt\/homebrew|\/usr\/local\/opt|\/usr\/local\/Cellar)\/[^ ]*).*/\1/p' \
             | sort -u
         }
         collect_libs() {
@@ -435,6 +439,7 @@ jobs:
             out="macos-slice/lib/$base"
             if [ ! -f "$out" ]; then
               cp -L "$dep" "$out"
+              chmod +w "$out"
               collect_libs "$out"
             fi
           done < <(deps_of "$1")
@@ -442,7 +447,7 @@ jobs:
         collect_libs macos-slice/atari800-arm64
         # Only our own formulae: the runners' preinstalled sets
         # (browsers, php, …) legitimately differ and would never match.
-        brew list --versions sdl2 automake readline libpng lame | sort > macos-slice/brew-versions.txt
+        brew list --versions automake readline libpng lame | sort > macos-slice/brew-versions.txt
         ls macos-slice macos-slice/lib
     - name: Upload arm64 slice
       uses: actions/upload-artifact@v7
@@ -470,8 +475,9 @@ jobs:
         # configure identically: AC_CHECK_LIB would otherwise silently
         # enable PNG screenshots/codecs and MP3 recording on whatever
         # runner happens to have them, diverging the dep closure below.
-        brew install sdl2 automake readline libpng lame
-        brew list --versions sdl2 automake readline libpng lame
+        brew install automake readline libpng lame
+        brew list --versions automake readline libpng lame
+        .github/scripts/install-sdl2-framework.sh "$RUNNER_TEMP/sdl2"
     - name: autogen
       run: ./autogen.sh
     - name: build x86_64 slice
@@ -479,11 +485,13 @@ jobs:
         # Point the build at Homebrew kegs explicitly: /usr/local is in
         # Apple's default search paths but /opt/homebrew (ARM) is not,
         # so without this ARM configure checks silently miss brew libs.
+        SDL2_PREFIX="$RUNNER_TEMP/sdl2"
+        export SDL2_CONFIG="$SDL2_PREFIX/bin/sdl2-config"
         BREW_PREFIX=$(brew --prefix)
         export CPPFLAGS="-I$BREW_PREFIX/include $CPPFLAGS"
         export LDFLAGS="-L$BREW_PREFIX/lib $LDFLAGS"
         mkdir -p macos-slice
-        ./configure --with-opengl --with-video=sdl2 --with-sound=sdl2 --with-mp3=lame >macos-slice/configure.log 2>&1
+        ./configure --with-sdl2-prefix="$SDL2_PREFIX" --with-opengl --with-video=sdl2 --with-sound=sdl2 --with-mp3=lame >macos-slice/configure.log 2>&1
         rc=$?
         tail -25 macos-slice/configure.log
         test $rc -eq 0
@@ -493,6 +501,7 @@ jobs:
         grep "Supported audio codecs" macos-slice/configure.log | grep -q mp3 || { echo "::error::MP3 support not detected"; grep -B2 -A12 "lame_init\|lame\.h" config.log | head -40; exit 1; }
         grep "Supported video codecs" macos-slice/configure.log | grep -q png || { echo "::error::PNG video codec not detected"; grep -B2 -A12 "png_get_libpng_ver" config.log | head -40; exit 1; }
         make -j$(sysctl -n hw.ncpu)
+        test -x "$SDL2_CONFIG"
     - name: stage slice and Homebrew dylibs
       run: |
         # NB: no rm -rf here: the build step already placed
@@ -504,7 +513,7 @@ jobs:
         # them with the arm64 counterparts via lipo.
         deps_of() {
           otool -L "$1" \
-            | sed -nE 's/^[[:space:]]+((\/opt\/homebrew|\/usr\/local\/opt)\/[^ ]*).*/\1/p' \
+            | sed -nE 's/^[[:space:]]+((\/opt\/homebrew|\/usr\/local\/opt|\/usr\/local\/Cellar)\/[^ ]*).*/\1/p' \
             | sort -u
         }
         collect_libs() {
@@ -514,6 +523,7 @@ jobs:
             out="macos-slice/lib/$base"
             if [ ! -f "$out" ]; then
               cp -L "$dep" "$out"
+              chmod +w "$out"
               collect_libs "$out"
             fi
           done < <(deps_of "$1")
@@ -521,7 +531,7 @@ jobs:
         collect_libs macos-slice/atari800-x86_64
         # Only our own formulae: the runners' preinstalled sets
         # (browsers, php, …) legitimately differ and would never match.
-        brew list --versions sdl2 automake readline libpng lame | sort > macos-slice/brew-versions.txt
+        brew list --versions automake readline libpng lame | sort > macos-slice/brew-versions.txt
         ls macos-slice macos-slice/lib
     - name: Upload x86_64 slice
       uses: actions/upload-artifact@v7
@@ -531,7 +541,7 @@ jobs:
 
   package-macos:
     name: Package MacOS (universal)
-    runs-on: macos-14
+    runs-on: macos-15
     needs: [build-macos-arm64, build-macos-x86_64]
 
     steps:
@@ -600,6 +610,10 @@ jobs:
             exit 1
             ;;
         esac
+        # Artifacts lose the executable bit on download; restore it so the
+        # packaged binary (and the archived copy below) can actually run.
+        chmod +x atari800-universal
+        test -x atari800-universal
         # Merge each dependency dylib pair by basename. Both slices are
         # built against the same formulae, so every library must exist in
         # both slices; anything else is a hard error, not a silent
@@ -644,20 +658,36 @@ jobs:
         # Bundle the pre-merged universal (arm64+x86_64) dependency
         # libraries produced from the per-architecture slices.
         cp universal-libs/* "$APP/Contents/lib/"
+
+        # The SDL2 framework is universal already. The executable finds it
+        # through its @executable_path/../Frameworks rpath.
+        .github/scripts/install-sdl2-framework.sh "$RUNNER_TEMP/sdl2"
+        mkdir -p "$APP/Contents/Frameworks"
+        cp -R /Library/Frameworks/SDL2.framework "$APP/Contents/Frameworks/"
+        otool -l "$APP/Contents/MacOS/atari800" | grep -q "path @executable_path/../Frameworks " \
+          || { echo "::error::the executable has no rpath to the bundled frameworks"; exit 1; }
         # Matches Homebrew install paths referenced by either slice: the
         # arm64 slice uses /opt/homebrew, the native Intel slice /usr/local.
         deps_of() {
           { otool -arch arm64 -L "$1"; otool -arch x86_64 -L "$1"; } \
-            | sed -nE 's/^[[:space:]]+((\/opt\/homebrew|\/usr\/local\/opt)\/[^ ]*).*/\1/p' \
+            | sed -nE 's/^[[:space:]]+([^ ]+).*/\1/p' \
             | sort -u
         }
 
         # Point all references at the bundled copies. install_name_tool rewrites
         # the load commands of every slice of a fat binary in one go.
         patch_refs() {
-          local bin="$1" dep
+          local bin="$1" dep base bundled
           while read -r dep; do
-            install_name_tool -change "$dep" "@executable_path/../lib/$(basename "$dep")" "$bin"
+            case "$dep" in
+              /opt/homebrew/*|/usr/local/opt/*|/usr/local/Cellar/*|@rpath/*|@loader_path/*|@executable_path/*)
+                base=$(basename "$dep")
+                bundled="$APP/Contents/lib/$base"
+                if [ -f "$bundled" ]; then
+                  install_name_tool -change "$dep" "@executable_path/../lib/$base" "$bin"
+                fi
+                ;;
+            esac
           done < <(deps_of "$bin")
         }
 
@@ -667,8 +697,21 @@ jobs:
           install_name_tool -id "@executable_path/../lib/$(basename "$lib")" "$lib"
         done
 
-        # Fail if any Homebrew reference survived the rewrite.
-        leftover=$(for bin in "$APP/Contents/MacOS/"* "$APP"/Contents/lib/*; do deps_of "$bin"; done)
+        unbundled_refs() {
+          local bin="$1" dep base
+          while read -r dep; do
+            case "$dep" in
+              @rpath/SDL2.framework/*)
+                [ -f "$APP/Contents/Frameworks/${dep#@rpath/}" ] || printf '%s\n' "$dep"
+                ;;
+              /opt/homebrew/*|/usr/local/opt/*|/usr/local/Cellar/*|@rpath/*|@loader_path/*|@executable_path/*)
+                base=$(basename "$dep")
+                [ -f "$APP/Contents/lib/$base" ] || printf '%s\n' "$dep"
+                ;;
+            esac
+          done < <(deps_of "$bin")
+        }
+        leftover=$(for bin in "$APP/Contents/MacOS/"* "$APP"/Contents/lib/*; do unbundled_refs "$bin"; done)
         if [ -n "$leftover" ]; then
           echo "::error::Unbundled dependencies remain:"
           echo "$leftover"
@@ -756,6 +799,7 @@ jobs:
         # Sign dylibs first, then the executable, then the bundle; verify
         # without swallowing errors.
         find "$APP" -name '*.dylib' -exec codesign --force --sign - {} +
+        codesign --force --sign - "$APP/Contents/Frameworks/SDL2.framework"
         codesign --force --sign - "$APP/Contents/MacOS/atari800"
         codesign --force --deep --sign - "$APP"
         codesign --verify --deep --strict "$APP"
@@ -764,26 +808,6 @@ jobs:
         hdiutil create -volname "Atari800 ${V}" -srcfolder "$APP" \
           -ov -format UDZO "$DMG"
         hdiutil verify "$DMG"
-
-        # Smoke-test the packaged image: checksums, signature validity, both
-        # CPU slices present, and that the binary actually starts. "-help"
-        # makes Atari800_Initialise return FALSE after printing usage, so the
-        # expected exit code is 3; anything else (e.g. SIGKILL on a broken
-        # signature) fails the build.
-        hdiutil attach -readonly -nobrowse "$DMG"
-        MNT="/Volumes/Atari800 ${V}"
-        codesign --verify --deep --strict "$MNT/$APP"
-        lipo -archs "$MNT/$APP/Contents/MacOS/atari800"
-        set +e
-        "$MNT/$APP/Contents/MacOS/atari800" -config /dev/null -nosound -help >/dev/null 2>&1
-        RC=$?
-        set -e
-        if [ "$RC" != 3 ]; then
-          echo "::error::packaged binary failed to start (exit $RC)"
-          hdiutil detach "$MNT" || true
-          exit 1
-        fi
-        hdiutil detach "$MNT"
 
     - name: Upload DMG
       if: startsWith(github.ref, 'refs/tags/ATARI800_') || inputs.version != ''
@@ -812,6 +836,10 @@ jobs:
       run:
         shell: msys2 {0}
 
+    env:
+      SDL2_VERSION: 2.32.10
+      SDL2_SHA256: 83a5d74012311edc3c0d40ea6faecbe57ad692aa033fa5dc273cc937e3938ff2
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -828,7 +856,6 @@ jobs:
             autoconf
             automake
             libtool
-            mingw-w64-x86_64-SDL2
             mingw-w64-x86_64-readline
             mingw-w64-x86_64-libpng
             mingw-w64-x86_64-nsis
@@ -836,11 +863,26 @@ jobs:
             mingw-w64-x86_64-curl-winssl
             zip
 
+      # The SDL2 package of MSYS2 is sdl2-compat now: it loads SDL3.dll at run
+      # time, which ldd does not see, so 7.3.0 was released without that file.
+      - name: Install the official SDL2
+        run: |
+          curl -sSfL --retry 3 -o SDL2.tar.gz \
+            "https://github.com/libsdl-org/SDL/releases/download/release-$SDL2_VERSION/SDL2-devel-$SDL2_VERSION-mingw.tar.gz"
+          echo "$SDL2_SHA256  SDL2.tar.gz" | sha256sum -c -
+          mkdir -p /opt/sdl2
+          tar xzf SDL2.tar.gz -C /opt/sdl2 --strip-components=2 "SDL2-$SDL2_VERSION/x86_64-w64-mingw32"
+          rm SDL2.tar.gz
+          test "$(/opt/sdl2/bin/sdl2-config --version)" = "$SDL2_VERSION"
+
       - name: Run autoreconf
         run: autoreconf -fiv
 
       - name: Configure project
-        run: ./configure --with-video=sdl2 --with-sound=sdl2 --with-mp3=lame
+        run: |
+          # configure runs its test programs, they need to find SDL2.dll
+          export PATH="/opt/sdl2/bin:$PATH"
+          ./configure --with-sdl2-prefix=/opt/sdl2 --with-video=sdl2 --with-sound=sdl2 --with-mp3=lame
 
       - name: Build project
         run: make -j$(nproc)
@@ -849,6 +891,12 @@ jobs:
         run: |
           if [ ! -f src/atari800.exe ]; then
             echo "Build failed"
+            exit 1
+          fi
+          export PATH="/opt/sdl2/bin:$PATH"
+          ldd src/atari800.exe
+          if ! ldd src/atari800.exe | grep '/opt/sdl2/bin/SDL2\.dll' >/dev/null; then
+            echo "::error::atari800.exe does not use the official SDL2.dll"
             exit 1
           fi
           echo "Build succeeded"
@@ -880,8 +928,15 @@ jobs:
           echo "VERSION=$V" >> $GITHUB_ENV
           mkdir -p pkg/act pkg/doc
           cp src/atari800.exe pkg/
+          # ldd needs to find SDL2.dll, too
+          export PATH="/opt/sdl2/bin:$PATH"
           ldd src/atari800.exe | grep '\/mingw64\/bin\/' | \
             awk '{print $3}' | xargs -I{} cp {} pkg/
+          cp /opt/sdl2/bin/SDL2.dll pkg/
+          if grep -qi 'sdl2-compat' pkg/SDL2.dll; then
+            echo "::error::SDL2.dll is sdl2-compat, which needs SDL3.dll"
+            exit 1
+          fi
           cp README.TXT pkg/
           cp act/*.act pkg/act/
           cp data/atari800.ico pkg/
@@ -924,116 +979,3 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" 2>/dev/null || true
           gh release upload "$GITHUB_REF_NAME" atari800-*-win64.exe atari800-*-win64.zip --clobber
-
-  build-windows-msys2-32:
-    name: Build on Windows MSYS2 (32-bit)
-    runs-on: windows-latest
-
-    defaults:
-      run:
-        shell: msys2 {0}
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Setup MSYS2
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW32
-          update: true
-          install: >-
-            git
-            base-devel
-            mingw-w64-i686-toolchain
-            autoconf automake libtool
-            mingw-w64-i686-SDL2
-            mingw-w64-i686-readline
-            mingw-w64-i686-libpng
-            mingw-w64-i686-nsis
-            mingw-w64-i686-lame
-            zip
-
-      - name: Run autoreconf
-        run: autoreconf -fiv
-
-      - name: Configure project
-        run: ./configure --with-video=sdl2 --with-sound=sdl2 --with-mp3=lame --disable-download
-
-      - name: Build project
-        run: make -j$(nproc)
-
-      - name: Verify build
-        run: |
-          test -f src/atari800.exe && echo "Build succeeded"
-
-      - name: Embed app icon
-        if: startsWith(github.ref, 'refs/tags/ATARI800_') || inputs.version != ''
-        run: |
-          cd src
-          windres --include-dir .. -i atari800_res.rc -o atari800_res_icon.o
-          rm -f atari800.exe
-          make atari800.exe atari800_LDADD="atari800_res_icon.o"
-
-      - name: Archive plain binary
-        uses: actions/upload-artifact@v7
-        with:
-          name: atari800-windows-msys2-32
-          path: src/atari800.exe
-
-      - name: Stage files and build installer
-        if: startsWith(github.ref, 'refs/tags/ATARI800_') || inputs.version != ''
-        run: |
-          if [ -n "${{ inputs.version }}" ]; then
-            V=${{ inputs.version }}
-          else
-            V=${GITHUB_REF_NAME#ATARI800_}
-            V=$(echo "$V" | sed 's/_/./g')
-          fi
-          echo "VERSION=$V" >> $GITHUB_ENV
-          mkdir -p pkg/act pkg/doc
-          cp src/atari800.exe pkg/
-          for dll in SDL2.dll libmp3lame-0.dll libpng16-16.dll libreadline8.dll libtermcap-0.dll libwinpthread-1.dll zlib1.dll; do
-            find /mingw32/bin -name "$dll" -exec cp {} pkg/ \; 2>/dev/null || true
-          done
-          find /mingw32/bin -name "libgcc_s_dw2-1.dll" -exec cp {} pkg/ \; 2>/dev/null || true
-          cp README.TXT pkg/
-          cp act/*.act pkg/act/
-          cp data/atari800.ico pkg/
-          cp COPYING pkg/doc/COPYING.txt
-          cp DOC/INSTALL pkg/doc/INSTALL.txt
-          cp DOC/NEWS pkg/doc/NEWS.txt
-          cp DOC/USAGE pkg/doc/USAGE.txt
-          makensis -DVERSION=$V -DPLATFORM=win32-no-network atari800.nsi
-          (cd pkg && zip -r "../atari800-${V}-win32-no-network.zip" .)
-
-      - name: Verify installer
-        if: startsWith(github.ref, 'refs/tags/ATARI800_') || inputs.version != ''
-        run: |
-          if [ -n "${{ inputs.version }}" ]; then
-            V=${{ inputs.version }}
-          else
-            V=${GITHUB_REF_NAME#ATARI800_}
-            V=$(echo "$V" | sed 's/_/./g')
-          fi
-          test -f atari800-$V-win32-no-network.zip && echo "Installer OK: atari800-$V-win32-no-network.zip"
-
-      - name: Archive portable zip
-        if: startsWith(github.ref, 'refs/tags/ATARI800_') || inputs.version != ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: atari800-${{ env.VERSION }}-win32-no-network-portable
-          path: atari800-*-win32-no-network.zip
-      - name: Archive installer exe
-        if: startsWith(github.ref, 'refs/tags/ATARI800_') || inputs.version != ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: atari800-${{ env.VERSION }}-win32-no-network-installer
-          path: atari800-*-win32-no-network.exe
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/ATARI800_')
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" 2>/dev/null || true
-          gh release upload "$GITHUB_REF_NAME" atari800-*-win32-no-network.exe atari800-*-win32-no-network.zip --clobber

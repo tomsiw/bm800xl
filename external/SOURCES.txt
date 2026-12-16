@@ -16,4 +16,4 @@
 
 circle https://codeload.github.com/rsta2/circle/tar.gz/refs/heads/master circle-master 569e5bf83bf65a68bd02ce9ad13dbca24967637ab93dcf187fcd821aac2b8723 patches/circle-8bitdo-xbox.patch
 
-atari800 https://codeload.github.com/atari800/atari800/tar.gz/refs/tags/ATARI800_7_2_1 atari800-ATARI800_7_2_1 c85cd0242d27bc1b780b24a34c4c7eee4fb076e776176642d9cd53948a832a0a patches/atari800-statesav-size.patch
+atari800 https://codeload.github.com/atari800/atari800/tar.gz/refs/tags/ATARI800_7_3_1 atari800-ATARI800_7_3_1 23a7884a0799d64fd6e092049bd3d1b7e88374f19b0514599b69090bf104c1a3 patches/atari800-statesav-size.patch

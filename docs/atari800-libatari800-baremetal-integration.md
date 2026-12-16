@@ -1,7 +1,7 @@
 # Atari800 core → bare-metal ARM (Raspberry Pi) integration report
 
-**Source tree:** `external/atari800` (atari800/atari800 master, `AC_INIT(Atari800, 7.2.1)` — `configure.ac:24`)
-**Method:** static read of the sources with `read`/`grep`/`glob`. **No file in `external/atari800` was modified and nothing was compiled/built.** All "computed" numbers below are derived from the code with the cited expressions; they are marked *(computed, not run)*.
+**Source tree:** `external/atari800` (atari800/atari800 tag `ATARI800_7_3_1`, `AC_INIT(Atari800, 7.3.1)` — `configure.ac:24`)
+**Method:** static read of the sources with `read`/`grep`/`glob`. This project applies one patch to `src/libatari800/libatari800.h` for the save-state buffer size; the analysis below is against the 7.3.1 tree. Nothing was compiled for this analysis. All "computed" numbers below are derived from the code with the cited expressions; they are marked *(computed, not run)*.
 **Target configuration assumed throughout:** the upstream `--target=libatari800` build semantics (`configure.ac:488-491`, `configure.ac:831-835`, `configure.ac:1017-1024`), i.e. `LIBATARI800` defined, `SOUND` defined, `SOUND_CALLBACK` **not** defined, no `GUI_SDL`/`BASIC`/`USE_CURSES`.
 
 ---
@@ -148,13 +148,13 @@ and NOT: SOUND_CALLBACK (configure.ac:1020), NEW_CYCLE_EXACT (see below), CRASH_
 #define CONFIG_H
 
 /* --- package identity (atari.h:12 uses PACKAGE_VERSION) --- */
-#define PACKAGE_VERSION "7.2.1"
-#define PACKAGE_STRING  "Atari800 7.2.1"
+#define PACKAGE_VERSION "7.3.1"
+#define PACKAGE_STRING  "Atari800 7.3.1"
 #define PACKAGE_NAME    "Atari800"
 #define PACKAGE_BUGREPORT "pstehlik@sophics.cz"
 #define PACKAGE_TARNAME "atari800"
 #define PACKAGE         "atari800"
-#define VERSION         "7.2.1"
+#define VERSION         "7.3.1"
 
 /* --- target --- */
 #define LIBATARI800 1

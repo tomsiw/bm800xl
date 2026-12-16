@@ -1,0 +1,2 @@
+# Patch files must be applied to LF source trees by git apply.
+patches/*.patch text eol=lf
