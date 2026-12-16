@@ -49,6 +49,12 @@ int main (void)
 		reboot ();
 		return EXIT_REBOOT;
 
+#if RASPPI == 5
+	case ShutdownPowerOff:
+		poweroff ();
+		return EXIT_POWER_OFF;
+#endif
+
 	case ShutdownHalt:
 	default:
 		halt ();

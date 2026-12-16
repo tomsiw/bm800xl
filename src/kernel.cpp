@@ -22,6 +22,9 @@
 
 #include <circle/logger.h>
 #include <circle/memory.h>
+#if RASPPI == 5
+#include <circle/startup.h>
+#endif
 #include <circle/string.h>
 #include <circle/util.h>
 
@@ -1499,6 +1502,47 @@ TShutdownMode CAtariKernel::Run (void)
 	for (;;)
 	{
 		RunFrame ();
+
+#if RASPPI == 5
+		/*
+		 * The Pi 5 and Pi 500 power button is on BCM2712 GIO20.  Circle
+		 * already debounces it; this is the only place where the application
+		 * has to decide what a short press means.
+		 *
+		 * A short press must not remove power.  Require the button to stay
+		 * down continuously for one second, otherwise an accidental brush
+		 * against the button shuts the machine down.
+		 *
+		 * The board-specific shutdown path is in main(): the SMC SYSTEM_OFF
+		 * call is only available on RASPPI 5, and this code must not appear
+		 * in the Pi 1-4 builds at all.
+		 */
+		static unsigned long long nPowerButtonDownSince = 0;
+
+		if (is_power_button_pressed ())
+		{
+			unsigned long long nNow = CTimer::Get ()->GetClockTicks64 ();
+
+			if (nPowerButtonDownSince == 0)
+			{
+				nPowerButtonDownSince = nNow;
+			}
+			else if (nNow - nPowerButtonDownSince >= CLOCKHZ)
+			{
+				CBootLog::Get ()->RecordRuntime ("Power button held: shutting down");
+
+				/* Close media and stop audio before the supply is removed. */
+				ATARI_Exit ();
+				CBootLog::Get ()->CloseLogFile ("power button");
+
+				return ShutdownPowerOff;
+			}
+		}
+		else
+		{
+			nPowerButtonDownSince = 0;
+		}
+#endif
 
 		/*
 		 * Restart Pi is the only OSD action that leaves the loop.  It is

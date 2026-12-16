@@ -45,7 +45,10 @@ enum TShutdownMode
 {
 	ShutdownNone,
 	ShutdownHalt,
-	ShutdownReboot
+	ShutdownReboot,
+#if RASPPI == 5
+	ShutdownPowerOff
+#endif
 };
 
 /*
