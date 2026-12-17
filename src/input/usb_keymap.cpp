@@ -467,15 +467,16 @@ CUSBKeyMap &CUSBKeyMap::Get (void)
 unsigned CUSBKeyMap::CountJoystickMappings (int nPort) const
 {
 	unsigned nCount = 0;
+	const TMapView &View = m_Full;
 
-	for (unsigned i = 0; i < m_nBindings; i++)
+	for (unsigned i = 0; i < View.nBindings; i++)
 	{
-		if (m_Binding[i].Action != UsbKeyActionJoystick)
+		if (View.Binding[i].Action != UsbKeyActionJoystick)
 		{
 			continue;
 		}
 
-		if ((m_Binding[i].Code >> USB_KEYMAP_JOY_PORT_SHIFT) == nPort)
+		if ((View.Binding[i].Code >> USB_KEYMAP_JOY_PORT_SHIFT) == nPort)
 		{
 			nCount++;
 		}
@@ -486,49 +487,64 @@ unsigned CUSBKeyMap::CountJoystickMappings (int nPort) const
 
 void CUSBKeyMap::Reset (void)
 {
-	m_nBindings = 0;
-	m_nRemoved = 0;
-	m_nKeyboardBindings = 0;
-	m_nKeyboardRemoved = 0;
+	m_Full.nBindings = 0;
+	m_Full.nRemoved = 0;
+	m_Keyboard.nBindings = 0;
+	m_Keyboard.nRemoved = 0;
 }
 
 unsigned CUSBKeyMap::FindBinding (unsigned nUsage, unsigned nMods) const
 {
-	for (unsigned i = 0; i < m_nBindings; i++)
+	const TMapView &View = m_Full;
+
+	for (unsigned i = 0; i < View.nBindings; i++)
 	{
-		if (   m_Binding[i].Usage == nUsage
-		    && m_Binding[i].Mods == nMods)
+		if (   View.Binding[i].Usage == nUsage
+		    && View.Binding[i].Mods == nMods)
 		{
-			return m_Binding[i].nLine;
+			return View.Binding[i].nLine;
 		}
 	}
 
 	return 0;
 }
 
-void CUSBKeyMap::AddBinding (unsigned nUsage, unsigned nMods, u8 Action,
-			     int Code, unsigned nLine)
+boolean CUSBKeyMap::AddViewBinding (TMapView &rView, unsigned nUsage,
+				    unsigned nMods, u8 Action, int Code,
+				    unsigned nLine)
 {
-	for (unsigned i = 0; i < m_nBindings; i++)
+	for (unsigned i = 0; i < rView.nBindings; i++)
 	{
-		if (   m_Binding[i].Usage == nUsage
-		    && m_Binding[i].Mods == nMods)
+		if (   rView.Binding[i].Usage == nUsage
+		    && rView.Binding[i].Mods == nMods)
 		{
-			m_Binding[i].Action = Action;
-			m_Binding[i].Code = Code;
-			m_Binding[i].nLine = nLine;
+			rView.Binding[i].Action = Action;
+			rView.Binding[i].Code = Code;
+			rView.Binding[i].nLine = nLine;
 
-			if (   Action != UsbKeyActionJoystick
-			    && Action != UsbKeyActionJoyOnOff)
-			{
-				AddKeyboardBinding (nUsage, nMods, Action, Code, nLine);
-			}
-
-			return;
+			return TRUE;
 		}
 	}
 
-	if (m_nBindings >= USB_KEYMAP_MAX_BINDINGS)
+	if (rView.nBindings >= USB_KEYMAP_MAX_BINDINGS)
+	{
+		return FALSE;
+	}
+
+	rView.Binding[rView.nBindings].Usage = (u8) nUsage;
+	rView.Binding[rView.nBindings].Mods = (u8) nMods;
+	rView.Binding[rView.nBindings].Action = Action;
+	rView.Binding[rView.nBindings].Code = Code;
+	rView.Binding[rView.nBindings].nLine = nLine;
+	rView.nBindings++;
+
+	return TRUE;
+}
+
+void CUSBKeyMap::AddBinding (unsigned nUsage, unsigned nMods, u8 Action,
+			     int Code, unsigned nLine)
+{
+	if (!AddViewBinding (m_Full, nUsage, nMods, Action, Code, nLine))
 	{
 		CLogger::Get ()->Write (FromKeymap, LogWarning,
 					"line %u: no room for more than %u mappings "
@@ -537,111 +553,53 @@ void CUSBKeyMap::AddBinding (unsigned nUsage, unsigned nMods, u8 Action,
 		return;
 	}
 
-	m_Binding[m_nBindings].Usage = (u8) nUsage;
-	m_Binding[m_nBindings].Mods = (u8) nMods;
-	m_Binding[m_nBindings].Action = Action;
-	m_Binding[m_nBindings].Code = Code;
-	m_Binding[m_nBindings].nLine = nLine;
-	m_nBindings++;
-
 	if (Action != UsbKeyActionJoystick && Action != UsbKeyActionJoyOnOff)
 	{
-		AddKeyboardBinding (nUsage, nMods, Action, Code, nLine);
+		AddViewBinding (m_Keyboard, nUsage, nMods, Action, Code, nLine);
 	}
 }
 
-void CUSBKeyMap::AddKeyboardBinding (unsigned nUsage, unsigned nMods, u8 Action,
-				     int Code, unsigned nLine)
+void CUSBKeyMap::RemoveViewStroke (TMapView &rView, unsigned nUsage,
+				   unsigned nMods)
 {
-	for (unsigned i = 0; i < m_nKeyboardBindings; i++)
+	for (unsigned i = 0; i < rView.nRemoved; i++)
 	{
-		if (   m_KeyboardBinding[i].Usage == nUsage
-		    && m_KeyboardBinding[i].Mods == nMods)
+		if (   rView.Removed[i].Usage == nUsage
+		    && rView.Removed[i].Mods == nMods)
 		{
-			m_KeyboardBinding[i].Action = Action;
-			m_KeyboardBinding[i].Code = Code;
-			m_KeyboardBinding[i].nLine = nLine;
-
 			return;
 		}
 	}
 
-	if (m_nKeyboardBindings >= USB_KEYMAP_MAX_BINDINGS)
+	if (rView.nRemoved >= USB_KEYMAP_MAX_REMOVED)
 	{
 		return;
 	}
 
-	m_KeyboardBinding[m_nKeyboardBindings].Usage = (u8) nUsage;
-	m_KeyboardBinding[m_nKeyboardBindings].Mods = (u8) nMods;
-	m_KeyboardBinding[m_nKeyboardBindings].Action = Action;
-	m_KeyboardBinding[m_nKeyboardBindings].Code = Code;
-	m_KeyboardBinding[m_nKeyboardBindings].nLine = nLine;
-	m_nKeyboardBindings++;
+	rView.Removed[rView.nRemoved].Usage = (u8) nUsage;
+	rView.Removed[rView.nRemoved].Mods = (u8) nMods;
+	rView.nRemoved++;
 }
 
 void CUSBKeyMap::RemoveStroke (unsigned nUsage, unsigned nMods)
 {
-	for (unsigned i = 0; i < m_nRemoved; i++)
-	{
-		if (   m_Removed[i].Usage == nUsage
-		    && m_Removed[i].Mods == nMods)
-		{
-			RemoveKeyboardStroke (nUsage, nMods);
-			return;			/* already removed */
-		}
-	}
-
-	if (m_nRemoved >= USB_KEYMAP_MAX_REMOVED)
-	{
-		RemoveKeyboardStroke (nUsage, nMods);
-		return;				/* the table is full; keep the binding */
-	}
-
-	m_Removed[m_nRemoved].Usage = (u8) nUsage;
-	m_Removed[m_nRemoved].Mods = (u8) nMods;
-	m_nRemoved++;
-
-	RemoveKeyboardStroke (nUsage, nMods);
-}
-
-void CUSBKeyMap::RemoveKeyboardStroke (unsigned nUsage, unsigned nMods)
-{
-	for (unsigned i = 0; i < m_nKeyboardRemoved; i++)
-	{
-		if (   m_KeyboardRemoved[i].Usage == nUsage
-		    && m_KeyboardRemoved[i].Mods == nMods)
-		{
-			return;
-		}
-	}
-
-	if (m_nKeyboardRemoved >= USB_KEYMAP_MAX_REMOVED)
-	{
-		return;
-	}
-
-	m_KeyboardRemoved[m_nKeyboardRemoved].Usage = (u8) nUsage;
-	m_KeyboardRemoved[m_nKeyboardRemoved].Mods = (u8) nMods;
-	m_nKeyboardRemoved++;
+	RemoveViewStroke (m_Full, nUsage, nMods);
+	RemoveViewStroke (m_Keyboard, nUsage, nMods);
 }
 
 boolean CUSBKeyMap::Resolve (unsigned nUsage, unsigned nMods,
 			     TUsbKeyResult *pResult) const
 {
-	return ResolveTable (m_Binding, m_nBindings, m_Removed, m_nRemoved,
-			     nUsage, nMods, pResult);
+	return ResolveTable (m_Full, nUsage, nMods, pResult);
 }
 
 boolean CUSBKeyMap::ResolveKeyboard (unsigned nUsage, unsigned nMods,
 				     TUsbKeyResult *pResult) const
 {
-	return ResolveTable (m_KeyboardBinding, m_nKeyboardBindings,
-			     m_KeyboardRemoved, m_nKeyboardRemoved,
-			     nUsage, nMods, pResult);
+	return ResolveTable (m_Keyboard, nUsage, nMods, pResult);
 }
 
-boolean CUSBKeyMap::ResolveTable (const TBinding *pBinding, unsigned nBindings,
-				  const TStroke *pRemoved, unsigned nRemoved,
+boolean CUSBKeyMap::ResolveTable (const TMapView &rView,
 				  unsigned nUsage, unsigned nMods,
 				  TUsbKeyResult *pResult)
 {
@@ -651,12 +609,13 @@ boolean CUSBKeyMap::ResolveTable (const TBinding *pBinding, unsigned nBindings,
 	}
 
 	/* An exact binding, which is also the one a modifier combination makes. */
-	for (unsigned i = 0; i < nBindings; i++)
+	for (unsigned i = 0; i < rView.nBindings; i++)
 	{
-		if (pBinding[i].Usage == nUsage && pBinding[i].Mods == nMods)
+		if (   rView.Binding[i].Usage == nUsage
+		    && rView.Binding[i].Mods == nMods)
 		{
-			pResult->Action = pBinding[i].Action;
-			pResult->Code = pBinding[i].Code;
+			pResult->Action = rView.Binding[i].Action;
+			pResult->Code = rView.Binding[i].Code;
 			pResult->bExact = TRUE;
 
 			return TRUE;
@@ -670,12 +629,13 @@ boolean CUSBKeyMap::ResolveTable (const TBinding *pBinding, unsigned nBindings,
 	 */
 	if (nMods != 0)
 	{
-		for (unsigned i = 0; i < nBindings; i++)
+		for (unsigned i = 0; i < rView.nBindings; i++)
 		{
-			if (pBinding[i].Usage == nUsage && pBinding[i].Mods == 0)
+			if (   rView.Binding[i].Usage == nUsage
+			    && rView.Binding[i].Mods == 0)
 			{
-				pResult->Action = pBinding[i].Action;
-				pResult->Code = pBinding[i].Code;
+				pResult->Action = rView.Binding[i].Action;
+				pResult->Code = rView.Binding[i].Code;
 				pResult->bExact = FALSE;
 
 				return TRUE;
@@ -684,10 +644,10 @@ boolean CUSBKeyMap::ResolveTable (const TBinding *pBinding, unsigned nBindings,
 	}
 
 	/* A stroke whose built-in binding rule 4 took away produces nothing. */
-	for (unsigned i = 0; i < nRemoved; i++)
+	for (unsigned i = 0; i < rView.nRemoved; i++)
 	{
-		if (   pRemoved[i].Usage == nUsage
-		    && pRemoved[i].Mods == nMods)
+		if (   rView.Removed[i].Usage == nUsage
+		    && rView.Removed[i].Mods == nMods)
 		{
 			pResult->Action = UsbKeyActionNone;
 			pResult->Code = 0;
@@ -742,11 +702,12 @@ static boolean IsResetResult (const TUsbKeyResult &Result)
 boolean CUSBKeyMap::GetResetShortcut (char *pName, unsigned nSize) const
 {
 	int nLast = -1;
+	const TMapView &View = m_Full;
 
-	for (unsigned i = 0; i < m_nBindings; i++)
+	for (unsigned i = 0; i < View.nBindings; i++)
 	{
-		if (   m_Binding[i].Action == UsbKeyActionKey
-		    && m_Binding[i].Code == ATARI_KEY_WARMSTART)
+		if (   View.Binding[i].Action == UsbKeyActionKey
+		    && View.Binding[i].Code == ATARI_KEY_WARMSTART)
 		{
 			nLast = (int) i;
 		}
@@ -758,13 +719,13 @@ boolean CUSBKeyMap::GetResetShortcut (char *pName, unsigned nSize) const
 		 * A Shift+Reset binding is the power-cycle shortcut, not a warm
 		 * reset.  The last assignment is the one the hint reports.
 		 */
-		if ((m_Binding[nLast].Mods & USB_KEYMAP_SHIFT) != 0)
+		if ((View.Binding[nLast].Mods & USB_KEYMAP_SHIFT) != 0)
 		{
 			return FALSE;
 		}
 
-		return FormatShortcut (pName, nSize, m_Binding[nLast].Usage,
-				       m_Binding[nLast].Mods);
+		return FormatShortcut (pName, nSize, View.Binding[nLast].Usage,
+				       View.Binding[nLast].Mods);
 	}
 
 	/* No remap: the built-in F10 still has to be the Reset key. */
@@ -797,11 +758,12 @@ boolean CUSBKeyMap::GetResetShortcut (char *pName, unsigned nSize) const
 boolean CUSBKeyMap::GetPowerCycleShortcut (char *pName, unsigned nSize) const
 {
 	int nLast = -1;
+	const TMapView &View = m_Full;
 
-	for (unsigned i = 0; i < m_nBindings; i++)
+	for (unsigned i = 0; i < View.nBindings; i++)
 	{
-		if (   m_Binding[i].Action == UsbKeyActionKey
-		    && m_Binding[i].Code == ATARI_KEY_WARMSTART)
+		if (   View.Binding[i].Action == UsbKeyActionKey
+		    && View.Binding[i].Code == ATARI_KEY_WARMSTART)
 		{
 			nLast = (int) i;
 		}
@@ -809,7 +771,7 @@ boolean CUSBKeyMap::GetPowerCycleShortcut (char *pName, unsigned nSize) const
 
 	if (nLast >= 0)
 	{
-		unsigned nMods = m_Binding[nLast].Mods;
+		unsigned nMods = View.Binding[nLast].Mods;
 		if ((nMods & USB_KEYMAP_SHIFT) == 0)
 		{
 			nMods |= USB_KEYMAP_SHIFT;
@@ -821,7 +783,7 @@ boolean CUSBKeyMap::GetPowerCycleShortcut (char *pName, unsigned nSize) const
 		 * something else.
 		 */
 		TUsbKeyResult Result;
-		boolean bMapped = Resolve (m_Binding[nLast].Usage, nMods, &Result);
+		boolean bMapped = Resolve (View.Binding[nLast].Usage, nMods, &Result);
 		if (bMapped && !IsResetResult (Result))
 		{
 			return FALSE;
@@ -831,7 +793,7 @@ boolean CUSBKeyMap::GetPowerCycleShortcut (char *pName, unsigned nSize) const
 			return FALSE;
 		}
 
-		return FormatShortcut (pName, nSize, m_Binding[nLast].Usage, nMods);
+		return FormatShortcut (pName, nSize, View.Binding[nLast].Usage, nMods);
 	}
 
 	for (unsigned i = 0; i < sizeof s_AtariNames / sizeof s_AtariNames[0]; i++)

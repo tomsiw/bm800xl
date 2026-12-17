@@ -120,7 +120,7 @@ public:
 	unsigned Load (const char *pPath, const char *pText);
 
 	/* \return TRUE if the map can decide anything at all. */
-	boolean IsActive (void) const	{ return m_nBindings > 0 || m_nRemoved > 0; }
+	boolean IsActive (void) const	{ return m_Full.nBindings > 0 || m_Full.nRemoved > 0; }
 
 	/*
 	 * Resolves one stroke.
@@ -179,44 +179,42 @@ private:
 		u8	Mods;
 	};
 
+	struct TMapView
+	{
+		TBinding	Binding[USB_KEYMAP_MAX_BINDINGS];
+		unsigned	nBindings;
+		TStroke		Removed[USB_KEYMAP_MAX_REMOVED];
+		unsigned	nRemoved;
+	};
+
 	/* Adds a binding, replacing one for the same stroke. */
 	void AddBinding (unsigned nUsage, unsigned nMods, u8 Action, int Code,
 			 unsigned nLine);
 	/* The line an existing binding for this stroke came from, or 0. */
 	unsigned FindBinding (unsigned nUsage, unsigned nMods) const;
 
-	/* Shared resolver for the full and keyboard-only views. */
-	static boolean ResolveTable (const TBinding *pBinding, unsigned nBindings,
-				     const TStroke *pRemoved, unsigned nRemoved,
+	/* Helpers shared by the full and keyboard-only views. */
+	static boolean AddViewBinding (TMapView &rView, unsigned nUsage,
+				       unsigned nMods, u8 Action, int Code,
+				       unsigned nLine);
+	static boolean ResolveTable (const TMapView &rView,
 				     unsigned nUsage, unsigned nMods,
 				     TUsbKeyResult *pResult);
+	static void RemoveViewStroke (TMapView &rView, unsigned nUsage,
+				      unsigned nMods);
 
 	/* Marks one of the built-in bindings as removed by rule 4. */
 	void RemoveStroke (unsigned nUsage, unsigned nMods);
 
-	/* Maintain the keyboard-only view, which excludes joystick actions. */
-	void AddKeyboardBinding (unsigned nUsage, unsigned nMods, u8 Action,
-				 int Code, unsigned nLine);
-	void RemoveKeyboardStroke (unsigned nUsage, unsigned nMods);
-
 	/* Parses one line.  \return TRUE when a binding was applied. */
 	boolean ParseLine (char *pLine, unsigned nLine);
 
-	TBinding	m_Binding[USB_KEYMAP_MAX_BINDINGS];
-	unsigned	m_nBindings;
-
-	TStroke		m_Removed[USB_KEYMAP_MAX_REMOVED];
-	unsigned	m_nRemoved;
+	TMapView	m_Full;
 
 	/*
-	 * The keyboard-only view.  Joy1/Joy2 and Joy_OnOff lines are left out
-	 * here; the full view above still contains them.
+	 * The keyboard-only view: Joy1/Joy2 and Joy_OnOff lines are left out.
 	 */
-	TBinding	m_KeyboardBinding[USB_KEYMAP_MAX_BINDINGS];
-	unsigned	m_nKeyboardBindings;
-
-	TStroke		m_KeyboardRemoved[USB_KEYMAP_MAX_REMOVED];
-	unsigned	m_nKeyboardRemoved;
+	TMapView	m_Keyboard;
 };
 
 #endif
