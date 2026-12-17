@@ -1853,6 +1853,16 @@ void CUSBAtariKeyboard::SetNumpadAsCursor (boolean bEnabled)
 
 void CUSBAtariKeyboard::SetMenuActive (boolean bActive)
 {
+	/*
+	 * The kernel calls this every frame.  The queue cleanup below is only
+	 * needed at the open/close transition; repeating it while the menu keeps
+	 * the same state takes the report spinlock for nothing.
+	 */
+	if (m_bMenuActive == bActive)
+	{
+		return;
+	}
+
 	m_bMenuActive = bActive;
 
 	/*
