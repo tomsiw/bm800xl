@@ -79,6 +79,24 @@
 #define USB_HID_KP_8		0x60
 
 /*
+ * The cursor key a keypad key stands for when Numpad-as-cursor is enabled, or
+ * ATARI_KEY_NONE for any other key.
+ */
+static int NumpadCursorForUsage (unsigned nUsage)
+{
+	switch (nUsage)
+	{
+	case USB_HID_KP_2: return ATARI_KEY_DOWN;
+	case USB_HID_KP_4: return ATARI_KEY_LEFT;
+	case USB_HID_KP_6: return ATARI_KEY_RIGHT;
+	case USB_HID_KP_8: return ATARI_KEY_UP;
+
+	default:
+		return ATARI_KEY_NONE;
+	}
+}
+
+/*
  * Printable character for a HID usage, or 0 when the key is not text.
  * This is the US layout, matching the names in usbkeys.cfg.
  */
@@ -566,20 +584,16 @@ int CUSBAtariKeyboard::MenuKeyForUsage (unsigned nUsage, boolean bNumpadAsCursor
 					boolean bMenuActive)
 {
 	/*
-	 * The keypad's arrows are the cursor keys once SetNumpadAsCursor() has
-	 * been called, whether the menu is open or not.
+	 * While the menu is open the keypad arrows are menu keys.  With the menu
+	 * closed they are ordinary Atari cursor keys instead -- see the built-in
+	 * key selection in HandleReport().
 	 */
-	if (bNumpadAsCursor)
+	if (bNumpadAsCursor && bMenuActive)
 	{
-		switch (nUsage)
+		int nCursor = NumpadCursorForUsage (nUsage);
+		if (nCursor != ATARI_KEY_NONE)
 		{
-		case USB_HID_KP_2: return ATARI_KEY_DOWN;
-		case USB_HID_KP_4: return ATARI_KEY_LEFT;
-		case USB_HID_KP_6: return ATARI_KEY_RIGHT;
-		case USB_HID_KP_8: return ATARI_KEY_UP;
-
-		default:
-			break;
+			return nCursor;
 		}
 	}
 
@@ -1179,20 +1193,13 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 
 		/*
 		 * The menu's own keys.  While it is open they go to it whatever
-		 * the file says; while it is closed only the keypad-arrow setting
-		 * can claim a key, and an explicit binding overrides that.
+		 * the file says.  With it closed nothing is taken here; the
+		 * keypad-arrow setting is applied in the built-in fallback below,
+		 * after an explicit binding has had its chance.
 		 */
-		boolean bMenuTakes = FALSE;
-		if (bMenuActive)
-		{
-			bMenuTakes = MenuKeyForUsage (nScanUsage, bNumpadAsCursor, TRUE)
-				     != ATARI_KEY_NONE;
-		}
-		else if (!bBound)
-		{
-			bMenuTakes = MenuKeyForUsage (nScanUsage, bNumpadAsCursor, FALSE)
-				     != ATARI_KEY_NONE;
-		}
+		boolean bMenuTakes = bMenuActive
+				     && MenuKeyForUsage (nScanUsage, bNumpadAsCursor, TRUE)
+					!= ATARI_KEY_NONE;
 
 		if (bMenuTakes)
 		{
@@ -1254,6 +1261,14 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 		}
 
 		int nDefault = AtariKeyForUsage (nScanUsage);
+		if (!bMenuActive && bNumpadAsCursor)
+		{
+			int nCursor = NumpadCursorForUsage (nScanUsage);
+			if (nCursor != ATARI_KEY_NONE)
+			{
+				nDefault = nCursor;
+			}
+		}
 		if (nDefault == ATARI_KEY_NONE)
 		{
 			continue;
@@ -1312,6 +1327,14 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 			}
 
 			int nDefault = AtariKeyForUsage (nUsage);
+			if (!bMenuActive && bNumpadAsCursor)
+			{
+				int nCursor = NumpadCursorForUsage (nUsage);
+				if (nCursor != ATARI_KEY_NONE)
+				{
+					nDefault = nCursor;
+				}
+			}
 			if (nDefault != ATARI_KEY_NONE)
 			{
 				nPriorityKey = nDefault;
