@@ -179,12 +179,23 @@ private:
 		u8	Mods;
 	};
 
+	struct TLookup
+	{
+		int	Code;
+		u8	Action;
+		u8	bFound;
+		u8	bExact;
+	};
+
 	struct TMapView
 	{
 		TBinding	Binding[USB_KEYMAP_MAX_BINDINGS];
 		unsigned	nBindings;
 		TStroke		Removed[USB_KEYMAP_MAX_REMOVED];
 		unsigned	nRemoved;
+
+		/* Indexed by HID usage and the four Shift/Control combinations. */
+		TLookup		Lookup[256][4];
 	};
 
 	/* Adds a binding, replacing one for the same stroke. */
@@ -202,6 +213,7 @@ private:
 				     TUsbKeyResult *pResult);
 	static void RemoveViewStroke (TMapView &rView, unsigned nUsage,
 				      unsigned nMods);
+	static void BuildLookup (TMapView &rView);
 
 	/* Marks one of the built-in bindings as removed by rule 4. */
 	void RemoveStroke (unsigned nUsage, unsigned nMods);

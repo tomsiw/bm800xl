@@ -491,6 +491,9 @@ void CUSBKeyMap::Reset (void)
 	m_Full.nRemoved = 0;
 	m_Keyboard.nBindings = 0;
 	m_Keyboard.nRemoved = 0;
+
+	BuildLookup (m_Full);
+	BuildLookup (m_Keyboard);
 }
 
 unsigned CUSBKeyMap::FindBinding (unsigned nUsage, unsigned nMods) const
@@ -599,65 +602,91 @@ boolean CUSBKeyMap::ResolveKeyboard (unsigned nUsage, unsigned nMods,
 	return ResolveTable (m_Keyboard, nUsage, nMods, pResult);
 }
 
+void CUSBKeyMap::BuildLookup (TMapView &rView)
+{
+	for (unsigned nUsage = 0; nUsage < 256; nUsage++)
+	{
+		for (unsigned nMods = 0; nMods < 4; nMods++)
+		{
+			TLookup &Lookup = rView.Lookup[nUsage][nMods];
+
+			Lookup.Code = 0;
+			Lookup.Action = UsbKeyActionNone;
+			Lookup.bFound = FALSE;
+			Lookup.bExact = FALSE;
+
+			/* Exact binding, then its plain-key fallback. */
+			for (unsigned i = 0; i < rView.nBindings; i++)
+			{
+				if (   rView.Binding[i].Usage == nUsage
+				    && rView.Binding[i].Mods == nMods)
+				{
+					Lookup.Code = rView.Binding[i].Code;
+					Lookup.Action = rView.Binding[i].Action;
+					Lookup.bFound = TRUE;
+					Lookup.bExact = TRUE;
+					break;
+				}
+			}
+
+			if (!Lookup.bFound && nMods != 0)
+			{
+				for (unsigned i = 0; i < rView.nBindings; i++)
+				{
+					if (   rView.Binding[i].Usage == nUsage
+					    && rView.Binding[i].Mods == 0)
+					{
+						Lookup.Code = rView.Binding[i].Code;
+						Lookup.Action = rView.Binding[i].Action;
+						Lookup.bFound = TRUE;
+						Lookup.bExact = FALSE;
+						break;
+					}
+				}
+			}
+
+			/*
+			 * A stroke whose built-in binding rule 4 took away produces
+			 * nothing.  A plain binding above still wins over this.
+			 */
+			if (!Lookup.bFound)
+			{
+				for (unsigned i = 0; i < rView.nRemoved; i++)
+				{
+					if (   rView.Removed[i].Usage == nUsage
+					    && rView.Removed[i].Mods == nMods)
+					{
+						Lookup.Code = 0;
+						Lookup.Action = UsbKeyActionNone;
+						Lookup.bFound = TRUE;
+						Lookup.bExact = TRUE;
+						break;
+					}
+				}
+			}
+		}
+	}
+}
+
 boolean CUSBKeyMap::ResolveTable (const TMapView &rView,
 				  unsigned nUsage, unsigned nMods,
 				  TUsbKeyResult *pResult)
 {
-	if (pResult == 0)
+	if (pResult == 0 || nUsage > 255 || nMods > 3)
 	{
 		return FALSE;
 	}
 
-	/* An exact binding, which is also the one a modifier combination makes. */
-	for (unsigned i = 0; i < rView.nBindings; i++)
+	const TLookup &Lookup = rView.Lookup[nUsage][nMods];
+	if (!Lookup.bFound)
 	{
-		if (   rView.Binding[i].Usage == nUsage
-		    && rView.Binding[i].Mods == nMods)
-		{
-			pResult->Action = rView.Binding[i].Action;
-			pResult->Code = rView.Binding[i].Code;
-			pResult->bExact = TRUE;
-
-			return TRUE;
-		}
+		return FALSE;
 	}
 
-	/*
-	 * A plain-key binding applies to the key with modifiers held too, which
-	 * is what makes U(A) = A(B) swap the letters in both cases.  The held
-	 * modifiers are added by the caller, hence bExact = FALSE.
-	 */
-	if (nMods != 0)
-	{
-		for (unsigned i = 0; i < rView.nBindings; i++)
-		{
-			if (   rView.Binding[i].Usage == nUsage
-			    && rView.Binding[i].Mods == 0)
-			{
-				pResult->Action = rView.Binding[i].Action;
-				pResult->Code = rView.Binding[i].Code;
-				pResult->bExact = FALSE;
-
-				return TRUE;
-			}
-		}
-	}
-
-	/* A stroke whose built-in binding rule 4 took away produces nothing. */
-	for (unsigned i = 0; i < rView.nRemoved; i++)
-	{
-		if (   rView.Removed[i].Usage == nUsage
-		    && rView.Removed[i].Mods == nMods)
-		{
-			pResult->Action = UsbKeyActionNone;
-			pResult->Code = 0;
-			pResult->bExact = TRUE;
-
-			return TRUE;
-		}
-	}
-
-	return FALSE;
+	pResult->Action = Lookup.Action;
+	pResult->Code = Lookup.Code;
+	pResult->bExact = Lookup.bExact != 0;
+	return TRUE;
 }
 
 /*
@@ -1128,6 +1157,9 @@ unsigned CUSBKeyMap::Load (const char *pPath, const char *pText)
 			nApplied++;
 		}
 	}
+
+	BuildLookup (m_Full);
+	BuildLookup (m_Keyboard);
 
 	CLogger::Get ()->Write (FromKeymap, LogWarning,
 				"%s: %u lines, %u mappings",
