@@ -392,6 +392,36 @@ A keyboard with limited rollover can drop Fire on some three-key combinations;
 that is a keyboard matrix limitation, not a limit in the emulator. See
 [Keyboard rollover and ghosting](joystick.md#keyboard-rollover-and-ghosting).
 
+### 5.5.1 `A(Joy_OnOff)` — switching keyboard and joystick modes
+
+When the joystick interface is the keyboard (`JOY_INTERFACE=KEYBOARD`), one key can
+switch between using the keyboard normally and using the `Joy1_*` / `Joy2_*`
+bindings:
+
+```ini
+U(F11) = A(Joy_OnOff)
+```
+
+`A(Joy_OnOff)` is an emulator action, not an Atari key: it never types or moves
+the joystick itself.
+
+- The initial mode is **joystick mode on**, preserving the behaviour of an
+  existing `Joy1_*` / `Joy2_*` configuration.
+- In joystick mode, `Joy1_*` / `Joy2_*` strokes drive the joystick and produce no
+  Atari keyboard input.
+- In keyboard mode, those strokes are treated as if their joystick lines were not
+  present: they produce their normal Atari keyboard functions (or nothing if the
+  key has no normal function).
+- The toggle is edge-triggered. If any key or modifier is still held, the mode
+  change waits until all keys are released, so a held joystick direction cannot
+  suddenly become a typed character (or the reverse).
+- The toggle is ignored while the OSD is open.
+- The mode is runtime state; it is not saved in `settings.cfg` and resets at
+  power-on.
+
+If any other joystick interface is selected, the `Joy1_*` / `Joy2_*` and
+`Joy_OnOff` lines are ignored as if they were not present.
+
 ### 5.6 `A(Meta_QuickSave)` and `A(Meta_QuickLoad)`
 
 Two names are emulator actions rather than Atari functions:

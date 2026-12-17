@@ -63,6 +63,12 @@ enum TUsbKeyAction
 	 * own purposes.
 	 */
 	UsbKeyActionJoystick,
+	/*
+	 * Toggle between using the keyboard normally and using the Joy1/Joy2
+	 * bindings.  This is a meta action: it produces no Atari key and is
+	 * handled by the keyboard driver.
+	 */
+	UsbKeyActionJoyOnOff,
 	/* Emulator actions, not Atari key codes.  See CAtariKeyboard. */
 	UsbKeyActionQuickSave,
 	UsbKeyActionQuickLoad
@@ -129,6 +135,15 @@ public:
 	boolean Resolve (unsigned nUsage, unsigned nMods, TUsbKeyResult *pResult) const;
 
 	/*
+	 * Resolves a stroke against the keyboard-only view: Joy1/Joy2 and
+	 * Joy_OnOff bindings are excluded, so the built-in/default key mapping
+	 * applies.  Used when keyboard joystick mode is off, or when the selected
+	 * joystick interface is not the keyboard.
+	 */
+	boolean ResolveKeyboard (unsigned nUsage, unsigned nMods,
+				 TUsbKeyResult *pResult) const;
+
+	/*
 	 * The current Warm reset / Power cycle shortcut labels, without angle
 	 * brackets, for the OSD hints.  The last A(Reset) binding wins; when none
 	 * exists the default F10 is used only if it still resolves to Reset.
@@ -170,8 +185,19 @@ private:
 	/* The line an existing binding for this stroke came from, or 0. */
 	unsigned FindBinding (unsigned nUsage, unsigned nMods) const;
 
+	/* Shared resolver for the full and keyboard-only views. */
+	static boolean ResolveTable (const TBinding *pBinding, unsigned nBindings,
+				     const TStroke *pRemoved, unsigned nRemoved,
+				     unsigned nUsage, unsigned nMods,
+				     TUsbKeyResult *pResult);
+
 	/* Marks one of the built-in bindings as removed by rule 4. */
 	void RemoveStroke (unsigned nUsage, unsigned nMods);
+
+	/* Maintain the keyboard-only view, which excludes joystick actions. */
+	void AddKeyboardBinding (unsigned nUsage, unsigned nMods, u8 Action,
+				 int Code, unsigned nLine);
+	void RemoveKeyboardStroke (unsigned nUsage, unsigned nMods);
 
 	/* Parses one line.  \return TRUE when a binding was applied. */
 	boolean ParseLine (char *pLine, unsigned nLine);
@@ -181,6 +207,16 @@ private:
 
 	TStroke		m_Removed[USB_KEYMAP_MAX_REMOVED];
 	unsigned	m_nRemoved;
+
+	/*
+	 * The keyboard-only view.  Joy1/Joy2 and Joy_OnOff lines are left out
+	 * here; the full view above still contains them.
+	 */
+	TBinding	m_KeyboardBinding[USB_KEYMAP_MAX_BINDINGS];
+	unsigned	m_nKeyboardBindings;
+
+	TStroke		m_KeyboardRemoved[USB_KEYMAP_MAX_REMOVED];
+	unsigned	m_nKeyboardRemoved;
 };
 
 #endif

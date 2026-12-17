@@ -188,6 +188,7 @@ private:
 		boolean			 bF12Down;	/* F12 was down last report */
 		boolean			 bShift;	/* modifier state of last report */
 		boolean			 bControl;
+		boolean			 bAlt;
 		TBitmap			 Held;		/* keys down last report */
 	};
 
@@ -254,6 +255,19 @@ private:
 	 * F10.
 	 */
 	static boolean IsResetShortcutUsage (unsigned nUsage, unsigned nMods);
+
+	/*
+	 * Resolve one stroke as the keyboard should see it right now.  With the
+	 * keyboard joystick active this is the full map; with it inactive (or
+	 * with another joystick interface selected) it is the keyboard-only map.
+	 * The Joy_OnOff action is always visible to the keyboard driver while
+	 * the keyboard interface is selected.
+	 */
+	static boolean ResolveKey (unsigned nUsage, unsigned nMods,
+				   TUsbKeyResult *pResult);
+
+	/* Apply a deferred mode toggle once every attached keyboard is idle. */
+	static void ApplyPendingJoystickToggle (void);
 
 	/* Turns one report into Atari state.  Caller holds the spin lock. */
 	static void HandleReport (unsigned nEvent, unsigned char ucModifiers,

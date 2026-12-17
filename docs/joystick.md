@@ -87,8 +87,9 @@ Three things are worth knowing before using it:
   a keyboard that is also a joystick does not start steering the moment the
   interface is selected. Bind only what you need: with just `Joy1_Up` and
   `Joy1_Down` mapped, only those two directions exist.
-- **A key bound to a joystick action stops typing.** The stroke has one meaning,
-  and it is now the joystick. Two or more keys bound to the same direction all
+- **A key bound to a joystick action stops typing while joystick mode is active.**
+  The stroke has one meaning there, and it is the joystick; keyboard mode restores
+  the normal keyboard meaning. Two or more keys bound to the same direction all
   work, and the same key may also be bound to a Shift or Control variant
   separately: `U(Shift+NUM_8) = A(Joy1_Up)` is a stroke of its own.
 - **This interface needs the USB keyboard.** A real Atari keyboard on the Pico
@@ -98,6 +99,25 @@ The keys are read by a driver of their own, which listens to the same USB report
 as the keyboard. So the keyboard keeps working while the joystick does: a game
 that asks for both — a typist's joystick, a racing game's steering keys — gets
 both, as long as the bindings do not overlap.
+
+### Switching between keyboard and joystick mode
+
+With the keyboard joystick interface selected, bind a key to
+`A(Joy_OnOff)` to toggle between:
+
+- joystick mode, where the `Joy1_*` / `Joy2_*` bindings drive the Atari ports;
+- keyboard mode, where those strokes behave as if their joystick bindings were
+  not defined, so their normal keyboard functions work again.
+
+For example:
+
+```ini
+U(F11) = A(Joy_OnOff)
+```
+
+Joystick mode is the default at power-on. The toggle takes effect once all keys
+are released, and it is ignored while the OSD is open. The mode is runtime-only
+and resets at power-on.
 
 ### Keyboard rollover and ghosting
 

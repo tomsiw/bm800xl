@@ -312,6 +312,7 @@ static const TFunctionName s_AtariNames[] =
 	{ "JOY2_LEFT",	UsbKeyActionJoystick, (1 << USB_KEYMAP_JOY_PORT_SHIFT) | USB_KEYMAP_JOY_LEFT,	0, 0 },
 	{ "JOY2_RIGHT",	UsbKeyActionJoystick, (1 << USB_KEYMAP_JOY_PORT_SHIFT) | USB_KEYMAP_JOY_RIGHT,	0, 0 },
 	{ "JOY2_FIRE",	UsbKeyActionJoystick, (1 << USB_KEYMAP_JOY_PORT_SHIFT) | USB_KEYMAP_JOY_FIRE,	0, 0 },
+	{ "JOY_ONOFF",	UsbKeyActionJoyOnOff, 0,				0, 0 },
 
 	/* Punctuation with a position of its own. */
 	{ ",",		UsbKeyActionKey, ATARI_KEY_COMMA,		0x36, 0 },
@@ -487,6 +488,8 @@ void CUSBKeyMap::Reset (void)
 {
 	m_nBindings = 0;
 	m_nRemoved = 0;
+	m_nKeyboardBindings = 0;
+	m_nKeyboardRemoved = 0;
 }
 
 unsigned CUSBKeyMap::FindBinding (unsigned nUsage, unsigned nMods) const
@@ -515,6 +518,12 @@ void CUSBKeyMap::AddBinding (unsigned nUsage, unsigned nMods, u8 Action,
 			m_Binding[i].Code = Code;
 			m_Binding[i].nLine = nLine;
 
+			if (   Action != UsbKeyActionJoystick
+			    && Action != UsbKeyActionJoyOnOff)
+			{
+				AddKeyboardBinding (nUsage, nMods, Action, Code, nLine);
+			}
+
 			return;
 		}
 	}
@@ -534,6 +543,40 @@ void CUSBKeyMap::AddBinding (unsigned nUsage, unsigned nMods, u8 Action,
 	m_Binding[m_nBindings].Code = Code;
 	m_Binding[m_nBindings].nLine = nLine;
 	m_nBindings++;
+
+	if (Action != UsbKeyActionJoystick && Action != UsbKeyActionJoyOnOff)
+	{
+		AddKeyboardBinding (nUsage, nMods, Action, Code, nLine);
+	}
+}
+
+void CUSBKeyMap::AddKeyboardBinding (unsigned nUsage, unsigned nMods, u8 Action,
+				     int Code, unsigned nLine)
+{
+	for (unsigned i = 0; i < m_nKeyboardBindings; i++)
+	{
+		if (   m_KeyboardBinding[i].Usage == nUsage
+		    && m_KeyboardBinding[i].Mods == nMods)
+		{
+			m_KeyboardBinding[i].Action = Action;
+			m_KeyboardBinding[i].Code = Code;
+			m_KeyboardBinding[i].nLine = nLine;
+
+			return;
+		}
+	}
+
+	if (m_nKeyboardBindings >= USB_KEYMAP_MAX_BINDINGS)
+	{
+		return;
+	}
+
+	m_KeyboardBinding[m_nKeyboardBindings].Usage = (u8) nUsage;
+	m_KeyboardBinding[m_nKeyboardBindings].Mods = (u8) nMods;
+	m_KeyboardBinding[m_nKeyboardBindings].Action = Action;
+	m_KeyboardBinding[m_nKeyboardBindings].Code = Code;
+	m_KeyboardBinding[m_nKeyboardBindings].nLine = nLine;
+	m_nKeyboardBindings++;
 }
 
 void CUSBKeyMap::RemoveStroke (unsigned nUsage, unsigned nMods)
@@ -543,22 +586,64 @@ void CUSBKeyMap::RemoveStroke (unsigned nUsage, unsigned nMods)
 		if (   m_Removed[i].Usage == nUsage
 		    && m_Removed[i].Mods == nMods)
 		{
+			RemoveKeyboardStroke (nUsage, nMods);
 			return;			/* already removed */
 		}
 	}
 
 	if (m_nRemoved >= USB_KEYMAP_MAX_REMOVED)
 	{
+		RemoveKeyboardStroke (nUsage, nMods);
 		return;				/* the table is full; keep the binding */
 	}
 
 	m_Removed[m_nRemoved].Usage = (u8) nUsage;
 	m_Removed[m_nRemoved].Mods = (u8) nMods;
 	m_nRemoved++;
+
+	RemoveKeyboardStroke (nUsage, nMods);
+}
+
+void CUSBKeyMap::RemoveKeyboardStroke (unsigned nUsage, unsigned nMods)
+{
+	for (unsigned i = 0; i < m_nKeyboardRemoved; i++)
+	{
+		if (   m_KeyboardRemoved[i].Usage == nUsage
+		    && m_KeyboardRemoved[i].Mods == nMods)
+		{
+			return;
+		}
+	}
+
+	if (m_nKeyboardRemoved >= USB_KEYMAP_MAX_REMOVED)
+	{
+		return;
+	}
+
+	m_KeyboardRemoved[m_nKeyboardRemoved].Usage = (u8) nUsage;
+	m_KeyboardRemoved[m_nKeyboardRemoved].Mods = (u8) nMods;
+	m_nKeyboardRemoved++;
 }
 
 boolean CUSBKeyMap::Resolve (unsigned nUsage, unsigned nMods,
 			     TUsbKeyResult *pResult) const
+{
+	return ResolveTable (m_Binding, m_nBindings, m_Removed, m_nRemoved,
+			     nUsage, nMods, pResult);
+}
+
+boolean CUSBKeyMap::ResolveKeyboard (unsigned nUsage, unsigned nMods,
+				     TUsbKeyResult *pResult) const
+{
+	return ResolveTable (m_KeyboardBinding, m_nKeyboardBindings,
+			     m_KeyboardRemoved, m_nKeyboardRemoved,
+			     nUsage, nMods, pResult);
+}
+
+boolean CUSBKeyMap::ResolveTable (const TBinding *pBinding, unsigned nBindings,
+				  const TStroke *pRemoved, unsigned nRemoved,
+				  unsigned nUsage, unsigned nMods,
+				  TUsbKeyResult *pResult)
 {
 	if (pResult == 0)
 	{
@@ -566,13 +651,12 @@ boolean CUSBKeyMap::Resolve (unsigned nUsage, unsigned nMods,
 	}
 
 	/* An exact binding, which is also the one a modifier combination makes. */
-	for (unsigned i = 0; i < m_nBindings; i++)
+	for (unsigned i = 0; i < nBindings; i++)
 	{
-		if (   m_Binding[i].Usage == nUsage
-		    && m_Binding[i].Mods == nMods)
+		if (pBinding[i].Usage == nUsage && pBinding[i].Mods == nMods)
 		{
-			pResult->Action = m_Binding[i].Action;
-			pResult->Code = m_Binding[i].Code;
+			pResult->Action = pBinding[i].Action;
+			pResult->Code = pBinding[i].Code;
 			pResult->bExact = TRUE;
 
 			return TRUE;
@@ -586,12 +670,12 @@ boolean CUSBKeyMap::Resolve (unsigned nUsage, unsigned nMods,
 	 */
 	if (nMods != 0)
 	{
-		for (unsigned i = 0; i < m_nBindings; i++)
+		for (unsigned i = 0; i < nBindings; i++)
 		{
-			if (m_Binding[i].Usage == nUsage && m_Binding[i].Mods == 0)
+			if (pBinding[i].Usage == nUsage && pBinding[i].Mods == 0)
 			{
-				pResult->Action = m_Binding[i].Action;
-				pResult->Code = m_Binding[i].Code;
+				pResult->Action = pBinding[i].Action;
+				pResult->Code = pBinding[i].Code;
 				pResult->bExact = FALSE;
 
 				return TRUE;
@@ -600,10 +684,10 @@ boolean CUSBKeyMap::Resolve (unsigned nUsage, unsigned nMods,
 	}
 
 	/* A stroke whose built-in binding rule 4 took away produces nothing. */
-	for (unsigned i = 0; i < m_nRemoved; i++)
+	for (unsigned i = 0; i < nRemoved; i++)
 	{
-		if (   m_Removed[i].Usage == nUsage
-		    && m_Removed[i].Mods == nMods)
+		if (   pRemoved[i].Usage == nUsage
+		    && pRemoved[i].Mods == nMods)
 		{
 			pResult->Action = UsbKeyActionNone;
 			pResult->Code = 0;

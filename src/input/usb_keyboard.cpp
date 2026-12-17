@@ -29,6 +29,7 @@
 
 #include "usb_keyboard.h"
 
+#include "keyboard_joystick.h"
 #include "usb_key_reports.h"
 
 #include <circle/logger.h>
@@ -664,7 +665,7 @@ boolean CUSBAtariKeyboard::IsResetShortcutUsage (unsigned nUsage,
 						unsigned nMods)
 {
 	TUsbKeyResult Result;
-	if (s_KeyMap.Resolve (nUsage, nMods, &Result))
+	if (ResolveKey (nUsage, nMods, &Result))
 	{
 		return    Result.Action == UsbKeyActionKey
 		       && Result.Code == ATARI_KEY_WARMSTART;
@@ -678,13 +679,85 @@ boolean CUSBAtariKeyboard::IsResetShortcutUsage (unsigned nUsage,
 	if (nMods != 0)
 	{
 		TUsbKeyResult Base;
-		if (s_KeyMap.Resolve (nUsage, 0, &Base))
+		if (ResolveKey (nUsage, 0, &Base))
 		{
 			return FALSE;
 		}
 	}
 
 	return AtariKeyForUsage (nUsage) == ATARI_KEY_WARMSTART;
+}
+
+boolean CUSBAtariKeyboard::ResolveKey (unsigned nUsage, unsigned nMods,
+				       TUsbKeyResult *pResult)
+{
+	if (pResult == 0)
+	{
+		return FALSE;
+	}
+
+	/*
+	 * The full map is used while joystick mode is active, so Joy1/Joy2
+	 * bindings are visible and the keyboard driver can ignore them.  Outside
+	 * that mode the keyboard-only view omits both joystick and Joy_OnOff
+	 * bindings, making the underlying keys behave as if those lines were
+	 * absent.
+	 */
+	if (CKeyboardJoystickMode::IsAvailable ())
+	{
+		TUsbKeyResult Full;
+		boolean bFull = s_KeyMap.Resolve (nUsage, nMods, &Full);
+
+		if (bFull && Full.Action == UsbKeyActionJoyOnOff)
+		{
+			*pResult = Full;
+			return TRUE;
+		}
+
+		if (CKeyboardJoystickMode::IsJoystickMode ())
+		{
+			if (bFull)
+			{
+				*pResult = Full;
+				return TRUE;
+			}
+
+			return FALSE;
+		}
+	}
+
+	return s_KeyMap.ResolveKeyboard (nUsage, nMods, pResult);
+}
+
+void CUSBAtariKeyboard::ApplyPendingJoystickToggle (void)
+{
+	if (!CKeyboardJoystickMode::IsTogglePending ())
+	{
+		return;
+	}
+
+	/*
+	 * Do not change modes while any key or modifier is still held.  A held
+	 * joystick direction must not turn into a typed character (or vice versa)
+	 * halfway through the report.
+	 */
+	for (unsigned i = 0; i < USB_KEYBOARD_MAX_DEVICES; i++)
+	{
+		if (!s_Report[i].bActive)
+		{
+			continue;
+		}
+
+		if (   s_Report[i].bShift
+		    || s_Report[i].bControl
+		    || s_Report[i].bAlt
+		    || FirstSetBit (s_Report[i].Held) != (int) ATARI_KEY_NONE)
+		{
+			return;
+		}
+	}
+
+	CKeyboardJoystickMode::ApplyToggle ();
 }
 
 /* ---------------------------------------------------------------------------
@@ -746,6 +819,8 @@ void CUSBAtariKeyboard::DeviceReport (unsigned nSlot,
 		HandleReport (nSlot, ucModifiers, RawKeys);
 	}
 
+	ApplyPendingJoystickToggle ();
+
 	s_SpinLock.Release ();
 }
 
@@ -769,6 +844,7 @@ void CUSBAtariKeyboard::DeviceChanged (unsigned nSlot, boolean bPresent)
 	s_Report[nSlot].bF12Down = FALSE;
 	s_Report[nSlot].bShift = FALSE;
 	s_Report[nSlot].bControl = FALSE;
+	s_Report[nSlot].bAlt = FALSE;
 	s_Report[nSlot].Held.Clear ();
 
 	if (!bPresent)
@@ -778,6 +854,8 @@ void CUSBAtariKeyboard::DeviceChanged (unsigned nSlot, boolean bPresent)
 		s_nMenuWarmUsage = 0;
 		ClearTransitions ();
 	}
+
+	ApplyPendingJoystickToggle ();
 
 	s_SpinLock.Release ();
 }
@@ -801,6 +879,11 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 	 */
 	boolean bNumpadAsCursor = s_bNumpadAsCursor;
 	boolean bMenuActive = s_bMenuActive;
+
+	if (bMenuActive)
+	{
+		CKeyboardJoystickMode::CancelToggle ();
+	}
 
 	TBitmap Now;
 	Now.Clear ();
@@ -843,6 +926,7 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 
 	rReport.bShift = bShiftDown;
 	rReport.bControl = bCtrlDown;
+	rReport.bAlt = bAltDown;
 
 	unsigned nMods = (bShiftDown ? USB_KEYMAP_SHIFT : 0)
 		       | (bCtrlDown ? USB_KEYMAP_CTRL : 0);
@@ -894,9 +978,13 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 		}
 
 		TUsbKeyResult Bound;
-		if (!bMenuActive && s_KeyMap.Resolve ((unsigned) nUsage, nMods, &Bound))
+		if (!bMenuActive && ResolveKey ((unsigned) nUsage, nMods, &Bound))
 		{
-			if (Bound.Action == UsbKeyActionQuickSave)
+			if (Bound.Action == UsbKeyActionJoyOnOff)
+			{
+				CKeyboardJoystickMode::RequestToggle ();
+			}
+			else if (Bound.Action == UsbKeyActionQuickSave)
 			{
 				QueueMetaAction (AtariMetaQuickSave);
 			}
@@ -1020,7 +1108,7 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 		}
 
 		TUsbKeyResult R;
-		boolean bHandled = s_KeyMap.Resolve (Modifier[i].Usage, 0, &R);
+		boolean bHandled = ResolveKey (Modifier[i].Usage, 0, &R);
 
 		if (Modifier[i].Usage == USB_KEYMAP_KEY_SHIFT)
 		{
@@ -1087,7 +1175,7 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 		nScan = FirstSetBit (Now);
 
 		TUsbKeyResult R;
-		boolean bBound = s_KeyMap.Resolve (nScanUsage, nMods, &R);
+		boolean bBound = ResolveKey (nScanUsage, nMods, &R);
 
 		/*
 		 * The menu's own keys.  While it is open they go to it whatever
@@ -1212,7 +1300,7 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 			}
 
 			TUsbKeyResult R;
-			if (s_KeyMap.Resolve (nUsage, nMods, &R))
+			if (ResolveKey (nUsage, nMods, &R))
 			{
 				if (R.Action == UsbKeyActionKey)
 				{
@@ -1303,6 +1391,7 @@ CUSBAtariKeyboard::CUSBAtariKeyboard (CUSBHCIDevice *pUSBHCI, unsigned nTimeoutM
 		s_Report[i].bF12Down = FALSE;
 		s_Report[i].bShift = FALSE;
 		s_Report[i].bControl = FALSE;
+		s_Report[i].bAlt = FALSE;
 		s_Report[i].Held.Clear ();
 
 		s_Event[i].bActive = FALSE;

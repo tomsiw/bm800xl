@@ -25,6 +25,38 @@
 /* Ports that keys can drive.  Matches the two Atari ports. */
 #define ATARI_KEYBOARD_JOYSTICK_PORTS	2
 
+/*
+ * Shared runtime state for the keyboard joystick mode.
+ *
+ * The keyboard driver requests a toggle, both joystick ports read the mode, and
+ * the kernel logs changes.  The state is a handful of volatile bytes: the USB
+ * report handlers run in interrupt context and the log writer runs in the
+ * frame loop.
+ */
+class CKeyboardJoystickMode
+{
+public:
+	/// Sets whether the selected joystick interface is the keyboard.
+	static void SetAvailable (boolean bAvailable);
+	static boolean IsAvailable (void);
+	static boolean IsJoystickMode (void);
+
+	/// Latches a request to toggle once all keys are released.
+	static void RequestToggle (void);
+	static boolean IsTogglePending (void);
+	static void CancelToggle (void);
+	static void ApplyToggle (void);
+
+	/// Takes a mode-change notification for the runtime log.
+	static boolean ConsumeChanged (boolean *pbJoystickMode);
+
+private:
+	static volatile boolean s_bAvailable;
+	static volatile boolean s_bJoystickMode;
+	static volatile boolean s_bTogglePending;
+	static volatile boolean s_bChanged;
+};
+
 class CKeyboardAtariJoystick : public CAtariJoystick
 {
 public:

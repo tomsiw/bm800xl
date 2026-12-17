@@ -24,6 +24,73 @@
 
 static const char FromKeyboardJoystick[] = "kbjoy";
 
+volatile boolean CKeyboardJoystickMode::s_bAvailable = FALSE;
+volatile boolean CKeyboardJoystickMode::s_bJoystickMode = FALSE;
+volatile boolean CKeyboardJoystickMode::s_bTogglePending = FALSE;
+volatile boolean CKeyboardJoystickMode::s_bChanged = FALSE;
+
+void CKeyboardJoystickMode::SetAvailable (boolean bAvailable)
+{
+	s_bAvailable = bAvailable;
+	s_bJoystickMode = bAvailable;
+	s_bTogglePending = FALSE;
+	s_bChanged = FALSE;
+}
+
+boolean CKeyboardJoystickMode::IsAvailable (void)
+{
+	return s_bAvailable;
+}
+
+boolean CKeyboardJoystickMode::IsJoystickMode (void)
+{
+	return s_bAvailable && s_bJoystickMode;
+}
+
+void CKeyboardJoystickMode::RequestToggle (void)
+{
+	if (s_bAvailable)
+	{
+		s_bTogglePending = TRUE;
+	}
+}
+
+boolean CKeyboardJoystickMode::IsTogglePending (void)
+{
+	return s_bTogglePending;
+}
+
+void CKeyboardJoystickMode::CancelToggle (void)
+{
+	s_bTogglePending = FALSE;
+}
+
+void CKeyboardJoystickMode::ApplyToggle (void)
+{
+	if (s_bAvailable && s_bTogglePending)
+	{
+		s_bJoystickMode = s_bJoystickMode ? FALSE : TRUE;
+		s_bTogglePending = FALSE;
+		s_bChanged = TRUE;
+	}
+}
+
+boolean CKeyboardJoystickMode::ConsumeChanged (boolean *pbJoystickMode)
+{
+	if (!s_bChanged)
+	{
+		return FALSE;
+	}
+
+	if (pbJoystickMode != 0)
+	{
+		*pbJoystickMode = s_bJoystickMode;
+	}
+
+	s_bChanged = FALSE;
+	return TRUE;
+}
+
 CKeyboardAtariJoystick::CKeyboardAtariJoystick (unsigned nIndex)
 :	m_nIndex (nIndex),
 	m_nPort (nIndex - 1),
@@ -103,6 +170,12 @@ void CKeyboardAtariJoystick::ReportListener (void *pContext, unsigned nSlot,
 		return;
 	}
 
+	if (!CKeyboardJoystickMode::IsJoystickMode ())
+	{
+		pThis->m_Bits = 0;
+		return;
+	}
+
 	/*
 	 * The modifiers are part of a stroke, so a file can bind U(Shift+NUM_8) to
 	 * a direction and have it kept apart from U(NUM_8).
@@ -150,6 +223,11 @@ void CKeyboardAtariJoystick::ReportListener (void *pContext, unsigned nSlot,
 
 unsigned CKeyboardAtariJoystick::GetDirections (void)
 {
+	if (!CKeyboardJoystickMode::IsJoystickMode ())
+	{
+		return 0;
+	}
+
 	unsigned nBits = m_Bits;
 	unsigned nDirections = 0;
 
@@ -175,6 +253,11 @@ unsigned CKeyboardAtariJoystick::GetDirections (void)
 
 int CKeyboardAtariJoystick::GetTrigger (void)
 {
+	if (!CKeyboardJoystickMode::IsJoystickMode ())
+	{
+		return ATARI_JOY_TRIG_OPEN;
+	}
+
 	return (m_Bits & USB_KEYMAP_JOY_FIRE) != 0
 		? ATARI_JOY_TRIG_FIRED : ATARI_JOY_TRIG_OPEN;
 }

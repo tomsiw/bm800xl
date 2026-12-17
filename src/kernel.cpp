@@ -91,6 +91,7 @@ extern "C" void *_sbrk (ptrdiff_t nBytes)
 
 #include "input/joystick.h"
 #include "input/gpio_joystick.h"
+#include "input/keyboard_joystick.h"
 #include "input/usb_keymap.h"
 #include "osd/atari_font.h"
 
@@ -1224,6 +1225,8 @@ void CAtariKernel::InitializeJoysticks (void)
 	boolean bGPIO = m_Settings.nJoystickInterface == AtariJoystickInterfaceGPIO;
 	boolean bKeyboard = m_Settings.nJoystickInterface == AtariJoystickInterfaceKeyboard;
 
+	CKeyboardJoystickMode::SetAvailable (bKeyboard);
+
 	/* No controllers are handed to the menu until the loop below has built them. */
 	m_MenuJoystick.SetHandles (0, 0, FALSE);
 
@@ -1238,6 +1241,11 @@ void CAtariKernel::InitializeJoysticks (void)
 					 : bKeyboard ? "USB keyboard keys"
 					 : "USB gamepads",
 					 m_Settings.bSwapJoystickPorts ? "swapped" : "normal");
+
+	if (bKeyboard)
+	{
+		CBootLog::Get ()->RecordRuntime ("keyboard joystick: on");
+	}
 
 	for (unsigned n = 0; n < ATARI_JOYSTICK_COUNT; n++)
 	{
@@ -2980,6 +2988,13 @@ void CAtariKernel::HandleMetaActions (void)
 		default:
 			break;
 		}
+	}
+
+	boolean bJoystickMode = FALSE;
+	if (CKeyboardJoystickMode::ConsumeChanged (&bJoystickMode))
+	{
+		CBootLog::Get ()->RecordRuntimef ("keyboard joystick: %s",
+						  bJoystickMode ? "on" : "off");
 	}
 }
 
