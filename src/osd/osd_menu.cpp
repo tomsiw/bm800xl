@@ -35,6 +35,9 @@
 // RUNTIME_LOG_MAX_LINES lines when the file is longer.
 #define RUNTIME_LOG_MAX_LINES	4096
 
+/* One cached runtime-log row: the text plus its terminating NUL. */
+#define RUNTIME_LOG_LINE_SIZE	(CBootLog::MaxLineLength + 2)
+
 // How the menu is laid out.  These are pixels in the framebuffer.
 //
 // The menu is drawn over the *picture*, not over the framebuffer.  The picture
@@ -262,6 +265,11 @@ CAtariMenu::CAtariMenu (void)
 	m_nUpdateFrames (0),
 	m_pLogFile (0),
 	m_pLogOffsets (0),
+	m_pLogCache (0),
+	m_pLogCacheValid (0),
+	m_nLogCacheRows (0),
+	m_nLogCacheTop (0),
+	m_bLogCacheFilled (FALSE),
 	m_nLogLineCount (0),
 	m_nLogFirst (0),
 	m_nLogTotalLines (0),
@@ -2938,6 +2946,14 @@ void CAtariMenu::CloseRuntimeLog (void)
 		m_pLogFile = 0;
 	}
 
+	free (m_pLogCache);
+	m_pLogCache = 0;
+	free (m_pLogCacheValid);
+	m_pLogCacheValid = 0;
+	m_nLogCacheRows = 0;
+	m_nLogCacheTop = 0;
+	m_bLogCacheFilled = FALSE;
+
 	free (m_pLogOffsets);
 	m_pLogOffsets = 0;
 	m_nLogLineCount = 0;
@@ -3048,6 +3064,25 @@ void CAtariMenu::OpenRuntimeLog (void)
 	unsigned nRows = RuntimeLogRows ();
 	m_nLogTopLine = m_nLogLineCount > nRows
 		      ? m_nLogLineCount - nRows : 0;
+
+	/*
+	 * Cache just the visible page.  The file is still read through
+	 * ReadRuntimeLogLine(), one read per row, but horizontal scrolling no
+	 * longer re-reads all the rows.  If this small allocation fails the
+	 * viewer still works through the uncached path.
+	 */
+	m_nLogCacheRows = nRows;
+	m_pLogCache = (char *) malloc (m_nLogCacheRows * RUNTIME_LOG_LINE_SIZE);
+	m_pLogCacheValid = (u8 *) malloc (m_nLogCacheRows * sizeof (u8));
+
+	if (m_pLogCache == 0 || m_pLogCacheValid == 0)
+	{
+		free (m_pLogCache);
+		m_pLogCache = 0;
+		free (m_pLogCacheValid);
+		m_pLogCacheValid = 0;
+		m_nLogCacheRows = 0;
+	}
 }
 
 boolean CAtariMenu::ReadRuntimeLogLine (unsigned nLine, char *pLine,
@@ -3067,15 +3102,25 @@ boolean CAtariMenu::ReadRuntimeLogLine (unsigned nLine, char *pLine,
 		return FALSE;
 	}
 
-	unsigned nLength = 0;
-	char c;
-
-	while (nLength + 1 < nSize)
+	/*
+	 * One bounded read for the whole row.  The previous version issued one VFS
+	 * read per character; a draw of the visible page therefore made hundreds
+	 * of tiny calls.  This may read into the following rows, which is harmless:
+	 * every row is looked up by its own offset and the NUL is put at this row's
+	 * newline (or at the buffer limit for an over-long line).
+	 */
+	size_t nRead = ATARI_VFS_Read (pLine, 1, nSize - 1, m_pLogFile);
+	if (nRead == 0)
 	{
-		if (ATARI_VFS_Read (&c, 1, 1, m_pLogFile) != 1)
-		{
-			break;
-		}
+		pLine[0] = '\0';
+		return TRUE;
+	}
+
+	unsigned nLength = 0;
+	for (size_t i = 0; i < nRead; i++)
+	{
+		char c = pLine[i];
+
 		if (c == '\n')
 		{
 			break;
@@ -3088,6 +3133,37 @@ boolean CAtariMenu::ReadRuntimeLogLine (unsigned nLine, char *pLine,
 
 	pLine[nLength] = '\0';
 
+	return TRUE;
+}
+
+boolean CAtariMenu::EnsureRuntimeLogCache (void)
+{
+	if (   m_pLogCache == 0 || m_pLogCacheValid == 0
+	    || m_nLogCacheRows == 0)
+	{
+		return FALSE;
+	}
+
+	if (m_bLogCacheFilled && m_nLogCacheTop == m_nLogTopLine)
+	{
+		return TRUE;
+	}
+
+	for (unsigned n = 0; n < m_nLogCacheRows; n++)
+	{
+		unsigned nLine = m_nLogTopLine + n;
+		char *pLine = m_pLogCache + n * RUNTIME_LOG_LINE_SIZE;
+
+		m_pLogCacheValid[n] = FALSE;
+		if (nLine < m_nLogLineCount
+		    && ReadRuntimeLogLine (nLine, pLine, RUNTIME_LOG_LINE_SIZE))
+		{
+			m_pLogCacheValid[n] = TRUE;
+		}
+	}
+
+	m_nLogCacheTop = m_nLogTopLine;
+	m_bLogCacheFilled = TRUE;
 	return TRUE;
 }
 
@@ -3153,6 +3229,8 @@ void CAtariMenu::DrawRuntimeLog (void)
 	}
 	else
 	{
+		boolean bCache = EnsureRuntimeLogCache ();
+
 		for (unsigned n = 0; n < nRows; n++)
 		{
 			unsigned nLine = m_nLogTopLine + n;
@@ -3162,9 +3240,23 @@ void CAtariMenu::DrawRuntimeLog (void)
 			}
 
 			char Line[CBootLog::MaxLineLength + 2];
-			if (ReadRuntimeLogLine (nLine, Line, sizeof Line))
+			const char *pLine = 0;
+
+			if (bCache && n < m_nLogCacheRows)
 			{
-				unsigned nLength = strlen (Line);
+				if (m_pLogCacheValid[n])
+				{
+					pLine = m_pLogCache + n * RUNTIME_LOG_LINE_SIZE;
+				}
+			}
+			else if (ReadRuntimeLogLine (nLine, Line, sizeof Line))
+			{
+				pLine = Line;
+			}
+
+			if (pLine != 0)
+			{
+				unsigned nLength = strlen (pLine);
 				unsigned nColumns =
 					TextColumns (MenuPanelWidth - 2 * MenuIndent);
 				unsigned nLeft = m_nLogLeft < nLength
@@ -3211,7 +3303,7 @@ void CAtariMenu::DrawRuntimeLog (void)
 				}
 				for (unsigned i = 0; i < nCopy; i++)
 				{
-					Display[nOut++] = Line[nStart + i];
+					Display[nOut++] = pLine[nStart + i];
 				}
 
 				if (bRight)

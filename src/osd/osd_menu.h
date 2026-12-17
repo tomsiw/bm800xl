@@ -484,6 +484,7 @@ private:
 	void ScrollRuntimeLog (int nDelta);
 	void ScrollRuntimeLogHorizontal (int nDelta);
 	boolean ReadRuntimeLogLine (unsigned nLine, char *pLine, unsigned nSize);
+	boolean EnsureRuntimeLogCache (void);
 	unsigned RuntimeLogRows (void) const;
 	void DrawHeader (const char *pTitle);
 	void DrawFooter (const char *pHint, char cShortcut1 = 0,
@@ -629,6 +630,11 @@ private:
 	// Runtime-log viewer state.  Allocated only while the viewer is open.
 	FILE *m_pLogFile;
 	unsigned *m_pLogOffsets;
+	char *m_pLogCache;
+	u8 *m_pLogCacheValid;
+	unsigned m_nLogCacheRows;
+	unsigned m_nLogCacheTop;
+	boolean m_bLogCacheFilled;
 	unsigned m_nLogLineCount;
 	unsigned m_nLogFirst;
 	unsigned m_nLogTotalLines;
