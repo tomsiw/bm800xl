@@ -119,6 +119,21 @@ Joystick mode is the default at power-on. The toggle takes effect once all keys
 are released, and it is ignored while the OSD is open. The mode is runtime-only
 and resets at power-on.
 
+### Modifier keys as buttons
+
+Shift, Ctrl and Alt (both left and right of each) can be bound like any other
+joystick key:
+
+```ini
+U(Shift) = A(Joy2_Fire)
+U(Ctrl)  = A(Joy1_Fire)
+```
+
+The modifier still qualifies other strokes. With both `U(Shift)=A(Joy2_Fire)`
+and `U(Shift+NUM_8)=A(Joy1_Up)`, holding Shift and NUM_8 produces Up and Fire at
+the same time. In keyboard mode these bindings are ignored and the modifiers
+work as usual.
+
 ### Keyboard rollover and ghosting
 
 A normal USB keyboard is a matrix of rows and columns, and most keyboards do not

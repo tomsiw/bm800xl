@@ -218,6 +218,50 @@ void CKeyboardAtariJoystick::ReportListener (void *pContext, unsigned nSlot,
 		nBits |= (unsigned) Result.Code & USB_KEYMAP_JOY_MASK;
 	}
 
+	/*
+	 * A modifier key itself can be a button.  Shift, Control and Alt arrive in
+	 * the report's modifier byte rather than in its six key slots, and the
+	 * loop above therefore never sees them.  A plain binding on one of these
+	 * strokes (U(Shift) = A(Joy2_Fire), for example) is resolved as a stroke of
+	 * its own here.
+	 */
+	const struct
+	{
+		unsigned	Usage;
+		boolean		Down;
+	} Modifier[] =
+	{
+		{ USB_KEYMAP_KEY_SHIFT, (ucModifiers & (LSHIFT | RSHIFT)) != 0 },
+		{ USB_KEYMAP_KEY_CTRL,	(ucModifiers & (LCTRL | RCTRL)) != 0 },
+		{ USB_KEYMAP_KEY_ALT,	(ucModifiers & (ALT | ALTGR)) != 0 }
+	};
+
+	for (unsigned i = 0; i < sizeof Modifier / sizeof Modifier[0]; i++)
+	{
+		if (!Modifier[i].Down)
+		{
+			continue;
+		}
+
+		TUsbKeyResult Result;
+		if (!CUSBKeyMap::Get ().Resolve (Modifier[i].Usage, 0, &Result))
+		{
+			continue;
+		}
+
+		if (Result.Action != UsbKeyActionJoystick)
+		{
+			continue;
+		}
+
+		if ((unsigned) (Result.Code >> USB_KEYMAP_JOY_PORT_SHIFT) != pThis->m_nPort)
+		{
+			continue;
+		}
+
+		nBits |= (unsigned) Result.Code & USB_KEYMAP_JOY_MASK;
+	}
+
 	pThis->m_Bits = (unsigned char) nBits;
 }
 

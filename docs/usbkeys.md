@@ -392,6 +392,22 @@ A keyboard with limited rollover can drop Fire on some three-key combinations;
 that is a keyboard matrix limitation, not a limit in the emulator. See
 [Keyboard rollover and ghosting](joystick.md#keyboard-rollover-and-ghosting).
 
+Shift, Control and Alt can themselves be joystick buttons. They arrive in the
+report's modifier byte rather than in one of its six key slots, and are resolved
+as plain strokes:
+
+```ini
+U(Shift) = A(Joy2_Fire)
+U(Ctrl)  = A(Joy1_Fire)
+```
+
+Both left and right Shift, Control and Alt are represented by the single name.
+In joystick mode a modifier bound this way is consumed as joystick input and is
+not also the Atari Shift or Control line; keyboard mode restores its normal
+meaning. It still acts as the modifier of another key's stroke: if
+`U(Shift+NUM_8)=A(Joy1_Up)` is also present, holding Shift and NUM_8 produces
+both Up and the plain Shift binding (Fire in this example).
+
 ### 5.5.1 `A(Joy_OnOff)` — switching keyboard and joystick modes
 
 When the joystick interface is the keyboard (`JOY_INTERFACE=KEYBOARD`), one key can
