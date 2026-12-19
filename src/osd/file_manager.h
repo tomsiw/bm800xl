@@ -13,6 +13,7 @@
 #include "atr_disk.h"
 #include "storage.h"
 #include "video_out.h"
+#include "osd_chrome.h"
 
 #include <ff.h>
 
@@ -39,9 +40,8 @@ public:
 
 	void Initialize (CAtariVideoOut *pVideo, CAtariStorage *pStorage,
 			 CFileManagerHost *pHost);
-	void SetBounds (unsigned nX, unsigned nY, unsigned nWidth,
-			unsigned nHeight);
-	void SetTheme (TAtariColor Light, TAtariColor Dark);
+	void SetViewport (const TOsdRect &Viewport);
+	void SetTheme (const TOsdTheme &Theme);
 
 	void Open (void);
 	void Close (void);
@@ -184,12 +184,8 @@ private:
 	unsigned	m_nCreateSizeKB;
 	unsigned	m_nCreateFormat;
 
-	TAtariColor	m_ThemeLight;
-	TAtariColor	m_ThemeDark;
-	unsigned	m_nX;
-	unsigned	m_nY;
-	unsigned	m_nWidth;
-	unsigned	m_nHeight;
+	TOsdTheme	m_Theme;
+	TOsdLayout	m_Layout;
 
 	/* Overwrite confirmation. */
 	boolean		m_bConfirm;
@@ -239,10 +235,7 @@ private:
 	int		m_nRepeatKey;
 	unsigned	m_nRepeatAtTicks;
 
-	unsigned	m_nLineHeight;
-	unsigned	m_nRowPitch;
-	unsigned	m_nHeaderHeight;
-	unsigned	m_nFooterHeight;
+	unsigned	m_nPanelHeaderHeight;
 	unsigned	m_nTop;
 };
 

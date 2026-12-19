@@ -47,12 +47,13 @@
 // position for a display where the picture fills the framebuffer; the real
 // position is computed from the video geometry in Initialize(), which is why
 // they are variables rather than constants.
-static unsigned MenuMarginX		= 40;
-static unsigned MenuMarginY		= 30;
-static const unsigned MenuPanelWidth	= 900;
-static const unsigned MenuPanelHeight	= 480;
-static const unsigned MenuIndent	= 16;
-static const unsigned MenuLabelColumn	= 450;	// x offset of the value column
+/*
+ * Initial viewport of the current panel-style OSD.  A future full-screen OSD
+ * can choose another TOsdLayout.Viewport; the shared chrome helpers do not
+ * depend on this particular size.
+ */
+static const unsigned InitialOsdWidth	= 900;
+static const unsigned InitialOsdHeight	= 480;
 
 // Longest text the menu builds on the stack.
 #define MENU_TEXT_MAX 128
@@ -102,13 +103,7 @@ static const unsigned OtherItemCount		= 11;	// static OSD, theme, BRK, numpad, k
 
 static const char FromMenu[] = "menu";
 
-struct TMenuTheme
-{
-	TAtariColor Light;
-	TAtariColor Dark;
-};
-
-static TMenuTheme ThemeFor (int nTheme)
+static TOsdTheme ThemeFor (int nTheme)
 {
 	switch (nTheme)
 	{
@@ -277,10 +272,9 @@ CAtariMenu::CAtariMenu (void)
 	m_nLogLeft (0),
 	m_nLogMaxLength (0),
 	m_bLogTruncated (FALSE),
-	m_nLineHeight (16),
-	m_nRowPitch (26),
-	m_nHeaderHeight (40),
-	m_nFooterHeight (34),
+	m_Layout ({ { 40, 30, InitialOsdWidth, InitialOsdHeight },
+		    16, 26, 40, 34, 16, 16 }),
+	m_nLabelColumn (450),
 	m_nItemTop (60),
 	m_nStatusOffset (60),
 	m_nMessageOffset (78),
@@ -328,30 +322,17 @@ void CAtariMenu::Initialize (CAtariVideoOut *pVideo, CAtariStorage *pStorage,
 	 */
 	unsigned nLine = pVideo != 0 ? pVideo->GetTextHeight () : 16;
 
-	m_nLineHeight    = nLine;
-	m_nRowPitch      = nLine + 8;
-	m_nHeaderHeight  = nLine + 18;
-	m_nFooterHeight  = nLine + 16;
-	m_nItemTop       = m_nHeaderHeight + 8;
-	m_nStatusOffset  = m_nFooterHeight + 16;
+	m_Layout.Viewport.Width  = InitialOsdWidth;
+	m_Layout.Viewport.Height = InitialOsdHeight;
+	m_Layout.nInset          = 16;
+	m_Layout.nHeaderInset    = 16;
+	m_Layout.nLineHeight    = nLine;
+	m_Layout.nRowPitch      = nLine + 8;
+	m_Layout.nHeaderHeight  = nLine + 18;
+	m_Layout.nFooterHeight  = nLine + 16;
+	m_nItemTop       = m_Layout.nHeaderHeight + 8;
+	m_nStatusOffset  = m_Layout.nFooterHeight + 16;
 	m_nMessageOffset = m_nStatusOffset + 14;
-
-	/*
-	 * How many list rows fit between the header and the message line.  This
-	 * used to be a constant (20), which was only true while the font was small:
-	 * with the old 16 pixel font twenty rows ran straight past the bottom of the
-	 * panel, and with a taller font they would climb into the status line.  The
-	 * limit is the message line, because a transient message is drawn over the
-	 * last row if the list reaches it.
-	 */
-	unsigned nAvailable = MenuPanelHeight > m_nItemTop + m_nMessageOffset
-			    ? MenuPanelHeight - m_nItemTop - m_nMessageOffset : 0;
-
-	m_nVisibleRows = nAvailable / m_nRowPitch;
-	if (m_nVisibleRows == 0)
-	{
-		m_nVisibleRows = 1;		// never a listing that cannot show a row
-	}
 
 	/*
 	 * Centre the menu on the picture.
@@ -387,8 +368,9 @@ void CAtariMenu::Layout (void)
 		 * Centre the panel in the picture, and put it against the picture's
 		 * edge when it is too big to be centred.
 		 *
-		 * The margin used to be compared against MenuMarginX, which is an
-		 * absolute position rather than a margin: at 720p the picture is 960
+		 * The margin used to be compared against the panel's left margin,
+		 * which is an absolute position rather than a margin: at 720p the
+		 * picture is 960
 		 * wide, a 900-wide panel needs a 30-pixel margin, 30 is less than the
 		 * default 40, and the comparison fell through to "no margin at all" --
 		 * leaving the panel flush with the left edge of the picture and 30
@@ -405,24 +387,37 @@ void CAtariMenu::Layout (void)
 		 * that, and floored at zero so it cannot step off the left edge.
 		 */
 		int nMarginX = (int) nPictureLeft
-			     + ((int) nPictureWidth - (int) MenuPanelWidth) / 2;
+			     + ((int) nPictureWidth - (int) m_Layout.Viewport.Width) / 2;
 		if (nMarginX < 0)
 		{
 			nMarginX = 0;
 		}
-		MenuMarginX = (unsigned) nMarginX;
+		m_Layout.Viewport.X = (unsigned) nMarginX;
 
 		int nMarginY = (int) nPictureTop
-			     + ((int) nPictureHeight - (int) MenuPanelHeight) / 2;
+			     + ((int) nPictureHeight - (int) m_Layout.Viewport.Height) / 2;
 		if (nMarginY < 0)
 		{
 			nMarginY = 0;
 		}
-		MenuMarginY = (unsigned) nMarginY;
+		m_Layout.Viewport.Y = (unsigned) nMarginY;
 	}
 
-	m_FileManager.SetBounds (MenuMarginX, MenuMarginY, MenuPanelWidth,
-				 MenuPanelHeight);
+	/*
+	 * Keep the viewport-derived layout in step with any future change to the
+	 * viewport source.  Today only X/Y move here, but a full-screen OSD can
+	 * change Width/Height without touching the drawing code.
+	 */
+	m_nLabelColumn = m_Layout.Viewport.Width / 2;
+	unsigned nAvailable = m_Layout.Viewport.Height > m_nItemTop + m_nMessageOffset
+			    ? m_Layout.Viewport.Height - m_nItemTop - m_nMessageOffset : 0;
+	m_nVisibleRows = nAvailable / m_Layout.nRowPitch;
+	if (m_nVisibleRows == 0)
+	{
+		m_nVisibleRows = 1;
+	}
+
+	m_FileManager.SetViewport (m_Layout.Viewport);
 }
 
 void CAtariMenu::Toggle (void)
@@ -757,33 +752,6 @@ boolean CAtariMenu::IsItemSelected (unsigned nIndex) const
 	}
 
 	return !m_bBackSelected && nIndex == m_nSelected;
-}
-
-unsigned CAtariMenu::TextColumns (unsigned nPixels) const
-{
-	unsigned nCharWidth = m_pVideo != 0 ? m_pVideo->GetTextWidth () : 8;
-
-	if (nCharWidth == 0)
-	{
-		nCharWidth = 8;
-	}
-
-	return nPixels / nCharWidth;
-}
-
-void CAtariMenu::Truncate (char *pText, unsigned nMaxChars)
-{
-	if (pText == 0)
-	{
-		return;
-	}
-
-	unsigned nLength = strlen (pText);
-
-	if (nLength > nMaxChars)
-	{
-		pText[nMaxChars] = '\0';
-	}
 }
 
 boolean CAtariMenu::SamePath (const char *pA, const char *pB)
@@ -2708,10 +2676,10 @@ void CAtariMenu::DrawCassetteRewind (void)
 		  Current, m_RewindInput[0] != '\0' ? m_RewindInput : "-",
 		  m_RewindError[0] != '\0' ? m_RewindError
 					   : "Enter=accept  Esc=cancel");
-	Truncate (Text, TextColumns (MenuPanelWidth - 8));
+	OsdTruncateToWidth (m_pVideo, Text, m_Layout.Viewport.Width - 8);
 
-	m_pVideo->DrawText (MenuMarginX + 4,
-			    MenuMarginY + MenuPanelHeight - m_nMessageOffset,
+	m_pVideo->DrawText (m_Layout.Viewport.X + 4,
+			    m_Layout.Viewport.Y + m_Layout.Viewport.Height - m_nMessageOffset,
 			    ATARI_COLOR_WHITE, Text);
 }
 
@@ -3189,7 +3157,8 @@ void CAtariMenu::ScrollRuntimeLog (int nDelta)
 
 void CAtariMenu::ScrollRuntimeLogHorizontal (int nDelta)
 {
-	unsigned nColumns = TextColumns (MenuPanelWidth - 2 * MenuIndent);
+	unsigned nColumns = OsdTextColumns (m_pVideo,
+					    m_Layout.Viewport.Width - 2 * m_Layout.nInset);
 	unsigned nMaxLeft = m_nLogMaxLength > nColumns
 			  ? m_nLogMaxLength - nColumns : 0;
 
@@ -3214,17 +3183,17 @@ void CAtariMenu::DrawRuntimeLog (void)
 	DrawHeader (m_bLogTruncated ? "Runtime log (tail)" : "Runtime log");
 
 	unsigned nRows = RuntimeLogRows ();
-	unsigned nY = MenuMarginY + m_nItemTop;
+	unsigned nY = m_Layout.Viewport.Y + m_nItemTop;
 
 	if (m_pLogFile == 0)
 	{
-		m_pVideo->DrawText (MenuMarginX + MenuIndent, nY,
+		m_pVideo->DrawText (m_Layout.Viewport.X + m_Layout.nInset, nY,
 				    ATARI_COLOR_TITLE,
 				    "Cannot open runtimelog.txt");
 	}
 	else if (m_nLogLineCount == 0)
 	{
-		m_pVideo->DrawText (MenuMarginX + MenuIndent, nY,
+		m_pVideo->DrawText (m_Layout.Viewport.X + m_Layout.nInset, nY,
 				    ATARI_COLOR_TITLE, "Runtime log is empty");
 	}
 	else
@@ -3258,7 +3227,8 @@ void CAtariMenu::DrawRuntimeLog (void)
 			{
 				unsigned nLength = strlen (pLine);
 				unsigned nColumns =
-					TextColumns (MenuPanelWidth - 2 * MenuIndent);
+					OsdTextColumns (m_pVideo,
+							m_Layout.Viewport.Width - 2 * m_Layout.nInset);
 				unsigned nLeft = m_nLogLeft < nLength
 					       ? m_nLogLeft : nLength;
 
@@ -3312,16 +3282,16 @@ void CAtariMenu::DrawRuntimeLog (void)
 				}
 				Display[nOut] = '\0';
 
-				m_pVideo->DrawText (MenuMarginX + MenuIndent, nY,
+				m_pVideo->DrawText (m_Layout.Viewport.X + m_Layout.nInset, nY,
 						    ATARI_COLOR_GREY, Display);
 			}
 			else
 			{
-				m_pVideo->DrawText (MenuMarginX + MenuIndent, nY,
+				m_pVideo->DrawText (m_Layout.Viewport.X + m_Layout.nInset, nY,
 						    ATARI_COLOR_TITLE, "<read error>");
 			}
 
-			nY += m_nRowPitch;
+			nY += m_Layout.nRowPitch;
 		}
 	}
 
@@ -4377,29 +4347,30 @@ boolean CAtariMenu::HandleKey (int nKey, boolean bShift, boolean bControl)
 
 void CAtariMenu::DrawHeader (const char *pTitle)
 {
-	unsigned nPanelX = MenuMarginX;
-	unsigned nPanelY = MenuMarginY;
-	TMenuTheme Theme = ThemeFor (m_nActiveOsdTheme);
+	TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
+	TOsdBand Band = {
+		{ m_Layout.Viewport.X, m_Layout.Viewport.Y,
+		  m_Layout.Viewport.Width, m_Layout.nHeaderHeight },
+		m_Layout.nHeaderInset, Theme.Light, ATARI_COLOR_WHITE
+	};
 
-	m_pVideo->DrawRect (nPanelX, nPanelY, MenuPanelWidth, m_nHeaderHeight,
-			       Theme.Light);
-	m_pVideo->DrawText (nPanelX + MenuIndent,
-			    nPanelY + (m_nHeaderHeight - m_nLineHeight) / 2,
-			    ATARI_COLOR_WHITE, pTitle);
+	OsdDrawBand (m_pVideo, Band, &pTitle, 1);
 }
 
 void CAtariMenu::DrawFooter (const char *pHint, char cShortcut1,
 			     char cShortcut2, int nShortcutOffset1,
 			     int nShortcutOffset2)
 {
-	unsigned nPanelY = MenuMarginY + MenuPanelHeight - m_nFooterHeight;
-	TMenuTheme Theme = ThemeFor (m_nActiveOsdTheme);
+	unsigned nPanelY = m_Layout.Viewport.Y + m_Layout.Viewport.Height
+			 - m_Layout.nFooterHeight;
+	TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
+	TOsdBand Band = {
+		{ m_Layout.Viewport.X, nPanelY,
+		  m_Layout.Viewport.Width, m_Layout.nFooterHeight },
+		m_Layout.nInset, Theme.Light, ATARI_COLOR_WHITE
+	};
 
-	m_pVideo->DrawRect (MenuMarginX, nPanelY, MenuPanelWidth, m_nFooterHeight,
-			       Theme.Light);
-	m_pVideo->DrawText (MenuMarginX + MenuIndent,
-			    nPanelY + (m_nFooterHeight - m_nLineHeight) / 2,
-			    ATARI_COLOR_WHITE, pHint);
+	unsigned nY = OsdDrawBand (m_pVideo, Band, &pHint, 1);
 
 	if (cShortcut1 == 0 && cShortcut2 == 0)
 	{
@@ -4407,7 +4378,6 @@ void CAtariMenu::DrawFooter (const char *pHint, char cShortcut1,
 	}
 
 	unsigned nCharWidth = m_pVideo->GetTextWidth ();
-	unsigned nY = nPanelY + (m_nFooterHeight - m_nLineHeight) / 2;
 
 	for (unsigned i = 0; pHint[i] != '\0'; i++)
 	{
@@ -4430,7 +4400,7 @@ void CAtariMenu::DrawFooter (const char *pHint, char cShortcut1,
 
 		if (bInverse)
 		{
-			m_pVideo->DrawInverseChar (MenuMarginX + MenuIndent
+			m_pVideo->DrawInverseChar (m_Layout.Viewport.X + m_Layout.nInset
 						   + i * nCharWidth,
 						   nY, ATARI_COLOR_WHITE,
 						   Theme.Light, c);
@@ -4439,109 +4409,49 @@ void CAtariMenu::DrawFooter (const char *pHint, char cShortcut1,
 }
 
 void CAtariMenu::DrawItem (unsigned nY, boolean bSelected, const char *pLabel,
-			   const char *pValue, char cShortcut)
+			   const char *pValue, char cShortcut, boolean bClear)
 {
-	unsigned nPanelX = MenuMarginX;
-	unsigned nRowX = nPanelX + MenuIndent;
-	unsigned nRowWidth = MenuPanelWidth - MenuIndent * 2;
-	TMenuTheme Theme = ThemeFor (m_nActiveOsdTheme);
+	TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
 
-	if (bSelected)
-	{
-		m_pVideo->DrawRect (nPanelX + 4, nY - 2, MenuPanelWidth - 8,
-				    m_nRowPitch - 4, Theme.Light);
-	}
-
-	TAtariColor Color = bSelected ? ATARI_COLOR_WHITE : ATARI_COLOR_PANEL;
-	// Unselected text is drawn bright enough to read against the panel; the
-	// panel colour is too dark for body text, so use grey.
-	if (!bSelected)
-	{
-		Color = ATARI_COLOR_GREY;
-	}
-
-	/*
-	 * Draw a main-screen shortcut character inverted.  Unselected rows use the
-	 * panel/tint colour behind the glyph; selected rows use the light bar.
-	 */
-	unsigned nShortcut = strlen (pLabel);
-	if (cShortcut != 0)
-	{
-		for (unsigned i = 0; pLabel[i] != '\0'; i++)
-		{
-			char a = pLabel[i];
-			char b = cShortcut;
-
-			if (a >= 'a' && a <= 'z') a = (char) (a - 'a' + 'A');
-			if (b >= 'a' && b <= 'z') b = (char) (b - 'a' + 'A');
-
-			if (a == b)
-			{
-				nShortcut = i;
-				break;
-			}
-		}
-	}
-
-	if (nShortcut < strlen (pLabel) && nShortcut < MENU_TEXT_MAX)
-	{
-		char Prefix[MENU_TEXT_MAX];
-
-		if (nShortcut > 0)
-		{
-			memcpy (Prefix, pLabel, nShortcut);
-			Prefix[nShortcut] = '\0';
-			m_pVideo->DrawText (nRowX, nY, Color, Prefix);
-		}
-
-		unsigned nCharWidth = m_pVideo->GetTextWidth ();
-		unsigned nShortcutX = nRowX + nShortcut * nCharWidth;
-
-		m_pVideo->DrawInverseChar (nShortcutX, nY, Color,
-					   bSelected ? Theme.Light : Theme.Dark,
-					   pLabel[nShortcut]);
-
-		if (pLabel[nShortcut + 1] != '\0')
-		{
-			m_pVideo->DrawText (nShortcutX + nCharWidth, nY, Color,
-					    pLabel + nShortcut + 1);
-		}
-	}
-	else
-	{
-		m_pVideo->DrawText (nRowX, nY, Color, pLabel);
-	}
+	TOsdRow Row = {
+		{ m_Layout.Viewport.X, nY, m_Layout.Viewport.Width,
+		  m_Layout.nRowPitch },
+		m_Layout.nInset,
+		pLabel,
+		0,
+		0,
+		cShortcut,
+		bSelected ? ATARI_COLOR_WHITE : ATARI_COLOR_GREY,
+		bSelected ? Theme.Light : Theme.Dark,
+		Theme.Dark,
+		Theme.Light,
+		bClear,
+		bSelected
+	};
 
 	if (pValue != 0 && pValue[0] != '\0')
 	{
 		char Value[64];
 		CopyText (Value, pValue, sizeof Value);
-		Truncate (Value, TextColumns (MenuPanelWidth - MenuLabelColumn - 8));
+		OsdTruncateToWidth (m_pVideo, Value,
+				    m_Layout.Viewport.Width - m_nLabelColumn - 8);
 
-		m_pVideo->DrawText (nPanelX + MenuLabelColumn, nY, Color, Value);
+		Row.pValue = Value;
+		Row.ValueX = m_Layout.Viewport.X + m_nLabelColumn;
 	}
 
-	(void) nRowWidth;
+	OsdDrawRow (m_pVideo, Row);
 }
 
 #if RASPPI == 5
 void CAtariMenu::DrawRow (unsigned nRow, boolean bSelected)
 {
-	unsigned nY = MenuMarginY + m_nItemTop + nRow * m_nRowPitch;
-	TMenuTheme Theme = ThemeFor (m_nActiveOsdTheme);
+	unsigned nY = m_Layout.Viewport.Y + m_nItemTop + nRow * m_Layout.nRowPitch;
 	char cShortcut = (m_Screen == ScreenMain && nRow < MainItemCount)
 			? MainShortcuts[nRow] : 0;
 
-	/*
-	 * Static OSD uses an opaque panel.  Fill the row first so an old
-	 * selection bar and old text are removed before the new row is drawn.
-	 * This is the only background this incremental path is allowed to use;
-	 * a tinted background would be dimmed a second time.
-	 */
-	m_pVideo->DrawRect (MenuMarginX + 4, nY - 2, MenuPanelWidth - 8,
-			    m_nRowPitch - 4, Theme.Dark);
 	DrawItem (nY, bSelected, GetItemLabel (nRow), GetItemValue (nRow),
-		  cShortcut);
+		  cShortcut, TRUE);
 }
 
 boolean CAtariMenu::ConsumeSelectionMove (void)
@@ -4605,10 +4515,10 @@ void CAtariMenu::DrawStatusLine (void)
 		  RamName (m_pSettings->nRamKB),
 		  VideoName (m_pSettings->nVideoStandard));
 
-	Truncate (Text, TextColumns (MenuPanelWidth - 8));
+	OsdTruncateToWidth (m_pVideo, Text, m_Layout.Viewport.Width - 8);
 
-	m_pVideo->DrawText (MenuMarginX + 4,
-			    MenuMarginY + MenuPanelHeight - m_nStatusOffset,
+	m_pVideo->DrawText (m_Layout.Viewport.X + 4,
+			    m_Layout.Viewport.Y + m_Layout.Viewport.Height - m_nStatusOffset,
 			    ATARI_COLOR_TITLE, Text);
 }
 
@@ -4616,7 +4526,7 @@ void CAtariMenu::DrawMainScreen (void)
 {
 	DrawHeader (ATARI_OSD_TITLE);
 
-	unsigned nY = MenuMarginY + m_nItemTop;
+	unsigned nY = m_Layout.Viewport.Y + m_nItemTop;
 	unsigned nCount = GetItemCount ();
 
 	for (unsigned i = 0; i < nCount; i++)
@@ -4626,7 +4536,7 @@ void CAtariMenu::DrawMainScreen (void)
 
 		DrawItem (nY, IsItemSelected (i), GetItemLabel (i), GetItemValue (i),
 			  cShortcut);
-		nY += m_nRowPitch;
+		nY += m_Layout.nRowPitch;
 	}
 
 	if (m_Screen == ScreenMain)
@@ -4666,19 +4576,19 @@ void CAtariMenu::DrawBrowser (void)
 	// up arrow when it is shown.
 	CopyText (Title, m_BrowseDirectory, sizeof Title);
 
-	unsigned nTitleWidth = MenuPanelWidth - 2 * MenuIndent;
+	unsigned nTitleWidth = m_Layout.Viewport.Width - 2 * m_Layout.nInset;
 	if (bMoreAbove)
 	{
 		nTitleWidth -= m_pVideo->GetTextWidth (UpArrow);
 	}
 
-	Truncate (Title, TextColumns (nTitleWidth));
+	OsdTruncateToWidth (m_pVideo, Title, nTitleWidth);
 	DrawHeader (Title);
 
-	unsigned nY = MenuMarginY + m_nItemTop;
+	unsigned nY = m_Layout.Viewport.Y + m_nItemTop;
 
 	DrawItem (nY, m_bBrowserBackSelected, "..", "");
-	nY += m_nRowPitch;
+	nY += m_Layout.nRowPitch;
 
 	if (nCount == 0)
 	{
@@ -4697,7 +4607,7 @@ void CAtariMenu::DrawBrowser (void)
 					 : "No USB drive detected";
 			}
 
-			m_pVideo->DrawText (MenuMarginX + MenuIndent, nY,
+			m_pVideo->DrawText (m_Layout.Viewport.X + m_Layout.nInset, nY,
 					    ATARI_COLOR_TITLE, pMessage);
 		}
 	}
@@ -4726,11 +4636,12 @@ void CAtariMenu::DrawBrowser (void)
 				snprintf (Name, sizeof Name, "%s", pEntry != 0 ? pEntry : "");
 			}
 
-			Truncate (Name, TextColumns (MenuPanelWidth - 2 * MenuIndent));
+			OsdTruncateToWidth (m_pVideo, Name,
+					    m_Layout.Viewport.Width - 2 * m_Layout.nInset);
 
 			DrawItem (nY, !m_bBrowserBackSelected && nIndex == m_nBrowserSelected,
 				  Name, "");
-			nY += m_nRowPitch;
+			nY += m_Layout.nRowPitch;
 		}
 	}
 
@@ -4740,7 +4651,7 @@ void CAtariMenu::DrawBrowser (void)
 	{
 		char Filter[20];
 		CopyText (Filter, m_BrowseSearch, sizeof Filter);
-		Truncate (Filter, 16);
+		OsdTruncate (Filter, 16);
 
 		if (m_BrowseTarget == BrowseSnapshotErase)
 		{
@@ -4768,21 +4679,21 @@ void CAtariMenu::DrawBrowser (void)
 
 	DrawFooter (Footer);
 
-	unsigned nArrowX = MenuMarginX + MenuPanelWidth - MenuIndent
+	unsigned nArrowX = m_Layout.Viewport.X + m_Layout.Viewport.Width - m_Layout.nInset
 			 - m_pVideo->GetTextWidth (UpArrow);
 
 	if (bMoreAbove)
 	{
 		m_pVideo->DrawText (nArrowX,
-				    MenuMarginY + (m_nHeaderHeight - m_nLineHeight) / 2,
+				    m_Layout.Viewport.Y + (m_Layout.nHeaderHeight - m_Layout.nLineHeight) / 2,
 				    ATARI_COLOR_WHITE, UpArrow);
 	}
 
 	if (bMoreBelow)
 	{
 		m_pVideo->DrawText (nArrowX,
-				    MenuMarginY + MenuPanelHeight - m_nFooterHeight
-				    + (m_nFooterHeight - m_nLineHeight) / 2,
+				    m_Layout.Viewport.Y + m_Layout.Viewport.Height - m_Layout.nFooterHeight
+				    + (m_Layout.nFooterHeight - m_Layout.nLineHeight) / 2,
 				    ATARI_COLOR_WHITE, DownArrow);
 	}
 }
@@ -4796,8 +4707,8 @@ void CAtariMenu::Draw (void)
 
 	if (m_Screen == ScreenFileManager)
 	{
-		TMenuTheme Theme = ThemeFor (m_nActiveOsdTheme);
-		m_FileManager.SetTheme (Theme.Light, Theme.Dark);
+		TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
+		m_FileManager.SetTheme (Theme);
 		m_FileManager.Draw ();
 #if RASPPI == 5
 		m_bDrawnValid = FALSE;
@@ -4805,8 +4716,8 @@ void CAtariMenu::Draw (void)
 		return;
 	}
 
-	unsigned nPanelX = MenuMarginX;
-	unsigned nPanelY = MenuMarginY;
+	unsigned nPanelX = m_Layout.Viewport.X;
+	unsigned nPanelY = m_Layout.Viewport.Y;
 
 	/*
 	 * The panel's background.
@@ -4819,21 +4730,18 @@ void CAtariMenu::Draw (void)
 	 */
 	if (m_pSettings->bStaticOSD)
 	{
-		TMenuTheme Theme = ThemeFor (m_nActiveOsdTheme);
+		TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
 
-		m_pVideo->DrawRect (nPanelX, nPanelY, MenuPanelWidth, MenuPanelHeight,
+		m_pVideo->DrawRect (nPanelX, nPanelY, m_Layout.Viewport.Width, m_Layout.Viewport.Height,
 				    Theme.Dark);
 	}
 	else
 	{
-		TMenuTheme Theme = ThemeFor (m_nActiveOsdTheme);
+		TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
 
-		m_pVideo->TintRect (nPanelX, nPanelY, MenuPanelWidth, MenuPanelHeight,
+		m_pVideo->TintRect (nPanelX, nPanelY, m_Layout.Viewport.Width, m_Layout.Viewport.Height,
 				    Theme.Dark, MENU_TINT_PERCENT);
 	}
-
-	m_pVideo->DrawRectOutline (nPanelX, nPanelY, MenuPanelWidth, MenuPanelHeight,
-				   ATARI_COLOR_WHITE);
 
 	if (m_Screen == ScreenBrowse)
 	{
@@ -4864,10 +4772,10 @@ void CAtariMenu::Draw (void)
 	{
 		char Message[sizeof m_Message];
 		CopyText (Message, m_Message, sizeof Message);
-		Truncate (Message, TextColumns (MenuPanelWidth - 8));
+		OsdTruncateToWidth (m_pVideo, Message, m_Layout.Viewport.Width - 8);
 
-		m_pVideo->DrawText (MenuMarginX + 4,
-				    MenuMarginY + MenuPanelHeight - m_nMessageOffset,
+		m_pVideo->DrawText (m_Layout.Viewport.X + 4,
+				    m_Layout.Viewport.Y + m_Layout.Viewport.Height - m_nMessageOffset,
 				    ATARI_COLOR_WHITE, Message);
 		m_nMessageFrames--;
 	}

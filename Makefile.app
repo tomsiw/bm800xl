@@ -84,6 +84,7 @@ MODULE_SRCS := \
 	src/input/keyboard_joystick.cpp \
 	src/audio/audio_out.cpp \
 	src/osd/osd_menu.cpp \
+	src/osd/osd_chrome.cpp \
 	src/osd/file_manager.cpp \
 	src/storage/atr_disk.cpp \
 	src/storage/atr_create.cpp \

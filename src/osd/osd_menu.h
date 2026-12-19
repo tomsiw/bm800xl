@@ -33,6 +33,7 @@
 #include "storage.h"
 #include "update/updater.h"
 #include "video_out.h"
+#include "osd_chrome.h"
 
 // The menu needs to be able to apply the settings it edits, and to ask for a
 // reset.  The kernel implements this; the menu deliberately knows nothing about
@@ -491,7 +492,8 @@ private:
 			 char cShortcut2 = 0, int nShortcutOffset1 = -1,
 			 int nShortcutOffset2 = -1);
 	void DrawItem (unsigned nY, boolean bSelected, const char *pLabel,
-		       const char *pValue, char cShortcut = 0);
+		       const char *pValue, char cShortcut = 0,
+		       boolean bClear = FALSE);
 #if RASPPI == 5
 	void DrawRow (unsigned nRow, boolean bSelected);
 #endif
@@ -508,15 +510,6 @@ private:
 	 */
 	boolean HasBackItem (void) const;
 	boolean IsItemSelected (unsigned nIndex) const;
-
-	/*
-	 * How many characters of the current font fit in PIXELS, and a cut-down
-	 * copy of a string to that many characters.  File names and paths have no
-	 * length limit; the panel does, and text drawn past its edge lands on the
-	 * picture instead of in the panel.
-	 */
-	unsigned TextColumns (unsigned nPixels) const;
-	static void Truncate (char *pText, unsigned nMaxChars);
 
 	/*
 	 * Is PATH inside the user volume's tree?
@@ -654,10 +647,8 @@ private:
 	 * text crowding its bands, so they are computed from the line height
 	 * instead: the OSD follows whatever font it is given.
 	 */
-	unsigned m_nLineHeight;
-	unsigned m_nRowPitch;
-	unsigned m_nHeaderHeight;
-	unsigned m_nFooterHeight;
+	TOsdLayout m_Layout;
+	unsigned m_nLabelColumn;	// x offset of the value column
 	unsigned m_nItemTop;		// first item row, below the header
 	unsigned m_nStatusOffset;	// status line, above the bottom edge
 	unsigned m_nMessageOffset;	// message line, above the status line
