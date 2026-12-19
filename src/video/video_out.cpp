@@ -84,6 +84,13 @@ CAtariVideoOut::CAtariVideoOut (void)
 	m_bDoubleBuffered (FALSE),
 	m_bFrontIsFirst (FALSE),
 	m_bMarginsCleared (FALSE),
+	m_bFillTint (FALSE),
+	m_nFillTintX (0),
+	m_nFillTintY (0),
+	m_nFillTintWidth (0),
+	m_nFillTintHeight (0),
+	m_FillTintColor (0),
+	m_nFillTintPercent (0),
 	m_pFont (&Font8x16)
 {
 }
@@ -683,7 +690,42 @@ u16 *CAtariVideoOut::FrontBuffer (void) const
 	return pBuffer;
 }
 
-void CAtariVideoOut::FillScreen (const u8 *pScreen, const u32 *pPalette)
+void CAtariVideoOut::SetFillTint (unsigned nX, unsigned nY, unsigned nWidth,
+				  unsigned nHeight, TAtariColor Color,
+				  unsigned nPercent)
+{
+	if (nX >= m_nWidth || nY >= m_nHeight || nWidth == 0 || nHeight == 0)
+	{
+		m_bFillTint = FALSE;
+		return;
+	}
+	if (nX + nWidth > m_nWidth)
+	{
+		nWidth = m_nWidth - nX;
+	}
+	if (nY + nHeight > m_nHeight)
+	{
+		nHeight = m_nHeight - nY;
+	}
+	if (nPercent > 100)
+	{
+		nPercent = 100;
+	}
+
+	m_bFillTint = TRUE;
+	m_nFillTintX = nX;
+	m_nFillTintY = nY;
+	m_nFillTintWidth = nWidth;
+	m_nFillTintHeight = nHeight;
+	m_FillTintColor = Color;
+	m_nFillTintPercent = nPercent;
+}
+
+template <boolean bWithTint>
+void CAtariVideoOut::FillScreenImpl (const u8 *pScreen, const u32 *pPalette,
+				     unsigned nTintX, unsigned nTintY,
+				     unsigned nTintWidth, unsigned nTintHeight,
+				     TAtariColor TintColor, unsigned nTintPercent)
 {
 	assert (m_bInitialized);
 	assert (pScreen != 0);
@@ -767,6 +809,86 @@ void CAtariVideoOut::FillScreen (const u8 *pScreen, const u32 *pPalette)
 	}
 
 	/*
+	 * Fused transparent-background tint.
+	 *
+	 * STATIC_OSD=0 used to finish FillScreen() and then call TintRect() over
+	 * the entire panel, reading and rewriting every panel pixel.  The tint is
+	 * a per-colour transform, so build tinted palette variants here instead
+	 * and let the normal scaler write those colours directly in the panel's
+	 * rectangle.  This removes one full read-modify-write pass on every
+	 * transparent OSD redraw.
+	 */
+	u16 Palette565Tint[256];
+	u16 Palette565DimTint[256];
+	boolean bTint = bWithTint
+		     && nTintPercent > 0
+		     && nTintWidth > 0 && nTintHeight > 0
+		     && nTintY < m_nDestTop + m_nDestHeight
+		     && nTintY + nTintHeight > m_nDestTop;
+	unsigned nTintLeft = 0;
+	unsigned nTintRight = 0;
+
+	if (bTint)
+	{
+		const int nLeft = (int) nTintX - (int) m_nDestLeft;
+		const int nRight = (int) (nTintX + nTintWidth)
+				 - (int) m_nDestLeft;
+
+		if (nRight <= 0 || nLeft >= (int) m_nColumnMapSize)
+		{
+			bTint = FALSE;
+		}
+		else
+		{
+			nTintLeft = nLeft > 0 ? (unsigned) nLeft : 0;
+			nTintRight = nRight < (int) m_nColumnMapSize
+				   ? (unsigned) nRight : m_nColumnMapSize;
+		}
+	}
+
+	if (bTint)
+	{
+		const unsigned nKeep = 100 - nTintPercent;
+		const unsigned nTargetR = (TintColor >> 11) & 0x1f;
+		const unsigned nTargetG = (TintColor >>  5) & 0x3f;
+		const unsigned nTargetB = TintColor        & 0x1f;
+		const unsigned nTargetR5 = nTargetR * nTintPercent / 100;
+		const unsigned nTargetG6 = nTargetG * nTintPercent / 100;
+		const unsigned nTargetB5 = nTargetB * nTintPercent / 100;
+
+		for (unsigned nIndex = 0; nIndex < 256; nIndex++)
+		{
+			const u16 nColour = Palette565[nIndex];
+			const unsigned nR = ((nColour >> 11) & 0x1f) * nKeep / 100
+					  + nTargetR5;
+			const unsigned nG = ((nColour >>  5) & 0x3f) * nKeep / 100
+					  + nTargetG6;
+			const unsigned nB = ( nColour        & 0x1f) * nKeep / 100
+					  + nTargetB5;
+
+			Palette565Tint[nIndex] = (u16) ((nR << 11)
+						      | (nG << 5) | nB);
+		}
+
+		if (m_bScanlines)
+		{
+			for (unsigned nIndex = 0; nIndex < 256; nIndex++)
+			{
+				const u16 nColour = Palette565Dim[nIndex];
+				const unsigned nR = ((nColour >> 11) & 0x1f) * nKeep / 100
+						  + nTargetR5;
+				const unsigned nG = ((nColour >>  5) & 0x3f) * nKeep / 100
+						  + nTargetG6;
+				const unsigned nB = ( nColour        & 0x1f) * nKeep / 100
+						  + nTargetB5;
+
+				Palette565DimTint[nIndex] =
+					(u16) ((nR << 11) | (nG << 5) | nB);
+			}
+		}
+	}
+
+	/*
 	 * Scale the picture.
 	 *
 	 * The source is walked once per source row, not once per destination pixel.
@@ -789,6 +911,7 @@ void CAtariVideoOut::FillScreen (const u8 *pScreen, const u32 *pPalette)
 	 * same row.
 	 */
 	static u16 s_RowBuffer[MaxDestinationWidth];
+	static u16 s_RowBufferDimTint[MaxDestinationWidth];
 
 	/*
 	 * Where the scanline pattern has got to: rows into the current block, and
@@ -885,6 +1008,8 @@ void CAtariVideoOut::FillScreen (const u8 *pScreen, const u32 *pPalette)
 			// A run that straddles a boundary: build both rows in one pass.
 			u16 *pLit = s_RowBuffer;
 			u16 *pDim = s_RowBufferDim;
+			u16 *pLitTint = bTint ? s_DimRow : 0;
+			u16 *pDimTint = bTint ? s_RowBufferDimTint : 0;
 
 			for (unsigned nCol = 0; nCol < m_nColumnRuns; nCol++)
 			{
@@ -893,69 +1018,133 @@ void CAtariVideoOut::FillScreen (const u8 *pScreen, const u32 *pPalette)
 				const u16 nLit = Palette565[nSource];
 				const u16 nDim = Palette565Dim[nSource];
 				const unsigned nRun = m_ColumnRunLength[nCol];
+				const u16 nLitTint = bTint
+						   ? Palette565Tint[nSource] : 0;
+				const u16 nDimTint = bTint
+						   ? Palette565DimTint[nSource] : 0;
 
 				for (unsigned k = 0; k < nRun; k++)
 				{
 					pLit[k] = nLit;
 					pDim[k] = nDim;
+					if (bTint)
+					{
+						pLitTint[k] = nLitTint;
+						pDimTint[k] = nDimTint;
+					}
 				}
 
 				pLit += nRun;
 				pDim += nRun;
+				if (bTint)
+				{
+					pLitTint += nRun;
+					pDimTint += nRun;
+				}
 			}
 		}
 		else if (bNeedDim)
 		{
 			// Every row in the run is dark: the lit row is not built at all.
 			u16 *pDim = s_RowBufferDim;
+			u16 *pDimTint = bTint ? s_RowBufferDimTint : 0;
 
 			for (unsigned nCol = 0; nCol < m_nColumnRuns; nCol++)
 			{
-				const u16 nDim = Palette565Dim[
-					pSource[ScreenXOrigin
-						+ m_ColumnRunSource[nCol]]];
+				const unsigned nSource = pSource[ScreenXOrigin
+								+ m_ColumnRunSource[nCol]];
+				const u16 nDim = Palette565Dim[nSource];
+				const u16 nDimTint = bTint
+						   ? Palette565DimTint[nSource] : 0;
 				const unsigned nRun = m_ColumnRunLength[nCol];
 
 				for (unsigned k = 0; k < nRun; k++)
 				{
 					pDim[k] = nDim;
+					if (bTint)
+					{
+						pDimTint[k] = nDimTint;
+					}
 				}
 
 				pDim += nRun;
+				if (bTint)
+				{
+					pDimTint += nRun;
+				}
 			}
 		}
 		else
 		{
 			// No scanlines, or every row in this run is lit.
 			u16 *pLit = s_RowBuffer;
+			u16 *pLitTint = bTint ? s_DimRow : 0;
 
 			for (unsigned nCol = 0; nCol < m_nColumnRuns; nCol++)
 			{
-				const u16 nLit = Palette565[
-					pSource[ScreenXOrigin
-						+ m_ColumnRunSource[nCol]]];
+				const unsigned nSource = pSource[ScreenXOrigin
+								+ m_ColumnRunSource[nCol]];
+				const u16 nLit = Palette565[nSource];
+				const u16 nLitTint = bTint
+						   ? Palette565Tint[nSource] : 0;
 				const unsigned nRun = m_ColumnRunLength[nCol];
 
 				for (unsigned k = 0; k < nRun; k++)
 				{
 					pLit[k] = nLit;
+					if (bTint)
+					{
+						pLitTint[k] = nLitTint;
+					}
 				}
 
 				pLit += nRun;
+				if (bTint)
+				{
+					pLitTint += nRun;
+				}
 			}
 		}
 
 		for (unsigned nRowIndex = 0; nRowIndex < nRunRows; nRowIndex++)
 		{
+			const unsigned nDestY = m_nDestTop + m_RowRunFirst[nRow]
+					      + nRowIndex;
 			u16 *pRow = pFrame
-				  + (uintptr) (m_nDestTop + m_RowRunFirst[nRow]
-						+ nRowIndex) * m_nPitchPixels
+				  + (uintptr) nDestY * m_nPitchPixels
 				  + m_nDestLeft;
 
-			memcpy (pRow,
-				(m_bScanlines && bDark[nRowIndex])
-					? s_RowBufferDim : s_RowBuffer,
-				m_nColumnMapSize * sizeof (u16));
+			const boolean bDarkRow = m_bScanlines && bDark[nRowIndex];
+			const u16 *pBaseRow = bDarkRow
+					    ? s_RowBufferDim : s_RowBuffer;
+
+			if (   bTint
+			    && nDestY >= nTintY
+			    && nDestY < nTintY + nTintHeight)
+			{
+				const u16 *pTintRow = bDarkRow
+						    ? s_RowBufferDimTint : s_DimRow;
+
+				if (nTintLeft > 0)
+				{
+					memcpy (pRow, pBaseRow,
+						nTintLeft * sizeof (u16));
+				}
+				memcpy (pRow + nTintLeft, pTintRow + nTintLeft,
+					(nTintRight - nTintLeft) * sizeof (u16));
+				if (nTintRight < m_nColumnMapSize)
+				{
+					memcpy (pRow + nTintRight,
+						pBaseRow + nTintRight,
+						(m_nColumnMapSize - nTintRight)
+							* sizeof (u16));
+				}
+			}
+			else
+			{
+				memcpy (pRow, pBaseRow,
+					m_nColumnMapSize * sizeof (u16));
+			}
 
 			if (m_bScanlines)
 			{
@@ -966,6 +1155,34 @@ void CAtariVideoOut::FillScreen (const u8 *pScreen, const u32 *pPalette)
 				}
 			}
 		}
+	}
+
+	if (bWithTint && !bStage)
+	{
+		TintRect (nTintX, nTintY, nTintWidth, nTintHeight,
+			  TintColor, nTintPercent);
+	}
+}
+
+void CAtariVideoOut::FillScreen (const u8 *pScreen, const u32 *pPalette)
+{
+	if (m_bFillTint)
+	{
+		const unsigned nTintX = m_nFillTintX;
+		const unsigned nTintY = m_nFillTintY;
+		const unsigned nTintWidth = m_nFillTintWidth;
+		const unsigned nTintHeight = m_nFillTintHeight;
+		const TAtariColor TintColor = m_FillTintColor;
+		const unsigned nTintPercent = m_nFillTintPercent;
+		m_bFillTint = FALSE;
+
+		FillScreenImpl<TRUE> (pScreen, pPalette, nTintX, nTintY,
+				      nTintWidth, nTintHeight, TintColor,
+				      nTintPercent);
+	}
+	else
+	{
+		FillScreenImpl<FALSE> (pScreen, pPalette, 0, 0, 0, 0, 0, 0);
 	}
 }
 

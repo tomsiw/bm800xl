@@ -228,6 +228,7 @@ CAtariMenu::CAtariMenu (void)
 	m_pHost (0),
 	m_pSettings (0),
 	m_bOpen (FALSE),
+	m_bTransparentBackgroundPrepared (FALSE),
 	m_nActiveOsdTheme (AtariOsdThemeBlue),
 	m_nRandomState (0),
 	m_Screen (ScreenMain),
@@ -314,25 +315,24 @@ void CAtariMenu::Initialize (CAtariVideoOut *pVideo, CAtariStorage *pStorage,
 	}
 
 	/*
-	 * The font decides the vertical rhythm: one line plus a gap is a row, the
-	 * header and footer bands hold a line with room around it, and the status
-	 * and message lines sit above the footer.  Deriving these from the line
-	 * height is what lets the OSD use a different font -- Circle's 8x8 instead
-	 * of 8x16 -- without the panel looking empty or the text overlapping.
+	 * The font variant selects the whole OSD variant.  The base measurements
+	 * below are for the 16x16 AtariFont at 900x480; every pixel dimension is
+	 * scaled by the same factor, preserving the grid of rows and columns while
+	 * making the panel proportional to the display.
 	 */
 	unsigned nLine = pVideo != 0 ? pVideo->GetTextHeight () : 16;
 
-	m_Layout.Viewport.Width  = InitialOsdWidth;
-	m_Layout.Viewport.Height = InitialOsdHeight;
-	m_Layout.nInset          = 16;
-	m_Layout.nHeaderInset    = 16;
+	m_Layout.Viewport.Width  = OsdScalePixels (900, nLine);
+	m_Layout.Viewport.Height = OsdScalePixels (480, nLine);
+	m_Layout.nInset          = OsdScalePixels (16, nLine);
+	m_Layout.nHeaderInset    = OsdScalePixels (16, nLine);
 	m_Layout.nLineHeight    = nLine;
-	m_Layout.nRowPitch      = nLine + 8;
-	m_Layout.nHeaderHeight  = nLine + 18;
-	m_Layout.nFooterHeight  = nLine + 16;
-	m_nItemTop       = m_Layout.nHeaderHeight + 8;
-	m_nStatusOffset  = m_Layout.nFooterHeight + 16;
-	m_nMessageOffset = m_nStatusOffset + 14;
+	m_Layout.nRowPitch      = OsdScalePixels (24, nLine);
+	m_Layout.nHeaderHeight  = OsdScalePixels (34, nLine);
+	m_Layout.nFooterHeight  = OsdScalePixels (32, nLine);
+	m_nItemTop       = OsdScalePixels (42, nLine);
+	m_nStatusOffset  = OsdScalePixels (48, nLine);
+	m_nMessageOffset = OsdScalePixels (62, nLine);
 
 	/*
 	 * Centre the menu on the picture.
@@ -2676,9 +2676,12 @@ void CAtariMenu::DrawCassetteRewind (void)
 		  Current, m_RewindInput[0] != '\0' ? m_RewindInput : "-",
 		  m_RewindError[0] != '\0' ? m_RewindError
 					   : "Enter=accept  Esc=cancel");
-	OsdTruncateToWidth (m_pVideo, Text, m_Layout.Viewport.Width - 8);
+	OsdTruncateToWidth (m_pVideo, Text,
+			    m_Layout.Viewport.Width
+			    - OsdScalePixels (8, m_Layout.nLineHeight));
 
-	m_pVideo->DrawText (m_Layout.Viewport.X + 4,
+	m_pVideo->DrawText (m_Layout.Viewport.X
+			    + OsdScalePixels (4, m_Layout.nLineHeight),
 			    m_Layout.Viewport.Y + m_Layout.Viewport.Height - m_nMessageOffset,
 			    ATARI_COLOR_WHITE, Text);
 }
@@ -4417,6 +4420,7 @@ void CAtariMenu::DrawItem (unsigned nY, boolean bSelected, const char *pLabel,
 		{ m_Layout.Viewport.X, nY, m_Layout.Viewport.Width,
 		  m_Layout.nRowPitch },
 		m_Layout.nInset,
+		OsdScalePixels (4, m_Layout.nLineHeight),
 		pLabel,
 		0,
 		0,
@@ -4434,7 +4438,8 @@ void CAtariMenu::DrawItem (unsigned nY, boolean bSelected, const char *pLabel,
 		char Value[64];
 		CopyText (Value, pValue, sizeof Value);
 		OsdTruncateToWidth (m_pVideo, Value,
-				    m_Layout.Viewport.Width - m_nLabelColumn - 8);
+				    m_Layout.Viewport.Width - m_nLabelColumn
+				    - OsdScalePixels (8, m_Layout.nLineHeight));
 
 		Row.pValue = Value;
 		Row.ValueX = m_Layout.Viewport.X + m_nLabelColumn;
@@ -4515,9 +4520,12 @@ void CAtariMenu::DrawStatusLine (void)
 		  RamName (m_pSettings->nRamKB),
 		  VideoName (m_pSettings->nVideoStandard));
 
-	OsdTruncateToWidth (m_pVideo, Text, m_Layout.Viewport.Width - 8);
+	OsdTruncateToWidth (m_pVideo, Text,
+			    m_Layout.Viewport.Width
+			    - OsdScalePixels (8, m_Layout.nLineHeight));
 
-	m_pVideo->DrawText (m_Layout.Viewport.X + 4,
+	m_pVideo->DrawText (m_Layout.Viewport.X
+			    + OsdScalePixels (4, m_Layout.nLineHeight),
 			    m_Layout.Viewport.Y + m_Layout.Viewport.Height - m_nStatusOffset,
 			    ATARI_COLOR_TITLE, Text);
 }
@@ -4698,6 +4706,23 @@ void CAtariMenu::DrawBrowser (void)
 	}
 }
 
+void CAtariMenu::PrepareTransparentBackground (void)
+{
+	m_bTransparentBackgroundPrepared = FALSE;
+
+	if (!m_bOpen || m_pVideo == 0 || m_pSettings == 0
+	    || m_Screen == ScreenFileManager || m_pSettings->bStaticOSD)
+	{
+		return;
+	}
+
+	TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
+	m_pVideo->SetFillTint (m_Layout.Viewport.X, m_Layout.Viewport.Y,
+			       m_Layout.Viewport.Width, m_Layout.Viewport.Height,
+			       Theme.Dark, MENU_TINT_PERCENT);
+	m_bTransparentBackgroundPrepared = TRUE;
+}
+
 void CAtariMenu::Draw (void)
 {
 	if (!m_bOpen || m_pVideo == 0 || m_pSettings == 0)
@@ -4718,6 +4743,8 @@ void CAtariMenu::Draw (void)
 
 	unsigned nPanelX = m_Layout.Viewport.X;
 	unsigned nPanelY = m_Layout.Viewport.Y;
+	const boolean bBackgroundPrepared = m_bTransparentBackgroundPrepared;
+	m_bTransparentBackgroundPrepared = FALSE;
 
 	/*
 	 * The panel's background.
@@ -4737,10 +4764,15 @@ void CAtariMenu::Draw (void)
 	}
 	else
 	{
-		TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
+		if (!bBackgroundPrepared)
+		{
+			TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
 
-		m_pVideo->TintRect (nPanelX, nPanelY, m_Layout.Viewport.Width, m_Layout.Viewport.Height,
-				    Theme.Dark, MENU_TINT_PERCENT);
+			m_pVideo->TintRect (nPanelX, nPanelY,
+					    m_Layout.Viewport.Width,
+					    m_Layout.Viewport.Height,
+					    Theme.Dark, MENU_TINT_PERCENT);
+		}
 	}
 
 	if (m_Screen == ScreenBrowse)
@@ -4772,9 +4804,12 @@ void CAtariMenu::Draw (void)
 	{
 		char Message[sizeof m_Message];
 		CopyText (Message, m_Message, sizeof Message);
-		OsdTruncateToWidth (m_pVideo, Message, m_Layout.Viewport.Width - 8);
+		OsdTruncateToWidth (m_pVideo, Message,
+				    m_Layout.Viewport.Width
+				    - OsdScalePixels (8, m_Layout.nLineHeight));
 
-		m_pVideo->DrawText (m_Layout.Viewport.X + 4,
+		m_pVideo->DrawText (m_Layout.Viewport.X
+				    + OsdScalePixels (4, m_Layout.nLineHeight),
 				    m_Layout.Viewport.Y + m_Layout.Viewport.Height - m_nMessageOffset,
 				    ATARI_COLOR_WHITE, Message);
 		m_nMessageFrames--;

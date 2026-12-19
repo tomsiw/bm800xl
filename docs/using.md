@@ -8,7 +8,7 @@ Escape from the main screen, to close it.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.1.2                                               │
+│ BM800XL v1.1.6                                               │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -92,11 +92,11 @@ it and perform the action. F12 opens and closes the menu.
 The picture keeps running behind the menu, dimmed, so you can see what you are
 changing.
 
-The menu is drawn in the Atari's own character set, the 8x8 glyphs doubled to
-16x16 — compiled into the emulator as data, so it looks the same whatever OS
-image is loaded. The row spacing and the number of rows are derived from the
-font rather than fixed, which is what lets the same code use a larger or smaller
-one.
+The menu is drawn in the Atari's own character set, generated from compiled-in
+8x8 glyphs, so it looks the same whatever OS image is loaded. The same row
+and column grid is kept at every resolution. The glyph size and all layout
+dimensions scale together: 16x16 for 720p and 1024x768, 24x24 for 1080p, and a
+32x32 variant at higher-resolution displays when it fits.
 
 While the menu is open the sound is silenced. Only the output is muted: the
 emulated machine keeps running and keeps producing samples, so a tune or a

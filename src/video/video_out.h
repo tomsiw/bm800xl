@@ -143,6 +143,14 @@ public:
 	///	  has also been drawn.
 	void FillScreen (const u8 *pScreen, const u32 *pPalette);
 
+	/*
+	 * Applies a one-shot blend to the next FillScreen() instead of requiring a
+	 * separate read-modify-write pass over the framebuffer.  The rectangle is
+	 * in framebuffer coordinates.  The tint state is consumed by FillScreen().
+	 */
+	void SetFillTint (unsigned nX, unsigned nY, unsigned nWidth,
+			  unsigned nHeight, TAtariColor Color, unsigned nPercent);
+
 	/// Makes the frame being drawn the visible one.
 	/// \note With double buffering this is a window-offset change and costs
 	///	  nothing.  Without it, the picture is already visible and this
@@ -246,6 +254,16 @@ private:
 	u16 *BackBuffer (void) const;
 	u16 *FrontBuffer (void) const;
 
+	/*
+	 * FillScreen specialization: the normal path is selected at compile time,
+	 * so non-OSD frames carry none of the transparent-OSD tint branches.
+	 */
+	template <boolean bWithTint>
+	void FillScreenImpl (const u8 *pScreen, const u32 *pPalette,
+			     unsigned nTintX, unsigned nTintY,
+			     unsigned nTintWidth, unsigned nTintHeight,
+			     TAtariColor TintColor, unsigned nTintPercent);
+
 	void PutPixel (unsigned nX, unsigned nY, TAtariColor Color);
 
 private:
@@ -339,6 +357,15 @@ private:
 	 * clears them immediately.
 	 */
 	boolean m_bMarginsCleared;
+
+	/* One-shot FillScreen tint; see SetFillTint(). */
+	boolean		m_bFillTint;
+	unsigned	m_nFillTintX;
+	unsigned	m_nFillTintY;
+	unsigned	m_nFillTintWidth;
+	unsigned	m_nFillTintHeight;
+	TAtariColor	m_FillTintColor;
+	unsigned	m_nFillTintPercent;
 
 	// The font all text is drawn with; see SetFont().
 	const TFont *m_pFont;

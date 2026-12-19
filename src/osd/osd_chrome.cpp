@@ -40,6 +40,16 @@ void OsdTruncate (char *pText, unsigned nMaxChars)
 	}
 }
 
+unsigned OsdScalePixels (unsigned nPixels, unsigned nLineHeight)
+{
+	if (nLineHeight == 0)
+	{
+		return nPixels;
+	}
+
+	return nPixels * nLineHeight / 16;
+}
+
 unsigned OsdDrawBand (CAtariVideoOut *pVideo, const TOsdBand &Band,
 		      const char *const *ppLines, unsigned nLines)
 {
@@ -79,10 +89,12 @@ void OsdDrawRow (CAtariVideoOut *pVideo, const TOsdRow &Row)
 		return;
 	}
 
-	unsigned nBarX = Row.Row.X + 4;
-	unsigned nBarY = Row.Row.Y - 2;
-	unsigned nBarWidth = Row.Row.Width > 8 ? Row.Row.Width - 8 : 0;
-	unsigned nBarHeight = Row.Row.Height > 4 ? Row.Row.Height - 4 : 0;
+	unsigned nBarX = Row.Row.X + Row.BarMargin;
+	unsigned nBarY = Row.Row.Y - Row.BarMargin / 2;
+	unsigned nBarWidth = Row.Row.Width > Row.BarMargin * 2
+			   ? Row.Row.Width - Row.BarMargin * 2 : 0;
+	unsigned nBarHeight = Row.Row.Height > Row.BarMargin
+			    ? Row.Row.Height - Row.BarMargin : 0;
 
 	if (Row.bClear)
 	{

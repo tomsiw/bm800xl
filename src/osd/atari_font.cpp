@@ -331,3 +331,155 @@ const TFont AtariFont =
 	0x7F,			// last_char
 	s_Glyphs
 };
+
+namespace
+{
+
+const unsigned AtariGlyphFirst = 0x1E;
+const unsigned AtariGlyphCount = 98;	// 0x1E..0x7F
+const unsigned AtariGlyphMaxScale = 4;
+
+/*
+ * Heap backing for the generated larger variants.  The widest supported
+ * variant is 32x32 (stride 4 bytes), which CCharGenerator supports directly.
+ * The 16x16 AtariFont above remains the scale-2 variant and needs no heap.
+ */
+u8 *s_pLargeGlyphs = 0;
+unsigned s_nLargeGlyphCapacity = 0;
+TFont s_LargeFont;
+unsigned s_nLargeGlyphScale = 0;
+
+/*
+ * Recover the original 8x8 row from the stored 16x16 row.  Apart from the two
+ * arrow glyphs, the 16x16 data is an exact 2x pixel expansion: every other row
+ * and the most significant bit of every two-bit group are the source bits.
+ */
+u8 SourceGlyphRow (unsigned nGlyph, unsigned nRow)
+{
+	u16 nLine = s_Glyphs[nGlyph * 16 + nRow * 2];
+	u8 nResult = 0;
+
+	for (unsigned nBit = 0; nBit < 8; nBit++)
+	{
+		nResult = (u8) ((nResult << 1)
+			       | ((nLine >> (15 - nBit * 2)) & 1));
+	}
+
+	return nResult;
+}
+
+boolean GenerateLargeGlyphs (unsigned nScale)
+{
+	const unsigned nWidth = 8 * nScale;
+	const unsigned nHeight = nWidth;
+	const unsigned nStride = nScale;	// width bits / 8
+	const size_t nBytes = (size_t) AtariGlyphCount * nHeight * nStride;
+
+	if (nBytes > s_nLargeGlyphCapacity)
+	{
+		delete [] s_pLargeGlyphs;
+		s_pLargeGlyphs = new u8[nBytes];
+		s_nLargeGlyphCapacity = 0;
+		if (s_pLargeGlyphs == 0)
+		{
+			return FALSE;
+		}
+		s_nLargeGlyphCapacity = (unsigned) nBytes;
+	}
+
+	for (unsigned nGlyph = 0; nGlyph < AtariGlyphCount; nGlyph++)
+	{
+		for (unsigned nY = 0; nY < nHeight; nY++)
+		{
+			u32 nLine = 0;
+
+			if (nGlyph < 2)		// 0x1E and 0x1F: smooth 16x16 arrows
+			{
+				unsigned nSourceY = nY * 16 / nHeight;
+				u16 nSourceLine = s_Glyphs[nGlyph * 16 + nSourceY];
+
+				for (unsigned nX = 0; nX < nWidth; nX++)
+				{
+					unsigned nSourceX = nX * 16 / nWidth;
+					if (nSourceLine & (1 << (15 - nSourceX)))
+					{
+						nLine |= 1u << (nWidth - 1 - nX);
+					}
+				}
+			}
+			else
+			{
+				u8 nSourceLine = SourceGlyphRow (nGlyph, nY / nScale);
+
+				for (unsigned nSourceX = 0; nSourceX < 8; nSourceX++)
+				{
+					if (!(nSourceLine & (1 << (7 - nSourceX))))
+					{
+						continue;
+					}
+
+					unsigned nFirstX = nSourceX * nScale;
+					for (unsigned nPixel = 0; nPixel < nScale; nPixel++)
+					{
+						nLine |= 1u << (nWidth - 1
+							       - nFirstX - nPixel);
+					}
+				}
+			}
+
+			u8 *pDest = s_pLargeGlyphs
+				  + (nGlyph * nHeight + nY) * nStride;
+			for (unsigned nByte = 0; nByte < nStride; nByte++)
+			{
+				pDest[nByte] = (u8) (nLine >> (nByte * 8));
+			}
+		}
+	}
+
+	s_LargeFont.width = nWidth;
+	s_LargeFont.height = nHeight;
+	s_LargeFont.extra_height = 0;
+	s_LargeFont.first_char = AtariGlyphFirst;
+	s_LargeFont.last_char = AtariGlyphFirst + AtariGlyphCount - 1;
+	s_LargeFont.data = s_pLargeGlyphs;
+	s_nLargeGlyphScale = nScale;
+	return TRUE;
+}
+
+}	// namespace
+
+const TFont *SelectAtariFont (unsigned nPictureWidth, unsigned nPictureHeight)
+{
+	/*
+	 * The base OSD panel is 900x480 at scale 2.  Its width and height scale
+	 * linearly with the glyph scale, so 450*k by 240*k must fit the Atari
+	 * picture rectangle.  Pick the largest supported variant that fits;
+	 * never go below the existing scale 2 (integer-scale pictures are
+	 * narrower than the base panel, and the present behaviour is retained).
+	 */
+	unsigned nScale = 2;
+	for (unsigned nCandidate = AtariGlyphMaxScale; nCandidate >= 3; nCandidate--)
+	{
+		if (450 * nCandidate <= nPictureWidth
+		    && 240 * nCandidate <= nPictureHeight)
+		{
+			nScale = nCandidate;
+			break;
+		}
+	}
+
+	if (nScale == 2)
+	{
+		return &AtariFont;
+	}
+
+	if (nScale != s_nLargeGlyphScale)
+	{
+		if (!GenerateLargeGlyphs (nScale))
+		{
+			return &AtariFont;
+		}
+	}
+
+	return &s_LargeFont;
+}

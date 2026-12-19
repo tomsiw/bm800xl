@@ -64,6 +64,7 @@ struct TOsdRow
 {
 	TOsdRect	Row;
 	unsigned	TextInset;
+	unsigned	BarMargin;
 	const char     *pLabel;
 	const char     *pValue;		/* optional second column */
 	unsigned	ValueX;
@@ -92,5 +93,8 @@ unsigned OsdTextColumns (CAtariVideoOut *pVideo, unsigned nPixels);
 void OsdTruncateToWidth (CAtariVideoOut *pVideo, char *pText,
 			 unsigned nPixels);
 void OsdTruncate (char *pText, unsigned nMaxChars);
+
+/* Scale a base-16px-font layout dimension for the active font variant. */
+unsigned OsdScalePixels (unsigned nPixels, unsigned nLineHeight);
 
 #endif

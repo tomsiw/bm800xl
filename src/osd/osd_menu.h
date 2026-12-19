@@ -176,11 +176,17 @@ public:
 	/// \return Is the File manager screen currently open?
 	boolean IsFileManagerOpen (void) const	{ return m_Screen == ScreenFileManager; }
 
-#if RASPPI == 5
+	/*
+	 * Blend the live-picture background into the next FillScreen() when the
+	 * OSD is transparent.  The menu suppresses its own TintRect() pass after
+	 * this has prepared one.
+	 */
+	void PrepareTransparentBackground (void);
+
 	/*
 	 * Returns TRUE while a transient message, erase confirmation or update
-	 * prompt is counting down.  The Pi 5 redraw path uses this to keep such a
-	 * prompt alive without repainting the idle OSD forever.
+	 * prompt is counting down.  The redraw path uses this to keep such a
+	 * prompt alive without repainting an idle OSD forever.
 	 */
 	boolean NeedsPeriodicRedraw (void) const
 	{
@@ -188,6 +194,7 @@ public:
 		    || m_nUpdateFrames != 0;
 	}
 
+#if RASPPI == 5
 	/*
 	 * Pi 5 uses these for incremental OSD updates.  A selection move can
 	 * redraw only the two affected rows instead of clearing and repainting
@@ -550,6 +557,7 @@ private:
 	char m_SnapshotPath[SETTINGS_PATH_MAX];
 
 	boolean m_bOpen;
+	boolean m_bTransparentBackgroundPrepared;
 	int m_nActiveOsdTheme;
 	unsigned m_nRandomState;
 	TMenuScreen m_Screen;

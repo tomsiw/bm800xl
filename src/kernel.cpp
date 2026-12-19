@@ -888,11 +888,16 @@ boolean CAtariKernel::Initialize (void)
 	m_pBootLog->Recordf ("Emulation core started: %s", ATARI_CoreVersion ());
 
 	/*
-	 * The OSD's font is the Atari character set, doubled, compiled into the
-	 * kernel: the shapes an Atari would draw rather than a PC console font, and
-	 * no ROM to read at run time.  See src/osd/atari_font.cpp.
+	 * The OSD's font is the Atari character set, compiled into the kernel, not
+	 * a PC console font and not read from a ROM at run time.  Pick the glyph
+	 * magnification whose fixed-grid OSD panel best fits the Atari picture;
+	 * the base variant stays 16x16, while a 1080p picture gets the generated
+	 * 24x24 variant.  See src/osd/atari_font.cpp.
 	 */
-	m_Video.SetFont (AtariFont);
+	const TFont *pOsdFont = SelectAtariFont (m_Video.GetPictureWidth (),
+						  m_Video.GetPictureHeight ());
+	m_Video.SetFont (*pOsdFont);
+	m_pBootLog->Recordf ("OSD font: %ux%u", pOsdFont->width, pOsdFont->height);
 
 	/*
 	 * BRK follows the machine unless the settings file asks for the diagnostic.
@@ -1700,7 +1705,9 @@ void CAtariKernel::RunFrame (void)
 	// reduced cadence while it is open (see the draw section below), and an
 	// interaction must be visible immediately rather than on the next tick.
 	boolean bMenuKeyHandled = FALSE;
+#if RASPPI == 5
 	boolean bSelectionMove = FALSE;
+#endif
 
 	// The menu takes precedence over the emulated machine while it is open:
 	// the same arrow keys move the selection rather than the Atari cursor.
@@ -1988,10 +1995,9 @@ void CAtariKernel::RunFrame (void)
 
 	static unsigned nMenuCountdown = 0;
 	static unsigned nSinceRedraw = MenuKeyRedrawFloor;
-#if RASPPI == 5
 	static boolean bMenuWasOpenForRedraw = FALSE;
 	static boolean bHadTransient = FALSE;
-#endif
+	static boolean bMenuKeyRedrawPending = FALSE;
 
 	boolean bMenuOpen = m_Menu.IsOpen ();
 	boolean bRedraw = TRUE;
@@ -2008,15 +2014,17 @@ void CAtariKernel::RunFrame (void)
 
 	if (bMenuOpen)
 	{
+		if (bMenuKeyHandled)
+		{
+			bMenuKeyRedrawPending = TRUE;
+		}
+
 		boolean bTimedRedraw = nMenuCountdown == 0;
-#if RASPPI == 5
 		/*
-		 * Pi 5 has no atomic page flip: the OSD is written straight into the
-		 * visible buffer.  Repainting an unchanged static OSD every ten loop
-		 * iterations is therefore visible as flicker.  Redraw only when it
-		 * opens, a key changes it, or a transient prompt needs its timeout
-		 * processed; the background is static when STATIC_OSD or PAUSE_ON_OSD
-		 * keeps it from changing.
+		 * When the picture behind the OSD is static (STATIC_OSD or
+		 * PAUSE_ON_OSD), repainting an unchanged OSD is wasted work on Pi 3
+		 * and makes the OSD flicker on Pi 5.  Redraw only when it opens, a
+		 * key changes it, or a transient prompt needs its timeout processed.
 		 */
 		boolean bMenuJustOpened = !bMenuWasOpenForRedraw;
 		boolean bTransient = m_Menu.NeedsPeriodicRedraw ();
@@ -2032,15 +2040,19 @@ void CAtariKernel::RunFrame (void)
 			       || bTransientEnded;
 		bMenuWasOpenForRedraw = TRUE;
 		bHadTransient = bTransient;
-#endif
 		bRedraw = bTimedRedraw
-			  || (bMenuKeyHandled && nSinceRedraw >= MenuKeyRedrawFloor);
+			  || (bMenuKeyRedrawPending
+			      && nSinceRedraw >= MenuKeyRedrawFloor);
 #if RASPPI == 5
 		if (bSelectionMove)
 		{
 			bRedraw = TRUE;
 		}
 #endif
+		if (bRedraw)
+		{
+			bMenuKeyRedrawPending = FALSE;
+		}
 		nMenuCountdown = bRedraw ? MenuRedrawInterval - 1
 					 : (nMenuCountdown > 0
 					    ? nMenuCountdown - 1 : 0);
@@ -2048,10 +2060,9 @@ void CAtariKernel::RunFrame (void)
 	else
 	{
 		nMenuCountdown = 0;
-#if RASPPI == 5
 		bMenuWasOpenForRedraw = FALSE;
 		bHadTransient = FALSE;
-#endif
+		bMenuKeyRedrawPending = FALSE;
 	}
 
 	nSinceRedraw = bRedraw ? 0 : nSinceRedraw + 1;
@@ -2098,6 +2109,11 @@ void CAtariKernel::RunFrame (void)
 			const u8 *pScreen = ATARI_ScreenIndices ();
 			if (pScreen != 0)
 			{
+				if (bMenuOpen)
+				{
+					m_Menu.PrepareTransparentBackground ();
+				}
+
 				unsigned long long nStart = CTimer::Get ()->GetClockTicks64 ();
 
 				m_Video.FillScreen (pScreen, (const u32 *) ATARI_Palette ());

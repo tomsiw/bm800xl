@@ -186,11 +186,13 @@ void CFileManager::Initialize (CAtariVideoOut *pVideo,
 	if (m_pVideo != 0)
 	{
 		m_Layout.nLineHeight = m_pVideo->GetTextHeight ();
-		m_Layout.nRowPitch = m_Layout.nLineHeight + 4;
-		m_Layout.nHeaderHeight = m_Layout.nLineHeight + 18;
-		m_Layout.nFooterHeight = m_Layout.nLineHeight * 2 + 10;
-		m_Layout.nHeaderInset = 16;
-		m_nPanelHeaderHeight = m_Layout.nLineHeight + 12;
+		unsigned nLine = m_Layout.nLineHeight;
+		m_Layout.nRowPitch = OsdScalePixels (20, nLine);
+		m_Layout.nHeaderHeight = OsdScalePixels (34, nLine);
+		m_Layout.nFooterHeight = OsdScalePixels (42, nLine);
+		m_Layout.nInset = OsdScalePixels (20, nLine);
+		m_Layout.nHeaderInset = OsdScalePixels (16, nLine);
+		m_nPanelHeaderHeight = OsdScalePixels (28, nLine);
 	}
 }
 
@@ -539,8 +541,10 @@ unsigned CFileManager::VisibleRows (void) const
 		return 0;
 	}
 
-	unsigned nTop = m_Layout.nHeaderHeight + 8 + m_nPanelHeaderHeight;
-	unsigned nBottom = m_Layout.Viewport.Height - m_Layout.nFooterHeight - m_Layout.nLineHeight - 8;
+	unsigned nPad = OsdScalePixels (8, m_Layout.nLineHeight);
+	unsigned nTop = m_Layout.nHeaderHeight + nPad + m_nPanelHeaderHeight;
+	unsigned nBottom = m_Layout.Viewport.Height - m_Layout.nFooterHeight
+			 - m_Layout.nLineHeight - nPad;
 
 	return nBottom > nTop ? (nBottom - nTop) / m_Layout.nRowPitch : 0;
 }
@@ -2721,11 +2725,14 @@ void CFileManager::DrawCreatePrompt (void)
 			  sizeof Text - strlen (Text), "  %s", m_CreateError);
 	}
 
-	OsdTruncateToWidth (m_pVideo, Text, m_Layout.Viewport.Width - 8);
+	OsdTruncateToWidth (m_pVideo, Text,
+			    m_Layout.Viewport.Width
+			    - OsdScalePixels (8, m_Layout.nLineHeight));
 
 	m_pVideo->DrawText (m_Layout.Viewport.X + m_Layout.nInset,
 			    m_Layout.Viewport.Y + m_Layout.Viewport.Height - m_Layout.nFooterHeight
-			    - m_Layout.nLineHeight - 4,
+			    - m_Layout.nLineHeight
+			    - OsdScalePixels (4, m_Layout.nLineHeight),
 			    ATARI_COLOR_TITLE, Text);
 }
 
@@ -2996,9 +3003,14 @@ void CFileManager::DrawPanel (TPanel &Panel, unsigned x)
 	}
 
 	unsigned nWidth = PanelWidth ();
-	unsigned nY = m_Layout.Viewport.Y + m_Layout.nHeaderHeight + 8;
+	unsigned nLine = m_Layout.nLineHeight;
+	unsigned nPad2 = OsdScalePixels (2, nLine);
+	unsigned nPad4 = OsdScalePixels (4, nLine);
+	unsigned nPad8 = OsdScalePixels (8, nLine);
+	unsigned nPad16 = OsdScalePixels (16, nLine);
+	unsigned nY = m_Layout.Viewport.Y + m_Layout.nHeaderHeight + nPad8;
 	unsigned nHeight = m_Layout.Viewport.Height - m_Layout.nHeaderHeight - m_Layout.nFooterHeight
-			 - m_Layout.nLineHeight - 16;
+			 - m_Layout.nLineHeight - nPad16;
 
 	TAtariColor Frame = Panel.bActive ? m_Theme.Light : ATARI_COLOR_GREY;
 	TAtariColor PanelColor = m_Theme.Dark;
@@ -3007,14 +3019,15 @@ void CFileManager::DrawPanel (TPanel &Panel, unsigned x)
 	m_pVideo->DrawRectOutline (x, nY, nWidth, nHeight, Frame);
 	if (Panel.bActive)
 	{
-		m_pVideo->DrawRectOutline (x + 2, nY + 2, nWidth - 4,
-					   nHeight - 4, Frame);
+		m_pVideo->DrawRectOutline (x + nPad2, nY + nPad2,
+					   nWidth - nPad2 * 2,
+					   nHeight - nPad2 * 2, Frame);
 	}
 
 	char Title[STORAGE_PATH_MAX + 32];
 	FormatTitle (Panel, Title, sizeof Title);
-	OsdTruncateToWidth (m_pVideo, Title, nWidth - 16);
-	m_pVideo->DrawText (x + 8, nY + 4, Frame, Title);
+	OsdTruncateToWidth (m_pVideo, Title, nWidth - nPad16);
+	m_pVideo->DrawText (x + nPad8, nY + nPad4, Frame, Title);
 
 	unsigned nRows = VisibleRows ();
 	for (unsigned i = 0; i < nRows && Panel.nTop + i < Panel.nCount; i++)
@@ -3036,11 +3049,12 @@ void CFileManager::DrawPanel (TPanel &Panel, unsigned x)
 		const char *pKind = Entry.Kind == FileKindDirectory ? "[DIR] "
 				  : Entry.Kind == FileKindAtr ? "[DSK] " : "      ";
 		snprintf (Line, sizeof Line, "%s%s", pKind, Entry.pName);
-		OsdTruncateToWidth (m_pVideo, Line, nWidth - 16);
+		OsdTruncateToWidth (m_pVideo, Line, nWidth - nPad16);
 
 		TOsdRow Row = {
 			{ x, nRowY, nWidth, m_Layout.nRowPitch },
-			8,
+			nPad8,
+			nPad4,
 			Line,
 			0,
 			0,
@@ -3109,11 +3123,14 @@ void CFileManager::DrawMessage (void)
 
 	char Text[sizeof m_Message];
 	CopyString (Text, sizeof Text, m_Message);
-	OsdTruncateToWidth (m_pVideo, Text, m_Layout.Viewport.Width - 8);
+	OsdTruncateToWidth (m_pVideo, Text,
+			    m_Layout.Viewport.Width
+			    - OsdScalePixels (8, m_Layout.nLineHeight));
 
 	m_pVideo->DrawText (m_Layout.Viewport.X + m_Layout.nInset,
 			    m_Layout.Viewport.Y + m_Layout.Viewport.Height - m_Layout.nFooterHeight
-			    - m_Layout.nLineHeight - 4,
+			    - m_Layout.nLineHeight
+			    - OsdScalePixels (4, m_Layout.nLineHeight),
 			    ATARI_COLOR_TITLE, Text);
 }
 
@@ -3124,8 +3141,14 @@ void CFileManager::DrawProgress (void)
 		return;
 	}
 
-	unsigned nWidth = m_Layout.Viewport.Width > 280 ? m_Layout.Viewport.Width - 80 : m_Layout.Viewport.Width;
-	unsigned nHeight = 120;
+	unsigned nLine = m_Layout.nLineHeight;
+	unsigned nPad10 = OsdScalePixels (10, nLine);
+	unsigned nPad14 = OsdScalePixels (14, nLine);
+	unsigned nPad20 = OsdScalePixels (20, nLine);
+	unsigned nWidth = m_Layout.Viewport.Width > OsdScalePixels (280, nLine)
+			? m_Layout.Viewport.Width - OsdScalePixels (80, nLine)
+			: m_Layout.Viewport.Width;
+	unsigned nHeight = OsdScalePixels (120, nLine);
 	unsigned nX = m_Layout.Viewport.X + (m_Layout.Viewport.Width - nWidth) / 2;
 	unsigned nY = m_Layout.Viewport.Y + (m_Layout.Viewport.Height - nHeight) / 2;
 
@@ -3143,7 +3166,7 @@ void CFileManager::DrawProgress (void)
 		snprintf (Line, sizeof Line, "%s %s",
 			  m_bOperationMove ? "Moving" : "Copying", m_OperationName);
 	}
-	m_pVideo->DrawText (nX + 10, nY + 10, m_Theme.Light, Line);
+	m_pVideo->DrawText (nX + nPad10, nY + nPad10, m_Theme.Light, Line);
 
 	unsigned nPercent;
 	char Status[80];
@@ -3163,16 +3186,18 @@ void CFileManager::DrawProgress (void)
 		snprintf (Status, sizeof Status, "%u%%  Esc cancel", nPercent);
 	}
 
-	m_pVideo->DrawText (nX + 10, nY + 10 + m_Layout.nLineHeight,
+	m_pVideo->DrawText (nX + nPad10, nY + nPad10 + nLine,
 			    m_Theme.Light, Status);
 
-	unsigned nBarY = nY + 14 + m_Layout.nLineHeight * 2;
-	unsigned nBarWidth = nWidth - 20;
-	m_pVideo->DrawRect (nX + 10, nBarY, nBarWidth, 10, ATARI_COLOR_GREY);
+	unsigned nBarY = nY + nPad14 + nLine * 2;
+	unsigned nBarWidth = nWidth - nPad20;
+	unsigned nBarHeight = OsdScalePixels (10, nLine);
+	m_pVideo->DrawRect (nX + nPad10, nBarY, nBarWidth, nBarHeight,
+			    ATARI_COLOR_GREY);
 	if (nPercent > 0)
 	{
-		m_pVideo->DrawRect (nX + 10, nBarY,
-				    nBarWidth * nPercent / 100, 10,
+		m_pVideo->DrawRect (nX + nPad10, nBarY,
+				    nBarWidth * nPercent / 100, nBarHeight,
 				    ATARI_COLOR_TITLE);
 	}
 }
