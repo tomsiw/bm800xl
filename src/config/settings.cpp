@@ -58,7 +58,16 @@ void Settings_SetDefaults (TAtariSettings *pSettings)
 	pSettings->bSoundStereo = FALSE;
 	pSettings->nAudioOutput = AtariAudioOutputHDMI;
 
+#if RASPPI == 5
+	/*
+	 * The Pi 5 firmware framebuffer does not switch HDMI modes.  A smaller
+	 * framebuffer is shown in the top-left of the native scanout, so the
+	 * Pi 5 always uses the full 1080p framebuffer.
+	 */
+	pSettings->nResolution = AtariResolution1080p;
+#else
 	pSettings->nResolution = AtariResolution720p;
+#endif
 
 	pSettings->nKeyboardMode = AtariKeyboardModeUSB;
 	pSettings->bNumpadAsCursor = TRUE;
@@ -356,10 +365,15 @@ static void ApplySetting (TAtariSettings *pSettings, const char *pKey, char *pVa
 	}
 	else if (strcmp (pKey, "RESOLUTION") == 0)
 	{
+#if RASPPI == 5
+		// The displayed resolution is fixed on the Pi 5; ignore older values.
+		pSettings->nResolution = AtariResolution1080p;
+#else
 		if (ParseInt (pValue, &nValue) && nValue >= 0 && nValue <= 2)
 		{
 			pSettings->nResolution = nValue;
 		}
+#endif
 	}
 	else if (strcmp (pKey, "KEYBOARD") == 0)
 	{
@@ -708,7 +722,12 @@ boolean Settings_Save (const CAtariStorage &Storage, const char *pPath,
 		    Settings.nAudioOutput == AtariAudioOutputJack ? "JACK"
 		    : Settings.nAudioOutput == AtariAudioOutputBoth ? "BOTH" : "HDMI");
 
+#if RASPPI == 5
+	AppendLine (Buffer, sizeof Buffer, &nUsed, "RESOLUTION=%d\n",
+		    AtariResolution1080p);
+#else
 	AppendLine (Buffer, sizeof Buffer, &nUsed, "RESOLUTION=%d\n", Settings.nResolution);
+#endif
 
 	AppendLine (Buffer, sizeof Buffer, &nUsed, "KEYBOARD=%d\n", Settings.nKeyboardMode);
 	AppendLine (Buffer, sizeof Buffer, &nUsed, "NUMPAD_CURSOR=%d\n",

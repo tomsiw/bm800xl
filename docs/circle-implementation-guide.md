@@ -745,6 +745,13 @@ u16 *pRow  = (u16 *) (pFb + nY * nPitch);   // 16 bpp
 
 Circle does **not** enumerate modes. The firmware decides, driven by the display's EDID and by `config.txt`; Circle only asks for a size and gets back what it got. The only in-code constraint is the sanity clamp in the constructor:
 
+**Pi 5 caveat:** this describes the Pi 1–4 firmware path. On the Pi 5, Circle's
+firmware framebuffer cannot change the HDMI mode; `config.txt` display-mode
+settings and `cmdline.txt` `video=` have no effect there. A requested smaller
+framebuffer is placed at the top-left of the display's native scanout, so the
+emulator fixes the Pi 5 at 1920x1080. See Circle's Pi 5 appendix and
+discussion #651.
+
 ```
 bcmframebuffer.cpp:83–90
     if (   m_nWidth  < 640

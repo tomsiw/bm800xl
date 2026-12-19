@@ -37,7 +37,7 @@ Atari joystick.*
 
 **Display**
 - PAL and NTSC, switchable while running
-- Upscaled to 1280x720 by default
+- Upscaled to 1280x720 by default (fixed 1920x1080 on Pi 5)
 - Original Atari aspect ratio preserved: the picture fills the screen height and
   is padded left and right with black rather than stretched to 16:9 — or, at the
   press of a menu key, scaled by an exact 2x, 3x or 4x for square, pixel-perfect

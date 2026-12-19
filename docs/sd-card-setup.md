@@ -183,8 +183,9 @@ confusing to diagnose.
 
 #### Optional: forcing a resolution
 
-The emulator asks for 1280x720 (or 1920x1080 if you choose it in the menu). To
-force a specific mode instead, add to `config.txt`:
+The emulator asks for 1280x720 (or 1920x1080 if you choose it in the menu; the
+Pi 5 always asks for 1920x1080). To force a specific mode instead, add to
+`config.txt` (Pi 3 and Pi 4 only):
 
 ```ini
 hdmi_group=1
@@ -194,6 +195,10 @@ hdmi_mode=4        # 720p60;  hdmi_mode=19 is 720p50, 16 is 1080p60
 Set `hdmi_mode` to match your chosen resolution. Use `hdmi_mode=19` (720p50) or
 `hdmi_mode=31` (1080p50) with a PAL machine if you want the refresh rate to
 match the emulated frame rate exactly.
+
+These settings have no effect on a Pi 5: Circle's Pi 5 firmware framebuffer
+cannot change the HDMI output mode. The Pi 5 always uses 1920x1080, and the
+emulator locks its resolution setting there.
 
 ### 5. Copy the kernel images
 

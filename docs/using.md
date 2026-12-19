@@ -8,7 +8,7 @@ Escape from the main screen, to close it.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.1.6                                               │
+│ BM800XL v1.1.8                                               │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -148,6 +148,11 @@ ratio, and the scanline effect with its strength
 but cannot take effect until the Raspberry Pi is switched off and on again,
 because the framebuffer is created before the emulator is: the menu says so, and
 the next time the board starts it comes up in the mode you chose.
+
+On the Pi 5 the resolution is fixed at **1920x1080**. Circle's Pi 5 firmware
+framebuffer cannot change the HDMI output mode, and a smaller framebuffer would
+be shown only in the top-left corner of the display. The Resolution row
+therefore ignores Left/Right and keeps 1920x1080.
 
 That is a restart of the **Pi**, not of the emulated machine — the menu's *Power
 cycle* item rebuilds the emulated Atari and leaves the framebuffer alone, so it
@@ -773,7 +778,7 @@ SYSTEM_DIR=SD:/ATARI
 | `VOLUME` | 0 to 100 |
 | `STEREO` | 0 or 1 — two POKEYs |
 | `AUDIO_OUTPUT` | `HDMI`, `JACK` or `BOTH` — the same setting as the menu's Sound → Output; it takes effect the next time the Pi is switched off and on |
-| `RESOLUTION` | 0 = 1280x720, 1 = 1920x1080, 2 = 1024x768 — the same setting as the menu's Screen → Resolution; it takes effect the next time the Pi is switched off and on |
+| `RESOLUTION` | 0 = 1280x720, 1 = 1920x1080, 2 = 1024x768 — the same setting as the menu's Screen → Resolution; it takes effect the next time the Pi is switched off and on. On a Pi 5 it is always 1 (1920x1080) |
 | `ASPECT` | `4:3`, `2X`, `3X` or `4X` -- the same setting as the menu's Screen -> Aspect ratio, applied at once; `4X` needs a display that can hold 1344x960, so in practice 1080p |
 | `SCANLINES` | 0 or 1 — the scanline effect; the same setting as the menu's Screen → Scanlines, applied at once |
 | `SCANLINE_FACTOR` | 85, 90 or 95 — brightness of the dim bands in per cent; the same setting as Screen → Scanline factor, applied at once |
@@ -933,5 +938,7 @@ If it struggles:
   the pixels of 720p, and on a Pi Zero 2 W that difference is the whole frame
   budget — the picture fill alone goes from about 4.8 ms to about 10.8 ms, and
   the adaptive skip starts leaving every second picture undrawn.
+  The Pi 5 is the exception: its resolution is fixed at 1920x1080 because the
+  Circle firmware framebuffer cannot change the HDMI mode.
 - On a slow board, leave `STATIC_OSD=1` (the default) so that opening the menu does not have to
   repaint the picture behind it.

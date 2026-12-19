@@ -1496,6 +1496,17 @@ void CAtariMenu::AdjustSetting (int nDelta)
 		}
 		else if (m_nSelected == 2)
 		{
+#if RASPPI == 5
+			/*
+			 * Circle's Pi 5 firmware framebuffer cannot change the HDMI
+			 * scanout mode.  Keep the value at 1080p so a 720p or 1024x768
+			 * buffer is never placed in the top-left of the native display.
+			 */
+			S.nResolution = AtariResolution1080p;
+			snprintf (m_Message, sizeof m_Message,
+				  "1920x1080: fixed on Pi 5");
+			m_nMessageFrames = MESSAGE_FRAMES;
+#else
 			/*
 			 * The output mode is chosen when the framebuffer is created, which
 			 * is before the emulator is built -- changing it means tearing the
@@ -1532,6 +1543,7 @@ void CAtariMenu::AdjustSetting (int nDelta)
 				  "%s: switch the Pi off and on",
 				  ResolutionName (S.nResolution));
 			m_nMessageFrames = MESSAGE_FRAMES;
+#endif
 		}
 		else if (m_nSelected == 3)
 		{
