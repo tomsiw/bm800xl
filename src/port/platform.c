@@ -2440,6 +2440,28 @@ static const char *CompressedImageFormat(const char *path)
 	return 0;
 }
 
+/*
+ * ATX/VAPI images begin with the ASCII signature "AT8X".  In this build the
+ * core can read them but cannot write them, so remember to ask SIO_Mount for
+ * read-only access instead of making it discover that after opening the file.
+ */
+static int IsAtxImage(const char *path)
+{
+	unsigned char header[4] = { 0, 0, 0, 0 };
+	FILE *file = ATARI_VFS_Open(path, "rb");
+
+	if (file == 0) {
+		return 0;
+	}
+
+	size_t got = ATARI_VFS_Read(header, 1, sizeof header, file);
+	ATARI_VFS_Close(file);
+
+	return got == sizeof header
+	       && header[0] == 'A' && header[1] == 'T'
+	       && header[2] == '8' && header[3] == 'X';
+}
+
 int ATARI_MountDisk(int drive, const char *path, int read_only)
 {
 	if (!s_initialised) {
@@ -2465,6 +2487,10 @@ int ATARI_MountDisk(int drive, const char *path, int read_only)
 		}
 	}
 
+	if (IsAtxImage(path)) {
+		read_only = 1;
+	}
+
 	if (SIO_Mount(drive, path, read_only)) {
 		unsigned nUsed = 0, nTotal = 0;
 
@@ -2479,8 +2505,9 @@ int ATARI_MountDisk(int drive, const char *path, int read_only)
 		 * whatever the file layer does.
 		 */
 		if (!read_only && SIO_drive_status[drive - 1] != SIO_READ_WRITE) {
-			ATARI_RuntimeLog("disk %d: %s cannot be opened for writing; "
-			                 "the drive is read only", drive, path);
+			ATARI_RuntimeLog("disk %d: %s was requested read/write but is "
+			                 "read only (ATX/VAPI image or file write protection)",
+			                 drive, path);
 		}
 
 		ATARI_VFS_GetHandleStats(&nUsed, &nTotal);
@@ -2506,6 +2533,15 @@ int ATARI_MountDisk(int drive, const char *path, int read_only)
 	ATARI_RuntimeLog("disk %d: FAILED to mount %s", drive, path);
 	SetError("cannot mount %s in drive %d", path, drive);
 	return 0;
+}
+
+int ATARI_DiskIsReadOnly(int drive)
+{
+	if (drive < 1 || drive > 8) {
+		return 0;
+	}
+
+	return SIO_drive_status[drive - 1] == SIO_READ_ONLY;
 }
 
 /*

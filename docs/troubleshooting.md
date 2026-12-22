@@ -48,7 +48,7 @@ machine hangs immediately afterwards or the power is cut. **Read it on a PC**;
 that is the point of it. It is plain text:
 
 ```
-[       0 ms] BM800XL v1.1.11 emulator for Raspberry Pi
+[       0 ms] BM800XL v1.1.12 emulator for Raspberry Pi
 [       0 ms] Build: Feb 14 2026 11:02:31
 [       0 ms] --- stage: power-on (Circle started) ---
 [      12 ms] SD card interface started
@@ -523,7 +523,7 @@ it is not the cause of the transport failure.
 2. **Is it formatted FAT32?** The FatFs configuration here has **no exFAT
    support** and **no 64-bit LBA support**, so a drive formatted exFAT, or a
    drive larger than 2 TB, will not mount. Reformat as FAT32.
-3. **Is the file extension right?** The browser filters by extension: ATR and XFD
+3. **Is the file extension right?** The browser filters by extension: ATR, XFD and ATX
    for disks, CAR and ROM for cartridges, CAS for cassettes. A file with the
    wrong extension will not be listed.
 4. **Is the image compressed?** DCM and gzip-compressed ATR/XFD images are
@@ -570,10 +570,11 @@ the core identified from the image's CRC.
 
 ## A disk image will not load
 
-If it is an ATR or XFD and it is on a working FAT32 USB drive, the likely cause
-is that the image is damaged or is not really an ATR. The core reads and
-validates the ATR header when mounting and reports the failure. The log has the
-detail; the menu shows a "Failed: ..." message.
+If it is an ATR, XFD or ATX and it is on a working FAT32 USB drive, the likely
+cause is that the image is damaged or is not really that format. The core reads
+and validates the header when mounting and reports the failure. The log has
+the detail; the menu shows a "Failed: ..." message. ATX/VAPI images are always
+read-only; that is not a mount failure.
 
 ---
 

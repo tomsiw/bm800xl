@@ -51,7 +51,7 @@ Atari joystick.*
 - Volume control from the OSD menu
 
 **Storage**
-- Up to four disk drives, ATR and XFD images, **read and write**
+- Up to four disk drives: ATR and XFD images **read and write**, plus read-only ATX/VAPI copy-protected disks
 - Cartridges in CAR and ROM format
 - Cassettes in CAS format, **read and write**, in both standard and turbo timing —
   a turbo tape is detected when it is inserted and needs a power cycle to switch

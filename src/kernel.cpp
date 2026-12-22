@@ -1458,6 +1458,11 @@ void CAtariKernel::MountMediaFromSettings (void)
 			m_Logger.Write (FromKernel, LogWarning, "Cannot mount %s in drive %d: %s",
 					m_Settings.DiskPath[i], i + 1, ATARI_LastError ());
 		}
+		else
+		{
+			m_Settings.DiskReadOnly[i] =
+				ATARI_DiskIsReadOnly (i + 1) ? TRUE : FALSE;
+		}
 	}
 
 	if (m_Settings.CartridgePath[0] != '\0')
@@ -2587,6 +2592,11 @@ boolean CAtariKernel::MountDisk (int nDrive, const char *pPath, boolean bReadOnl
 	return ATARI_MountDisk (nDrive, pPath, bReadOnly) ? TRUE : FALSE;
 }
 
+boolean CAtariKernel::DiskIsReadOnly (int nDrive)
+{
+	return ATARI_DiskIsReadOnly (nDrive) ? TRUE : FALSE;
+}
+
 boolean CAtariKernel::MountCartridge (const char *pPath)
 {
 	return ATARI_MountCartridge (pPath) ? TRUE : FALSE;
@@ -2825,6 +2835,10 @@ boolean CAtariKernel::LoadSnapshot (const char *pPath)
 		strncpy (m_Settings.DiskPath[i], pDisk, sizeof m_Settings.DiskPath[i] - 1);
 		m_Settings.DiskPath[i][sizeof m_Settings.DiskPath[i] - 1] = '\0';
 		m_Settings.DiskReadOnly[i] = Host.disk_read_only[i] != 0;
+		if (ATARI_DiskIsReadOnly ((int) i + 1))
+		{
+			m_Settings.DiskReadOnly[i] = TRUE;
+		}
 
 		CBootLog::Get ()->RecordRuntimef ("snapshot: drive %u is %s",
 						  i + 1, pDisk);

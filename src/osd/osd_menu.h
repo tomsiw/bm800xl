@@ -52,6 +52,8 @@ public:
 	// and presses the emulated Reset button, which is what an Atari does when
 	// a cartridge is inserted or a disk is swapped.
 	virtual boolean MountDisk (int nDrive, const char *pPath, boolean bReadOnly) = 0;
+	// The write-protect state the core actually has open for the drive.
+	virtual boolean DiskIsReadOnly (int nDrive) = 0;
 	virtual boolean MountCartridge (const char *pPath) = 0;
 	virtual boolean MountCassette (const char *pPath, boolean bReadOnly) = 0;
 

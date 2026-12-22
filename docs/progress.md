@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 22 December 2026, at version **1.1.11** following `211fa0d`.
+**Last updated:** 22 December 2026, at version **1.1.12** following `211fa0d`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -17,7 +17,7 @@ unchanged; the package version string in `src/core/config.h` now identifies the
 7.3.1 core.
 
 The emulator runs on Pi Zero 2 W, Pi 3, Pi 4/400, Pi 5 and Pi 500. It has
-four disk drives over ATR and XFD, XEX loading from the Disk drives screen, CAR
+four disk drives over ATR/XFD (read/write) and ATX/VAPI (read-only), XEX loading from the Disk drives screen, CAR
 and ROM cartridges, CAS cassettes with standard/turbo detection and a rewind
 prompt, a two-panel file manager, snapshots, USB/Pico keyboard input, USB,
 GPIO and keyboard joystick modes, and selectable HDMI/jack/both audio output.
@@ -47,7 +47,7 @@ See the record below for the older measurements and the corrections they need.
 | Frame rate, Pi Zero 2 W | **49.8 fps PAL, 59.9 fps NTSC**, no picture skipped — the primary target, verified |
 | RAM | 64, 128, 192, 320 (RAMBO XL), 320 (Compy Shop), 576 or 1088 kB; 576/1088 still need hardware verification |
 | Sound | HDMI, 3.5 mm jack or both selectable; volume applies live; stereo needs a restart; output is muted while the OSD is open |
-| Disk / cartridge / cassette | ATR/XFD read-write and empty-disk creation; XEX loading from Disk drives; CAR/ROM cartridges; CAS read/write with standard/turbo detection and rewind prompt; media from USB or `SD:/USERDATA` |
+| Disk / cartridge / cassette | ATR/XFD read-write and empty-disk creation; ATX/VAPI copy-protected disks read-only; XEX loading from Disk drives; CAR/ROM cartridges; CAS read/write with standard/turbo detection and rewind prompt; media from USB or `SD:/USERDATA` |
 | File manager | two-panel copy/move/delete browser for `SD:/USERDATA` and USB; directory creation, progress and cancellation, ATR browsing, uppercase name input |
 | Keyboard | USB verified direct; `usbkeys.cfg` remapping verified; Pico ATARI-keyboard adapter; keyboard joystick mode; hub unsupported on Zero 2 W |
 | Snapshots | save, save-as-new, load and erase **verified on hardware** |
@@ -75,7 +75,7 @@ src/
   input/               USB keyboard, Pico keyboard, USB/GPIO/keyboard joystick, keymap
   osd/                 menu, shared chrome, file manager, generated Atari fonts
   port/                the C seam: platform.c, sound_bridge.c, vfs.c, atari_port.h
-  storage/             FatFs volumes ("SD:", "USB:"), ATR/XFD disk images
+  storage/             FatFs volumes ("SD:", "USB:"), ATR/XFD image tools, ATX read-only via core
   update/updater.cpp   USB update staging and replacement
 external/
   circle/              GPLv3; carries the small 8BitDo/Xbox and GetLastReport patches
@@ -369,6 +369,11 @@ current state:
   browser now closes the whole OSD immediately, as the main-menu L shortcut
   already did. A failed load still stays on the browser with its error. The
   existing snapshot notice/message path and settings save still run first.
+- **Version 1.1.12 change**: exposes Atari800's ATX/VAPI read path in the disk
+  browser. ATX images are forced read-only, the row reports `[ro]`, a failed
+  attempt to clear it is reported, and the setting is normalized from the
+  core's actual drive state after mount. ATR/XFD behavior is unchanged; ATX is
+  not opened as an ATR filesystem by the file manager.
 
 ---
 
@@ -639,6 +644,10 @@ failures. They are listed because they are invisible until they bite.
   MiSTer fork's VBXE branch are not drop-in code, and the MacX repository's
   GPL-2.0-only label needs a licensing review before any code is reused.
   Neither is currently scheduled.
+- **ATX/VAPI support is read-only.** It uses Atari800's built-in VAPI timing
+  path; writing or converting ATX images is not supported. Compatibility is
+  limited to what that core implementation reproduces, not an Altirra-grade
+  VAPI emulator. No ATX test image has yet been run on hardware.
 - **The OSD font is the one piece of this repository that is not ours to
   license.** `src/osd/atari_font.cpp` holds the XL/XE character shapes, extracted
   from an OS image. The ROM images themselves are excluded from version control,

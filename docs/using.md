@@ -8,7 +8,7 @@ Escape from the main screen, to close it.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.1.11                                              │
+│ BM800XL v1.1.12                                              │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -244,6 +244,9 @@ XFD — and closes the file manager only from a panel's root.
 ATR and XFD disk images open as read-only virtual directories. The supported
 filesystems are SpartaDOS/BW-DOS, MyDOS, and Atari DOS 2.0/2.5; MyDOS
 subdirectories are not shown.
+ATX/VAPI disk images are copy-protected whole-disk images, not DOS
+filesystems, so the file manager shows them as ordinary files rather than
+virtual directories.
 
 Press **C** in a real directory to create an empty image:
 
@@ -420,7 +423,7 @@ images are all loaded through the menu:
 
 1. Open the menu with F12.
 2. Choose **Disk drives**, then the drive you want.
-3. The file browser opens, listing the files that match (ATR and XFD for disks,
+3. The file browser opens, listing the files that match (ATR, XFD and ATX for disks,
    CAR and ROM for cartridges, CAS for cassettes).
 4. Directories are shown with a trailing `/`; press Return to enter one, and
    Escape to go back up.
@@ -483,6 +486,7 @@ the path it was given. Load an image from the current volume to replace it.
 | Media | Formats | Read | Write |
 |---|---|---|---|
 | Disk | ATR, XFD | yes | **yes** |
+| Copy-protected disk | ATX (VAPI) | yes | no |
 | Executable | XEX | yes | — |
 | Cartridge | CAR, ROM | yes | — |
 | Cassette | CAS | yes | **yes** |
@@ -503,6 +507,8 @@ Disk and cassette images can be written to:
 - If a disk is meant to be preserved, set its read-only flag with Left/Right on
   its menu entry. It then appears as `[ro]`, and the drive is re-opened read-only
   **at once** — the machine sees the new mode without the disk being re-inserted.
+- An ATX/VAPI image is always read-only. Inserting it sets the row to `[ro]`;
+  trying to clear that flag leaves it set and shows `This disk is read-only`.
 - The flag belongs to the drive, not to the image: ejecting a disk keeps it, so
   re-inserting the same image gives the same mode, and inserting a different one
   starts the way the drive was left. The row shows it either way.
@@ -517,14 +523,15 @@ screen can do the same without ejecting: it shows the current position and asks
 for a target block, defaulting to 1. Type a number or accept the default with
 Enter; Escape cancels.
 
-That menu entry is the only thing that decides. An ATR image can carry a
-write-protect flag of its own, in the last byte of its 16-byte header, and many
-images in circulation have it set; it is ignored here, so a disk mounted without
-`[ro]` is writable even if the image asks not to be. What is *not* ignored is the
-file system: if the image file is marked read-only, or the card is locked, the
-drive comes up read-only instead, and the log says
-`disk <n>: <path> cannot be opened for writing`. `disk <n>: mounted <path>
-(read/write)` or `(read only)` in the log is what the drive actually is.
+For an ATR or XFD disk, that menu entry is the decision. An ATR image can carry
+a write-protect flag of its own, in the last byte of its 16-byte header, and
+many images in circulation have it set; it is ignored here, so a disk mounted
+without `[ro]` is writable even if the image asks not to be. What is *not*
+ignored is an ATX/VAPI image, which can only be read, or the file system: if
+the image file is marked read-only, or the card is locked, the drive comes up
+read-only instead. The row then shows `[ro]`; the log reports
+`disk <n>: mounted <path> (read only)` and records why a read/write request
+could not be honoured.
 
 Writing to a real FAT file system from a bare-metal program is the part of this
 emulator most likely to surprise you if something goes wrong. Keep a copy of

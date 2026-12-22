@@ -1724,6 +1724,27 @@ void CAtariMenu::AdjustSetting (int nDelta)
 				S.DiskReadOnly[nDrive] = S.DiskReadOnly[nDrive] ? FALSE : TRUE;
 				bChanged = FALSE;
 			}
+			else
+			{
+				/*
+				 * The core has the last word: ATX/VAPI images and
+				 * write-protected files stay read-only whatever was
+				 * requested.  Show that result instead of a row that
+				 * claims a mode the drive does not have.
+				 */
+				const boolean bActualReadOnly =
+					m_pHost->DiskIsReadOnly (nDrive + 1);
+
+				if (bActualReadOnly != S.DiskReadOnly[nDrive])
+				{
+					S.DiskReadOnly[nDrive] = bActualReadOnly;
+					snprintf (m_Message, sizeof m_Message,
+						  bActualReadOnly
+						  ? "This disk is read-only"
+						  : "This disk is writable");
+					m_nMessageFrames = MESSAGE_FRAMES;
+				}
+			}
 		}
 		break;
 
@@ -2715,7 +2736,7 @@ void CAtariMenu::OpenBrowser (TBrowseTarget Target)
 	case BrowseDisk2:
 	case BrowseDisk3:
 	case BrowseDisk4:
-		pExtensions = "ATR;XFD";
+		pExtensions = "ATR;XFD;ATX";
 		break;
 	case BrowseCartridge:
 		pExtensions = "CAR;ROM";
@@ -3677,6 +3698,8 @@ void CAtariMenu::BrowserChoose (void)
 			if (bOK)
 			{
 				CopyText (m_pSettings->DiskPath[nDrive], Path, SETTINGS_PATH_MAX);
+				m_pSettings->DiskReadOnly[nDrive] =
+					m_pHost->DiskIsReadOnly (nDrive + 1) ? TRUE : FALSE;
 			}
 		}
 		break;

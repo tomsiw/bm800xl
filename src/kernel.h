@@ -134,6 +134,7 @@ public:
 	TAtariSettings	m_AppliedSettings;
 	boolean		m_bSettingsApplied;
 	boolean MountDisk (int nDrive, const char *pPath, boolean bReadOnly);
+	boolean DiskIsReadOnly (int nDrive);
 	boolean MountCartridge (const char *pPath);
 	boolean MountCassette (const char *pPath, boolean bReadOnly);
 	boolean LoadExecutable (const char *pPath);

@@ -559,9 +559,10 @@ atari_video_standard_t ATARI_GetVideoStandard(void);
 /*
  * Mounts a disk image into drive DRIVE (1..8).
  *
- * The image may be an ATR or an XFD file.  When READ_ONLY is zero the image is
- * opened for writing and any sector the emulated machine writes is written back
- * to it.  Pass a NULL or empty PATH to eject whatever is in the drive.
+ * The image may be an ATR, XFD or ATX/VAPI file.  When READ_ONLY is zero the
+ * image is opened for writing and any sector the emulated machine writes is
+ * written back to it.  ATX/VAPI images are always read-only in this build.
+ * Pass a NULL or empty PATH to eject whatever is in the drive.
  *
  * Returns 1 on success.
  */
@@ -620,6 +621,15 @@ int ATARI_ReadSnapshotHost(const char *path, atari_snapshot_host_t *host);
 int ATARI_LoadSnapshotCore(const char *path);
 
 int ATARI_MountDisk(int drive, const char *path, int read_only);
+
+/*
+ * Returns 1 if DRIVE is currently mounted read-only, 0 otherwise.
+ *
+ * This is the state the core actually has open, not the setting requested at
+ * mount time.  It catches ATX/VAPI images and images whose file attributes are
+ * write-protected.
+ */
+int ATARI_DiskIsReadOnly(int drive);
 
 /* Ejects the image in DRIVE.  Returns 1 on success. */
 int ATARI_UnmountDisk(int drive);
