@@ -41,6 +41,7 @@ public:
 	const TAtrFileEntry *GetEntry (unsigned nIndex) const;
 	boolean List (const char *pDirectory, unsigned *pIndices,
 		      unsigned nMax, unsigned *pCount) const;
+	boolean ReadEntry (const char *pPath, u8 **ppData, unsigned *pLength) const;
 	boolean ExtractToHost (const char *pPath, const char *pHostPath);
 
 private:

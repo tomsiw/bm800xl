@@ -8,7 +8,7 @@ Escape from the main screen, to close it.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.1.13                                              │
+│ BM800XL v1.1.18                                              │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -235,6 +235,17 @@ entries, and **`*`** to invert the selection. The `..` row goes up one level.
 The emulated machine is paused while the file manager is open, even when
 **Pause on OSD** is off.
 
+The normal footer is one line:
+
+```text
+Tab panel  F5 copy  Space select  H help  Esc up
+```
+
+**H** opens the complete shortcut list, including F6 move, F7 create directory,
+F8 delete, C create image, rename, filter and viewer controls. Up/Down scroll
+the list when it is taller than the screen. Enter or Escape closes Help and
+returns to the screen it was opened from.
+
 Copy and move operations can span the two panels and recurse through
 directories. Existing destinations ask for confirmation. Multi-file operations
 show a file-count progress bar, and **Escape** cancels the operation. When no
@@ -247,6 +258,71 @@ subdirectories are not shown.
 ATX/VAPI disk images are copy-protected whole-disk images, not DOS
 filesystems, so the file manager shows them as ordinary files rather than
 virtual directories.
+
+#### Renaming
+
+Press **R** on a file or directory to rename the item under the cursor. The
+prompt starts with the current full name. Left/Right move the caret;
+Backspace deletes before it, Delete deletes at it, and typed characters are
+inserted at the caret. Enter accepts the new name; Escape cancels without
+changing anything. An invalid name, an existing destination or a failed
+rename leaves the prompt open with the error.
+
+Renaming applies only to normal FAT files and directories. Files inside an
+ATR/XFD virtual directory are read-only and cannot be renamed, and `..` is not
+an item. R renames the cursor item only, even when other entries are selected.
+If the other panel is inside the directory being renamed, the rename is
+refused while that panel is there.
+
+#### Filtering
+
+Press **F** to filter the active panel. Type a substring; matching is
+case-insensitive and directories are included. Backspace removes the last
+character. Up/Down and Left/Right still navigate the filtered list while you
+type. Enter leaves filter input with the filter still applied; Escape clears
+the filter and leaves input. While a filter is active the panel title shows
+`[...]` at the beginning of the panel title, and pressing F again edits it.
+
+Every change to the filter clears the active panel's multi-selection and puts
+the cursor on the first matching entry (or on `..` when nothing matches).
+The filter is per panel and is cleared when you enter or leave a directory,
+change that panel's source, or close File manager. In normal browsing Escape
+clears an active filter before it goes up a directory.
+
+#### Viewing a file
+
+Press **V** to open the file under the cursor in the read-only viewer. It works
+for ordinary FAT files and for files inside ATR/XFD directories. Directories
+cannot be viewed. Escape returns to File manager with its cursor, selections,
+filter and panels unchanged.
+
+The viewer has three modes:
+
+- **1 — ATASCII**: `$9B` ends a line, `$7F` advances to the next tab stop, and
+  printable high-bit characters are shown with the Atari font's inverse glyphs.
+- **2 — ASCII**: LF, CR and CR+LF end a line (CR+LF counts once); tab expands to
+  the next tab stop.
+- **3 — Binary**: a hex dump with ATASCII glyphs on the left and the
+  corresponding bytes in hex on the right. The number of bytes per row adapts
+  to the panel width.
+
+It opens in Binary mode; the chosen mode is remembered while File manager
+stays open.
+
+Long lines are always wrapped at the panel width. Other control bytes are
+shown as placeholders rather than executed, so a text file cannot clear or
+move the viewer. Binary mode uses `ATASCII` glyphs for printable and inverse
+printable bytes and a placeholder for control bytes. Atari EOL (`$9B`) is not
+a line break in ASCII mode, and LF/CR are not line breaks in ATASCII mode.
+
+Up/Down scroll a row; Left/Right page. The title shows the current byte
+offset in Binary mode and the current 1-based logical line number in ATASCII
+and ASCII modes; soft-wrapped rows do not increment the line number, and CR+LF
+counts as one break. Size is shown in both cases. Switching modes keeps the
+nearest offset. The viewer reads in
+small windows rather than loading a whole arbitrary file; files opened from an
+ATR are decoded from its in-memory image. The viewer's one-line footer is
+`1 ATASCII  2 ASCII  3 Binary  H help  Esc quit`; H opens the same Help overlay.
 
 Press **C** in a real directory to create an empty image:
 

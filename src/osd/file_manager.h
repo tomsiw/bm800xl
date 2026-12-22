@@ -14,6 +14,7 @@
 #include "storage.h"
 #include "video_out.h"
 #include "osd_chrome.h"
+#include "vfs.h"
 
 #include <ff.h>
 
@@ -88,6 +89,10 @@ private:
 		unsigned	nCapacity;
 		unsigned	nCursor;
 		unsigned	nTop;
+		char		Filter[32];
+		unsigned	nFilterLength;
+		unsigned	*pView;		// visible entries, as indices into pEntries
+		unsigned	nViewCount;
 		boolean		bActive;
 		CAtrDisk	*pAtr;			// non-zero inside an ATR
 		char		AtrPath[STORAGE_PATH_MAX];
@@ -107,6 +112,10 @@ private:
 	void DrawHeader (void);
 	void DrawFooter (void);
 	void DrawMessage (void);
+	const char *FooterText (void) const;
+	void DrawHelp (void);
+	void ScrollHelp (int nDelta);
+	unsigned HelpVisibleRows (void) const;
 
 	void MoveCursor (int nDelta);
 	void ToggleSelection (void);
@@ -115,6 +124,40 @@ private:
 	void Page (int nDelta);
 	void SetCursorToPath (TPanel &Panel, const char *pPath);
 	void FormatTitle (const TPanel &Panel, char *pText, unsigned nSize) const;
+	TEntry &EntryAt (TPanel &Panel, unsigned nViewIndex);
+	const TEntry &EntryAt (const TPanel &Panel, unsigned nViewIndex) const;
+	void RebuildView (TPanel &Panel);
+	void ResetFilter (TPanel &Panel);
+	void ClearFilter (TPanel &Panel);
+	void ApplyFilterChange (TPanel &Panel);
+	void StartFilter (void);
+	boolean HandleFilterKey (int nKey, char c);
+	void StartRename (void);
+	void CancelRename (void);
+	void SubmitRename (void);
+	boolean HandleRenameKey (int nKey, char c);
+	void DrawRenamePrompt (void);
+	boolean StartViewer (void);
+	void CloseViewer (void);
+	boolean HandleViewerKey (int nKey, char c);
+	void ViewerSetMode (unsigned nMode);
+	void ViewerMove (int nDelta);
+	void ViewerPage (int nDelta);
+	unsigned ViewerColumns (void) const;
+	unsigned ViewerBytesPerRow (void) const;
+	boolean ViewReadByte (unsigned long nOffset, u8 *pByte);
+	void ViewFillWindow (unsigned long nOffset);
+	boolean ViewDecodeTextRow (unsigned long nOffset, u8 *pCharacters,
+				   boolean *pInverse, unsigned nColumns,
+				   unsigned &nUsed, unsigned long &nNext);
+	boolean ViewRowEndsLine (unsigned long nNext);
+	boolean ViewIsLineStart (unsigned long nOffset);
+	unsigned long ViewLineNumber (unsigned long nOffset);
+	unsigned long ViewPreviousTextRow (unsigned long nOffset);
+	unsigned long ViewNormalizeTextTop (unsigned long nOffset);
+	void DrawViewCells (unsigned nX, unsigned nY, const u8 *pCharacters,
+			    const boolean *pInverse, unsigned nCount);
+	void DrawViewer (void);
 
 	boolean SelectedOrCursor (TPanel &Panel, unsigned &nFirst);
 	boolean CopyOrMove (boolean bMove);
@@ -237,6 +280,41 @@ private:
 
 	unsigned	m_nPanelHeaderHeight;
 	unsigned	m_nTop;
+
+	/* Rename prompt. */
+	boolean		m_bRename;
+	char		m_RenameName[STORAGE_NAME_MAX];
+	unsigned	m_nRenameLength;
+	unsigned	m_nRenameCursor;
+	char		m_RenameSource[STORAGE_PATH_MAX];
+	char		m_RenameError[64];
+
+	/* Filter input mode; the filter itself lives per panel. */
+	boolean		m_bFilterEdit;
+
+	/* Help overlay. */
+	boolean		m_bHelp;
+	unsigned	m_nHelpTop;
+
+	/* Read-only file viewer. */
+	enum TViewMode
+	{
+		ViewAtascii = 0,
+		ViewAscii,
+		ViewBinary
+	};
+
+	boolean		m_bViewer;
+	unsigned	m_nViewMode;
+	char		m_ViewName[STORAGE_NAME_MAX];
+	FILE		*m_pViewFile;
+	u8		*m_pViewData;
+	unsigned long	m_nViewSize;
+	unsigned long	m_nViewTop;
+	unsigned long	m_nViewLine;
+	u8		*m_pViewBuffer;
+	unsigned long	m_nViewBufferOffset;
+	unsigned	m_nViewBufferLength;
 };
 
 #endif

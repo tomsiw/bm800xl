@@ -35,10 +35,36 @@
 #define FILE_MANAGER_COPY_CHUNK	16384
 #define FILE_MANAGER_REPEAT_DELAY_MS	220
 #define FILE_MANAGER_REPEAT_INTERVAL_MS	60
+#define FILE_MANAGER_VIEW_BUFFER	65536
+#define FILE_MANAGER_VIEW_TAB	8
 
 static char ToLower (char c)
 {
 	return (c >= 'A' && c <= 'Z') ? (char) (c - 'A' + 'a') : c;
+}
+
+static boolean ContainsIgnoreCase (const char *pText, const char *pNeedle)
+{
+	if (pNeedle == 0 || pNeedle[0] == '\0')
+	{
+		return TRUE;
+	}
+
+	for (const char *p = pText; *p != '\0'; p++)
+	{
+		const char *a = p;
+		const char *b = pNeedle;
+		while (*a != '\0' && *b != '\0' && ToLower (*a) == ToLower (*b))
+		{
+			a++;
+			b++;
+		}
+		if (*b == '\0')
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
 }
 
 static boolean IsUSBPath (const char *pPath)
@@ -141,7 +167,23 @@ CFileManager::CFileManager (void)
 	m_nActive (0),
 	m_nMessageFrames (0),
 	m_nPanelHeaderHeight (28),
-	m_nTop (0)
+	m_nTop (0),
+	m_bRename (FALSE),
+	m_nRenameLength (0),
+	m_nRenameCursor (0),
+	m_bFilterEdit (FALSE),
+	m_bHelp (FALSE),
+	m_nHelpTop (0),
+	m_bViewer (FALSE),
+	m_nViewMode (ViewBinary),
+	m_pViewFile (0),
+	m_pViewData (0),
+	m_nViewSize (0),
+	m_nViewTop (0),
+	m_nViewLine (0),
+	m_pViewBuffer (0),
+	m_nViewBufferOffset (0),
+	m_nViewBufferLength (0)
 {
 	m_Message[0] = '\0';
 	m_ConfirmSource[0] = '\0';
@@ -153,6 +195,9 @@ CFileManager::CFileManager (void)
 	m_BusyName[0] = '\0';
 	m_CreateName[0] = '\0';
 	m_CreateError[0] = '\0';
+	m_RenameSource[0] = '\0';
+	m_RenameError[0] = '\0';
+	m_ViewName[0] = '\0';
 	memset (m_Pending, 0, sizeof m_Pending);
 	memset (m_Panels, 0, sizeof m_Panels);
 
@@ -189,7 +234,7 @@ void CFileManager::Initialize (CAtariVideoOut *pVideo,
 		unsigned nLine = m_Layout.nLineHeight;
 		m_Layout.nRowPitch = OsdScalePixels (20, nLine);
 		m_Layout.nHeaderHeight = OsdScalePixels (34, nLine);
-		m_Layout.nFooterHeight = OsdScalePixels (42, nLine);
+		m_Layout.nFooterHeight = OsdScalePixels (24, nLine);
 		m_Layout.nInset = OsdScalePixels (20, nLine);
 		m_Layout.nHeaderInset = OsdScalePixels (16, nLine);
 		m_nPanelHeaderHeight = OsdScalePixels (28, nLine);
@@ -221,10 +266,18 @@ void CFileManager::Open (void)
 	m_nPendingCount = 0;
 	m_bStorageError = FALSE;
 	m_bUSBRecoveryAttempted = FALSE;
+	m_bRename = FALSE;
+	m_bFilterEdit = FALSE;
+	m_bHelp = FALSE;
+	m_nHelpTop = 0;
+	m_bViewer = FALSE;
+	m_nViewMode = ViewBinary;
 
 	for (unsigned i = 0; i < 2; i++)
 	{
 		TPanel &Panel = m_Panels[i];
+		Panel.Filter[0] = '\0';
+		Panel.nFilterLength = 0;
 		CopyString (Panel.Root, sizeof Panel.Root,
 			    i == 0 ? STORAGE_SD_USER_DIR : STORAGE_VOLUME_USER);
 		CopyString (Panel.Directory, sizeof Panel.Directory, Panel.Root);
@@ -232,12 +285,16 @@ void CFileManager::Open (void)
 		Panel.nTop = 0;
 		Panel.bActive = i == 0;
 		LoadPanel (Panel);
-		Panel.nCursor = Panel.nCount > 1 ? 1 : 0;
+		Panel.nCursor = Panel.nViewCount > 1 ? 1 : 0;
 	}
 }
 
 void CFileManager::Close (void)
 {
+	CloseViewer ();
+	m_bRename = FALSE;
+	m_bFilterEdit = FALSE;
+	m_bHelp = FALSE;
 	if (m_bOperation)
 	{
 		FinishFileOperation (FALSE);
@@ -276,6 +333,157 @@ void CFileManager::FreePanel (TPanel &Panel)
 	Panel.nCapacity = 0;
 	Panel.nCursor = 0;
 	Panel.nTop = 0;
+	delete[] Panel.pView;
+	Panel.pView = 0;
+	Panel.nViewCount = 0;
+}
+
+const CFileManager::TEntry &CFileManager::EntryAt (const TPanel &Panel,
+						   unsigned nViewIndex) const
+{
+	return Panel.pEntries[Panel.pView[nViewIndex]];
+}
+
+CFileManager::TEntry &CFileManager::EntryAt (TPanel &Panel,
+					     unsigned nViewIndex)
+{
+	return Panel.pEntries[Panel.pView[nViewIndex]];
+}
+
+void CFileManager::ResetFilter (TPanel &Panel)
+{
+	Panel.Filter[0] = '\0';
+	Panel.nFilterLength = 0;
+}
+
+void CFileManager::RebuildView (TPanel &Panel)
+{
+	delete[] Panel.pView;
+	Panel.pView = 0;
+	Panel.nViewCount = 0;
+
+	if (Panel.nCount == 0)
+	{
+		Panel.nCursor = 0;
+		Panel.nTop = 0;
+		return;
+	}
+
+	Panel.pView = new unsigned[Panel.nCount];
+	if (Panel.pView == 0)
+	{
+		Panel.nCursor = 0;
+		Panel.nTop = 0;
+		return;
+	}
+
+	for (unsigned i = 0; i < Panel.nCount; i++)
+	{
+		const TEntry &Entry = Panel.pEntries[i];
+		if (   strcmp (Entry.pName, "..") == 0
+		    || Panel.nFilterLength == 0
+		    || ContainsIgnoreCase (Entry.pName, Panel.Filter))
+		{
+			Panel.pView[Panel.nViewCount++] = i;
+		}
+	}
+
+	if (Panel.nCursor >= Panel.nViewCount)
+	{
+		Panel.nCursor = Panel.nViewCount > 0 ? Panel.nViewCount - 1 : 0;
+	}
+	if (Panel.nTop >= Panel.nViewCount)
+	{
+		Panel.nTop = 0;
+	}
+}
+
+void CFileManager::ApplyFilterChange (TPanel &Panel)
+{
+	for (unsigned i = 0; i < Panel.nCount; i++)
+	{
+		Panel.pEntries[i].bSelected = FALSE;
+	}
+	Panel.nCursor = 0;
+	Panel.nTop = 0;
+	RebuildView (Panel);
+	if (Panel.nViewCount > 1)
+	{
+		Panel.nCursor = 1;
+	}
+}
+
+void CFileManager::ClearFilter (TPanel &Panel)
+{
+	if (Panel.nFilterLength == 0)
+	{
+		return;
+	}
+	ResetFilter (Panel);
+	ApplyFilterChange (Panel);
+}
+
+void CFileManager::StartFilter (void)
+{
+	m_bFilterEdit = TRUE;
+	m_nMessageFrames = 0;
+	m_nRepeatKey = ATARI_KEY_NONE;
+}
+
+boolean CFileManager::HandleFilterKey (int nKey, char c)
+{
+	TPanel &Panel = m_Panels[m_nActive];
+
+	if (nKey == ATARI_KEY_RETURN)
+	{
+		m_bFilterEdit = FALSE;
+		m_nRepeatKey = ATARI_KEY_NONE;
+		return TRUE;
+	}
+	if (nKey == ATARI_KEY_ESCAPE)
+	{
+		if (Panel.nFilterLength > 0)
+		{
+			ClearFilter (Panel);
+		}
+		m_bFilterEdit = FALSE;
+		m_nRepeatKey = ATARI_KEY_NONE;
+		return TRUE;
+	}
+
+	if (   nKey == ATARI_KEY_UP || nKey == ATARI_KEY_DOWN
+	    || nKey == ATARI_KEY_LEFT || nKey == ATARI_KEY_RIGHT)
+	{
+		switch (nKey)
+		{
+		case ATARI_KEY_UP:	MoveCursor (-1); break;
+		case ATARI_KEY_DOWN:	MoveCursor (1); break;
+		case ATARI_KEY_LEFT:	Page (-1); break;
+		case ATARI_KEY_RIGHT:	Page (1); break;
+		}
+		m_nRepeatKey = nKey;
+		m_nRepeatAtTicks = CTimer::Get ()->GetTicks ()
+				 + MSEC2HZ (FILE_MANAGER_REPEAT_DELAY_MS);
+		return TRUE;
+	}
+
+	if (c == 8)
+	{
+		if (Panel.nFilterLength > 0)
+		{
+			Panel.Filter[--Panel.nFilterLength] = '\0';
+			ApplyFilterChange (Panel);
+		}
+		return TRUE;
+	}
+
+	if (c >= 32 && c < 127 && Panel.nFilterLength + 1 < sizeof Panel.Filter)
+	{
+		Panel.Filter[Panel.nFilterLength++] = c;
+		Panel.Filter[Panel.nFilterLength] = '\0';
+		ApplyFilterChange (Panel);
+	}
+	return TRUE;
 }
 
 void CFileManager::SetSource (unsigned nPanel)
@@ -287,6 +495,7 @@ void CFileManager::SetSource (unsigned nPanel)
 
 	TPanel &Panel = m_Panels[nPanel];
 	Panel.nSource = Panel.nSource == 0 ? 1 : 0;
+	ResetFilter (Panel);
 	delete Panel.pAtr;
 	Panel.pAtr = 0;
 	Panel.AtrPath[0] = '\0';
@@ -413,10 +622,7 @@ void CFileManager::LoadPanel (TPanel &Panel)
 		}
 
 		SortPanel (Panel);
-		if (Panel.nCursor >= Panel.nCount)
-		{
-			Panel.nCursor = Panel.nCount > 0 ? Panel.nCount - 1 : 0;
-		}
+		RebuildView (Panel);
 		return;
 	}
 
@@ -527,11 +733,7 @@ void CFileManager::LoadPanel (TPanel &Panel)
 	}
 
 	SortPanel (Panel);
-
-	if (Panel.nCursor >= Panel.nCount)
-	{
-		Panel.nCursor = Panel.nCount > 0 ? Panel.nCount - 1 : 0;
-	}
+	RebuildView (Panel);
 }
 
 unsigned CFileManager::VisibleRows (void) const
@@ -563,14 +765,14 @@ unsigned CFileManager::PanelX (unsigned nPanel) const
 void CFileManager::MoveCursor (int nDelta)
 {
 	TPanel &Panel = m_Panels[m_nActive];
-	if (Panel.nCount == 0)
+	if (Panel.nViewCount == 0)
 	{
 		return;
 	}
 
 	int nNext = (int) Panel.nCursor + nDelta;
 	if (nNext < 0) nNext = 0;
-	if (nNext >= (int) Panel.nCount) nNext = (int) Panel.nCount - 1;
+	if (nNext >= (int) Panel.nViewCount) nNext = (int) Panel.nViewCount - 1;
 	Panel.nCursor = (unsigned) nNext;
 
 	unsigned nRows = VisibleRows ();
@@ -595,7 +797,7 @@ void CFileManager::Page (int nDelta)
 
 	int nNext = (int) Panel.nCursor + nDelta * (int) nRows;
 	if (nNext < 0) nNext = 0;
-	if (nNext >= (int) Panel.nCount) nNext = (int) Panel.nCount - 1;
+	if (nNext >= (int) Panel.nViewCount) nNext = (int) Panel.nViewCount - 1;
 	Panel.nCursor = (unsigned) nNext;
 	Panel.nTop = Panel.nCursor >= nRows ? Panel.nCursor - nRows + 1 : 0;
 }
@@ -603,15 +805,15 @@ void CFileManager::Page (int nDelta)
 void CFileManager::ToggleSelection (void)
 {
 	TPanel &Panel = m_Panels[m_nActive];
-	if (Panel.nCursor >= Panel.nCount)
+	if (Panel.nCursor >= Panel.nViewCount)
 	{
 		return;
 	}
 
-	TEntry &Entry = Panel.pEntries[Panel.nCursor];
+	TEntry &Entry = EntryAt (Panel, Panel.nCursor);
 	if (strcmp (Entry.pName, "..") == 0)
 	{
-		if (Panel.nCursor + 1 < Panel.nCount)
+		if (Panel.nCursor + 1 < Panel.nViewCount)
 		{
 			MoveCursor (1);
 		}
@@ -620,7 +822,7 @@ void CFileManager::ToggleSelection (void)
 
 	Entry.bSelected = Entry.bSelected ? FALSE : TRUE;
 
-	if (Panel.nCursor + 1 < Panel.nCount)
+	if (Panel.nCursor + 1 < Panel.nViewCount)
 	{
 		MoveCursor (1);
 	}
@@ -629,26 +831,26 @@ void CFileManager::ToggleSelection (void)
 void CFileManager::InvertSelection (void)
 {
 	TPanel &Panel = m_Panels[m_nActive];
-	for (unsigned i = 1; i < Panel.nCount; i++)
+	for (unsigned i = 1; i < Panel.nViewCount; i++)
 	{
-		if (strcmp (Panel.pEntries[i].pName, "..") == 0)
+		TEntry &Entry = EntryAt (Panel, i);
+		if (strcmp (Entry.pName, "..") == 0)
 		{
 			continue;
 		}
-		Panel.pEntries[i].bSelected =
-			Panel.pEntries[i].bSelected ? FALSE : TRUE;
+		Entry.bSelected = Entry.bSelected ? FALSE : TRUE;
 	}
 }
 
 void CFileManager::SetCursorToPath (TPanel &Panel, const char *pPath)
 {
-	Panel.nCursor = 0;
+	Panel.nCursor = Panel.nViewCount > 1 ? 1 : 0;
 
 	if (pPath != 0 && pPath[0] != '\0')
 	{
-		for (unsigned i = 1; i < Panel.nCount; i++)
+		for (unsigned i = 0; i < Panel.nViewCount; i++)
 		{
-			if (SamePath (Panel.pEntries[i].Path, pPath))
+			if (SamePath (EntryAt (Panel, i).Path, pPath))
 			{
 				Panel.nCursor = i;
 				break;
@@ -703,12 +905,12 @@ void CFileManager::FormatTitle (const TPanel &Panel, char *pText,
 void CFileManager::EnterSelected (void)
 {
 	TPanel &Panel = m_Panels[m_nActive];
-	if (Panel.nCursor >= Panel.nCount)
+	if (Panel.nCursor >= Panel.nViewCount)
 	{
 		return;
 	}
 
-	TEntry &Entry = Panel.pEntries[Panel.nCursor];
+	TEntry &Entry = EntryAt (Panel, Panel.nCursor);
 
 	if (Panel.pAtr != 0)
 	{
@@ -721,6 +923,7 @@ void CFileManager::EnterSelected (void)
 				delete Panel.pAtr;
 				Panel.pAtr = 0;
 				Panel.AtrPath[0] = '\0';
+				ResetFilter (Panel);
 				LoadPanel (Panel);
 				SetCursorToPath (Panel, ExitedAtr);
 				return;
@@ -742,6 +945,7 @@ void CFileManager::EnterSelected (void)
 			}
 			CopyString (Panel.AtrDirectory,
 				    sizeof Panel.AtrDirectory, Parent);
+			ResetFilter (Panel);
 			LoadPanel (Panel);
 			SetCursorToPath (Panel, ExitedDirectory);
 			return;
@@ -751,6 +955,7 @@ void CFileManager::EnterSelected (void)
 		{
 			CopyString (Panel.AtrDirectory,
 				    sizeof Panel.AtrDirectory, Entry.Path);
+			ResetFilter (Panel);
 			LoadPanel (Panel);
 			Panel.nCursor = 0;
 			Panel.nTop = 0;
@@ -771,12 +976,14 @@ void CFileManager::EnterSelected (void)
 			CopyString (ExitedDirectory, sizeof ExitedDirectory,
 				    Panel.Directory);
 			CopyString (Panel.Directory, sizeof Panel.Directory, Entry.Path);
+			ResetFilter (Panel);
 			LoadPanel (Panel);
 			SetCursorToPath (Panel, ExitedDirectory);
 			return;
 		}
 
 		CopyString (Panel.Directory, sizeof Panel.Directory, Entry.Path);
+		ResetFilter (Panel);
 		LoadPanel (Panel);
 		Panel.nCursor = 0;
 		Panel.nTop = 0;
@@ -803,6 +1010,7 @@ void CFileManager::EnterSelected (void)
 		Panel.pAtr = pAtr;
 		CopyString (Panel.AtrPath, sizeof Panel.AtrPath, Entry.Path);
 		Panel.AtrDirectory[0] = '\0';
+		ResetFilter (Panel);
 		LoadPanel (Panel);
 		Panel.nCursor = 0;
 		Panel.nTop = 0;
@@ -823,6 +1031,7 @@ boolean CFileManager::GoUp (void)
 			delete Panel.pAtr;
 			Panel.pAtr = 0;
 			Panel.AtrPath[0] = '\0';
+			ResetFilter (Panel);
 			LoadPanel (Panel);
 			SetCursorToPath (Panel, ExitedAtr);
 			return TRUE;
@@ -844,6 +1053,7 @@ boolean CFileManager::GoUp (void)
 		}
 		CopyString (Panel.AtrDirectory,
 			    sizeof Panel.AtrDirectory, Parent);
+		ResetFilter (Panel);
 		LoadPanel (Panel);
 		SetCursorToPath (Panel, ExitedDirectory);
 		return TRUE;
@@ -864,6 +1074,7 @@ boolean CFileManager::GoUp (void)
 	}
 
 	CopyString (Panel.Directory, sizeof Panel.Directory, Parent);
+	ResetFilter (Panel);
 	LoadPanel (Panel);
 	SetCursorToPath (Panel, ExitedDirectory);
 	return TRUE;
@@ -1635,12 +1846,12 @@ boolean CFileManager::SelectedOrCursor (TPanel &Panel, unsigned &nFirst)
 
 	if (!bAny)
 	{
-		if (Panel.nCursor == 0 || Panel.nCursor >= Panel.nCount)
+		if (Panel.nCursor == 0 || Panel.nCursor >= Panel.nViewCount)
 		{
 			return FALSE;
 		}
 
-		nFirst = Panel.nCursor;
+		nFirst = Panel.pView[Panel.nCursor];
 		return TRUE;
 	}
 
@@ -2673,6 +2884,288 @@ void CFileManager::FinishCreateDirectory (void)
 	SetCursorToPath (Panel, Path);
 }
 
+void CFileManager::CancelRename (void)
+{
+	m_bRename = FALSE;
+	m_nRenameLength = 0;
+	m_nRenameCursor = 0;
+	m_RenameError[0] = '\0';
+	m_RenameSource[0] = '\0';
+	m_nRepeatKey = ATARI_KEY_NONE;
+}
+
+void CFileManager::StartRename (void)
+{
+	TPanel &Panel = m_Panels[m_nActive];
+	m_nMessageFrames = 0;
+
+	if (Panel.pAtr != 0)
+	{
+		snprintf (m_Message, sizeof m_Message,
+			  "Cannot rename items inside a disk image");
+		m_nMessageFrames = 100;
+		return;
+	}
+
+	if (Panel.nCursor == 0 || Panel.nCursor >= Panel.nViewCount)
+	{
+		snprintf (m_Message, sizeof m_Message,
+			  "Select a file or directory to rename");
+		m_nMessageFrames = 100;
+		return;
+	}
+
+	TEntry &Entry = EntryAt (Panel, Panel.nCursor);
+	TPanel &Other = m_Panels[m_nActive == 0 ? 1 : 0];
+	boolean bInUse = Other.pAtr != 0 && SamePath (Other.AtrPath, Entry.Path);
+	if (!bInUse && Entry.Kind == FileKindDirectory)
+	{
+		bInUse = PathWithin (Entry.Path, Other.Directory)
+			 || (Other.pAtr != 0
+			     && PathWithin (Entry.Path, Other.AtrPath));
+	}
+	if (bInUse)
+	{
+		snprintf (m_Message, sizeof m_Message,
+			  "Item is in use in the other panel");
+		m_nMessageFrames = 100;
+		return;
+	}
+
+	CopyString (m_RenameName, sizeof m_RenameName, Entry.pName);
+	m_nRenameLength = (unsigned) strlen (m_RenameName);
+	m_nRenameCursor = m_nRenameLength;
+	CopyString (m_RenameSource, sizeof m_RenameSource, Entry.Path);
+	m_RenameError[0] = '\0';
+	m_bRename = TRUE;
+	m_nRepeatKey = ATARI_KEY_NONE;
+}
+
+void CFileManager::SubmitRename (void)
+{
+	TPanel &Panel = m_Panels[m_nActive];
+	m_RenameError[0] = '\0';
+
+	if (m_nRenameLength == 0)
+	{
+		CopyString (m_RenameError, sizeof m_RenameError,
+			    "Name cannot be empty");
+		return;
+	}
+	if (   strcmp (m_RenameName, ".") == 0
+	    || strcmp (m_RenameName, "..") == 0)
+	{
+		CopyString (m_RenameError, sizeof m_RenameError,
+			    "That name is reserved");
+		return;
+	}
+
+	for (unsigned i = 0; i < m_nRenameLength; i++)
+	{
+		unsigned char c = (unsigned char) m_RenameName[i];
+		if (c < 32 || c == '<' || c == '>' || c == ':' || c == '"'
+		    || c == '/' || c == '\\' || c == '|' || c == '?' || c == '*')
+		{
+			CopyString (m_RenameError, sizeof m_RenameError,
+				    "Invalid character in name");
+			return;
+		}
+	}
+	if (   m_RenameName[m_nRenameLength - 1] == ' '
+	    || m_RenameName[m_nRenameLength - 1] == '.')
+	{
+		CopyString (m_RenameError, sizeof m_RenameError,
+			    "Name cannot end with a space or dot");
+		return;
+	}
+
+	char OldPath[STORAGE_PATH_MAX];
+	CopyString (OldPath, sizeof OldPath, m_RenameSource);
+	char NewPath[STORAGE_PATH_MAX];
+	if (!MakeChildPath (NewPath, sizeof NewPath, Panel.Directory,
+			    m_RenameName))
+	{
+		CopyString (m_RenameError, sizeof m_RenameError,
+			    "Name or path is too long");
+		return;
+	}
+	if (strcmp (OldPath, NewPath) == 0)
+	{
+		CancelRename ();
+		return;
+	}
+	if (!SamePath (OldPath, NewPath) && CAtariStorage::FileExists (NewPath))
+	{
+		CopyString (m_RenameError, sizeof m_RenameError,
+			    "A file or directory with that name exists");
+		return;
+	}
+
+	char OtherDirectory[STORAGE_PATH_MAX];
+	CopyString (OtherDirectory, sizeof OtherDirectory,
+		    m_Panels[m_nActive == 0 ? 1 : 0].Directory);
+	boolean bOtherInSameDirectory =
+		SamePath (OtherDirectory, Panel.Directory);
+	char OtherCursor[STORAGE_PATH_MAX];
+	OtherCursor[0] = '\0';
+	TPanel &Other = m_Panels[m_nActive == 0 ? 1 : 0];
+	if (Other.nCursor < Other.nViewCount)
+	{
+		CopyString (OtherCursor, sizeof OtherCursor,
+			    EntryAt (Other, Other.nCursor).Path);
+	}
+
+	if (!CAtariStorage::Rename (OldPath, NewPath))
+	{
+		CopyString (m_RenameError, sizeof m_RenameError,
+			    "Rename failed");
+		return;
+	}
+
+	for (unsigned i = 0; i < Panel.nCount; i++)
+	{
+		Panel.pEntries[i].bSelected = FALSE;
+	}
+
+	m_bRename = FALSE;
+	m_RenameError[0] = '\0';
+	m_nRenameLength = 0;
+	m_nRenameCursor = 0;
+	m_RenameSource[0] = '\0';
+	m_nRepeatKey = ATARI_KEY_NONE;
+	m_nMessageFrames = 0;
+
+	unsigned nActive = m_nActive;
+	LoadPanel (m_Panels[0]);
+	LoadPanel (m_Panels[1]);
+	SetCursorToPath (m_Panels[nActive], NewPath);
+	if (OtherCursor[0] != '\0')
+	{
+		TPanel &OtherPanel = m_Panels[nActive == 0 ? 1 : 0];
+		SetCursorToPath (OtherPanel,
+				 bOtherInSameDirectory
+				 && SamePath (OtherCursor, OldPath)
+				 ? NewPath : OtherCursor);
+	}
+	snprintf (m_Message, sizeof m_Message, "Renamed to %s",
+		  BaseName (NewPath));
+	m_nMessageFrames = 100;
+}
+
+boolean CFileManager::HandleRenameKey (int nKey, char c)
+{
+	if (nKey == ATARI_KEY_ESCAPE)
+	{
+		CancelRename ();
+		return TRUE;
+	}
+	if (nKey == ATARI_KEY_RETURN)
+	{
+		SubmitRename ();
+		return TRUE;
+	}
+	if (nKey == ATARI_KEY_LEFT)
+	{
+		if (m_nRenameCursor > 0)
+		{
+			m_nRenameCursor--;
+		}
+		m_RenameError[0] = '\0';
+		return TRUE;
+	}
+	if (nKey == ATARI_KEY_RIGHT)
+	{
+		if (m_nRenameCursor < m_nRenameLength)
+		{
+			m_nRenameCursor++;
+		}
+		m_RenameError[0] = '\0';
+		return TRUE;
+	}
+	if (nKey == ATARI_KEY_BACKSPACE || c == 8)
+	{
+		if (m_nRenameCursor > 0)
+		{
+			memmove (m_RenameName + m_nRenameCursor - 1,
+				 m_RenameName + m_nRenameCursor,
+				 m_nRenameLength - m_nRenameCursor + 1);
+			m_nRenameCursor--;
+			m_nRenameLength--;
+		}
+		m_RenameError[0] = '\0';
+		return TRUE;
+	}
+	if (nKey == ATARI_KEY_DELETE_CHAR)
+	{
+		if (m_nRenameCursor < m_nRenameLength)
+		{
+			memmove (m_RenameName + m_nRenameCursor,
+				 m_RenameName + m_nRenameCursor + 1,
+				 m_nRenameLength - m_nRenameCursor);
+			m_nRenameLength--;
+		}
+		m_RenameError[0] = '\0';
+		return TRUE;
+	}
+
+	unsigned char u = (unsigned char) c;
+	if (u >= 32 && u != 127 && m_nRenameLength + 1 < sizeof m_RenameName)
+	{
+		memmove (m_RenameName + m_nRenameCursor + 1,
+			 m_RenameName + m_nRenameCursor,
+			 m_nRenameLength - m_nRenameCursor + 1);
+		m_RenameName[m_nRenameCursor++] = c;
+		m_nRenameLength++;
+		m_RenameError[0] = '\0';
+	}
+	return TRUE;
+}
+
+void CFileManager::DrawRenamePrompt (void)
+{
+	if (!m_bRename || m_pVideo == 0)
+	{
+		return;
+	}
+
+	unsigned nCharWidth = m_pVideo->GetTextWidth ();
+	if (nCharWidth == 0)
+	{
+		return;
+	}
+	const char *pPrefix = "Rename: ";
+	unsigned nPrefix = (unsigned) strlen (pPrefix);
+	unsigned nAvailable = (m_Layout.Viewport.Width
+			       - 2 * m_Layout.nInset) / nCharWidth;
+	unsigned nSlots = nAvailable > nPrefix + 1
+			? nAvailable - nPrefix - 1 : 1;
+	unsigned nStart = m_nRenameCursor >= nSlots
+			? m_nRenameCursor - nSlots + 1 : 0;
+	unsigned nX = m_Layout.Viewport.X + m_Layout.nInset;
+	unsigned nY = m_Layout.Viewport.Y + m_Layout.Viewport.Height
+		      - m_Layout.nFooterHeight - m_Layout.nLineHeight
+		      - OsdScalePixels (4, m_Layout.nLineHeight);
+
+	m_pVideo->DrawText (nX, nY, ATARI_COLOR_TITLE, pPrefix);
+	nX += nPrefix * nCharWidth;
+
+	for (unsigned i = nStart; i <= m_nRenameLength && i < nStart + nSlots; i++)
+	{
+		char c = i < m_nRenameLength ? m_RenameName[i] : ' ';
+		if (i == m_nRenameCursor)
+		{
+			m_pVideo->DrawInverseChar (nX, nY, m_Theme.Light,
+						   m_Theme.Dark, c);
+		}
+		else if (i < m_nRenameLength)
+		{
+			char Text[2] = { c, '\0' };
+			m_pVideo->DrawText (nX, nY, ATARI_COLOR_TITLE, Text);
+		}
+		nX += nCharWidth;
+	}
+}
+
 void CFileManager::DrawCreatePrompt (void)
 {
 	if (m_CreateStage == CreateNone || m_pVideo == 0)
@@ -2782,9 +3275,92 @@ boolean CFileManager::HandleKeyEvent (int nKey, boolean bPressed,
 		return TRUE;
 	}
 
+	if (m_bHelp)
+	{
+		if (nKey == ATARI_KEY_RETURN || nKey == ATARI_KEY_ESCAPE)
+		{
+			m_bHelp = FALSE;
+			m_nRepeatKey = ATARI_KEY_NONE;
+		}
+		else if (nKey == ATARI_KEY_UP)
+		{
+			ScrollHelp (-1);
+			m_nRepeatKey = nKey;
+			m_nRepeatAtTicks = CTimer::Get ()->GetTicks ()
+					 + MSEC2HZ (FILE_MANAGER_REPEAT_DELAY_MS);
+		}
+		else if (nKey == ATARI_KEY_DOWN)
+		{
+			ScrollHelp (1);
+			m_nRepeatKey = nKey;
+			m_nRepeatAtTicks = CTimer::Get ()->GetTicks ()
+					 + MSEC2HZ (FILE_MANAGER_REPEAT_DELAY_MS);
+		}
+		else if (nKey == ATARI_KEY_LEFT)
+		{
+			ScrollHelp (-(int) HelpVisibleRows ());
+			m_nRepeatKey = ATARI_KEY_NONE;
+		}
+		else if (nKey == ATARI_KEY_RIGHT)
+		{
+			ScrollHelp ((int) HelpVisibleRows ());
+			m_nRepeatKey = ATARI_KEY_NONE;
+		}
+		else
+		{
+			m_nRepeatKey = ATARI_KEY_NONE;
+		}
+		return TRUE;
+	}
+
+	if (m_bRename)
+	{
+		HandleRenameKey (nKey, c);
+		return TRUE;
+	}
+
+	if (m_bViewer)
+	{
+		HandleViewerKey (nKey, c);
+		return TRUE;
+	}
+
+	if (m_bFilterEdit)
+	{
+		HandleFilterKey (nKey, c);
+		return TRUE;
+	}
+
 	if (!bControl && (c == 'C' || c == 'c'))
 	{
 		StartCreate ();
+		return TRUE;
+	}
+
+	if (!bControl && (c == 'H' || c == 'h'))
+	{
+		m_bHelp = TRUE;
+		m_nHelpTop = 0;
+		m_nMessageFrames = 0;
+		m_nRepeatKey = ATARI_KEY_NONE;
+		return TRUE;
+	}
+
+	if (!bControl && (c == 'R' || c == 'r'))
+	{
+		StartRename ();
+		return TRUE;
+	}
+
+	if (!bControl && (c == 'V' || c == 'v'))
+	{
+		StartViewer ();
+		return TRUE;
+	}
+
+	if (!bControl && (c == 'F' || c == 'f'))
+	{
+		StartFilter ();
 		return TRUE;
 	}
 
@@ -2802,6 +3378,15 @@ boolean CFileManager::HandleKeyEvent (int nKey, boolean bPressed,
 	if (!bControl && c == ' ')
 	{
 		ToggleSelection ();
+		/*
+		 * With text input enabled Space arrives as a printable character
+		 * (nKey is NONE), not as the ATARI_KEY_SPACE case below.  Its
+		 * release still arrives as ATARI_KEY_SPACE, so remember that code
+		 * to let the release stop the auto-repeat.
+		 */
+		m_nRepeatKey = ATARI_KEY_SPACE;
+		m_nRepeatAtTicks = CTimer::Get ()->GetTicks ()
+				 + MSEC2HZ (FILE_MANAGER_REPEAT_DELAY_MS);
 		return TRUE;
 	}
 
@@ -2891,6 +3476,11 @@ boolean CFileManager::HandleKeyEvent (int nKey, boolean bPressed,
 			m_nMessageFrames = 0;
 			return TRUE;
 		}
+		if (m_Panels[m_nActive].nFilterLength > 0)
+		{
+			ClearFilter (m_Panels[m_nActive]);
+			return TRUE;
+		}
 		if (GoUp ())
 		{
 			return TRUE;
@@ -2971,6 +3561,27 @@ boolean CFileManager::Tick (void)
 		unsigned nNow = CTimer::Get ()->GetTicks ();
 		if ((int) (nNow - m_nRepeatAtTicks) >= 0)
 		{
+			if (m_bHelp)
+			{
+				ScrollHelp (m_nRepeatKey == ATARI_KEY_UP ? -1 : 1);
+				m_nRepeatAtTicks = nNow
+						 + MSEC2HZ (FILE_MANAGER_REPEAT_INTERVAL_MS);
+				return TRUE;
+			}
+			if (m_bViewer)
+			{
+				switch (m_nRepeatKey)
+				{
+				case ATARI_KEY_UP:	ViewerMove (-1); break;
+				case ATARI_KEY_DOWN:	ViewerMove (1); break;
+				case ATARI_KEY_LEFT:	ViewerPage (-1); break;
+				case ATARI_KEY_RIGHT:	ViewerPage (1); break;
+				default:		m_nRepeatKey = ATARI_KEY_NONE; break;
+				}
+				m_nRepeatAtTicks = nNow
+						 + MSEC2HZ (FILE_MANAGER_REPEAT_INTERVAL_MS);
+				return TRUE;
+			}
 			switch (m_nRepeatKey)
 			{
 			case ATARI_KEY_UP:	MoveCursor (-1); break;
@@ -3024,16 +3635,26 @@ void CFileManager::DrawPanel (TPanel &Panel, unsigned x)
 					   nHeight - nPad2 * 2, Frame);
 	}
 
-	char Title[STORAGE_PATH_MAX + 32];
-	FormatTitle (Panel, Title, sizeof Title);
+	char Title[STORAGE_PATH_MAX + 96];
+	char BaseTitle[STORAGE_PATH_MAX + 32];
+	FormatTitle (Panel, BaseTitle, sizeof BaseTitle);
+	if (Panel.nFilterLength > 0)
+	{
+		snprintf (Title, sizeof Title, "[%s] %s",
+			  Panel.Filter, BaseTitle);
+	}
+	else
+	{
+		CopyString (Title, sizeof Title, BaseTitle);
+	}
 	OsdTruncateToWidth (m_pVideo, Title, nWidth - nPad16);
 	m_pVideo->DrawText (x + nPad8, nY + nPad4, Frame, Title);
 
 	unsigned nRows = VisibleRows ();
-	for (unsigned i = 0; i < nRows && Panel.nTop + i < Panel.nCount; i++)
+	for (unsigned i = 0; i < nRows && Panel.nTop + i < Panel.nViewCount; i++)
 	{
 		unsigned nIndex = Panel.nTop + i;
-		TEntry &Entry = Panel.pEntries[nIndex];
+		TEntry &Entry = EntryAt (Panel, nIndex);
 		unsigned nRowY = nY + m_nPanelHeaderHeight + i * m_Layout.nRowPitch;
 		if (nRowY + m_Layout.nRowPitch > nY + nHeight)
 		{
@@ -3086,6 +3707,76 @@ void CFileManager::DrawHeader (void)
 	OsdDrawBand (m_pVideo, Band, &pTitle, 1);
 }
 
+static const char *const s_HelpLines[] =
+{
+	"Up/Down       Move cursor or scroll",
+	"Left/Right    Previous/next page",
+	"Enter         Open directory or disk image",
+	"Tab           Switch panel",
+	"Space         Select or deselect",
+	"*             Invert selection",
+	"Ctrl+1/2      Select SD / USB source",
+	"F5            Copy",
+	"F6            Move",
+	"F7            Create directory",
+	"F8            Delete selected or cursor item",
+	"C             Create cassette or disk image",
+	"R             Rename cursor item",
+	"V             View cursor file",
+	"F             Filter active panel",
+	"H             Show this help",
+	"Esc           Clear filter, go up or close",
+	"F12           Close the whole OSD",
+	"",
+	"Rename editor:",
+	"Left/Right    Move caret",
+	"Backspace     Delete before caret",
+	"Delete        Delete at caret",
+	"Enter         Accept new name",
+	"Esc           Cancel",
+	"",
+	"Filter:",
+	"Type          Add to filter",
+	"Backspace     Remove last character",
+	"Enter         Accept and leave filter input",
+	"Esc           Clear filter and leave input",
+	"",
+	"Viewer:",
+	"1             ATASCII text",
+	"2             ASCII text",
+	"3             Binary",
+	"Up/Down       One content row",
+	"Left/Right    Previous/next page",
+	"H             Show this help",
+	"Esc           Return to File manager"
+};
+
+static const unsigned s_nHelpLines =
+	sizeof s_HelpLines / sizeof s_HelpLines[0];
+
+const char *CFileManager::FooterText (void) const
+{
+	if (m_bHelp)
+	{
+		return "Up/Down scroll  Left/Right page  Enter/Esc close";
+	}
+	if (m_bRename)
+	{
+		return m_RenameError[0] != '\0'
+			? m_RenameError
+			: "Enter rename  Esc cancel  Backspace/Delete edit";
+	}
+	if (m_bViewer)
+	{
+		return "1 ATASCII  2 ASCII  3 Binary  H help  Esc quit";
+	}
+	if (m_bFilterEdit)
+	{
+		return "Type to filter  Backspace erase  Enter done  Esc clear";
+	}
+	return "Tab panel  F5 copy  Space select  H help  Esc up";
+}
+
 void CFileManager::DrawFooter (void)
 {
 	if (m_pVideo == 0)
@@ -3093,11 +3784,7 @@ void CFileManager::DrawFooter (void)
 		return;
 	}
 
-	static const char *const Lines[] =
-	{
-		"Tab panel  Enter open  Space select  Ctrl-1/2 source",
-		"F5 copy  F6 move  F7 mkdir  F8 delete  C image  Esc up"
-	};
+	const char *pText = FooterText ();
 	TOsdBand Band = {
 		{ m_Layout.Viewport.X,
 		  m_Layout.Viewport.Y + m_Layout.Viewport.Height
@@ -3105,7 +3792,93 @@ void CFileManager::DrawFooter (void)
 		  m_Layout.Viewport.Width, m_Layout.nFooterHeight },
 		m_Layout.nInset, m_Theme.Light, ATARI_COLOR_WHITE
 	};
-	OsdDrawBand (m_pVideo, Band, Lines, 2);
+	char Text[96];
+	CopyString (Text, sizeof Text, pText);
+	OsdTruncateToWidth (m_pVideo, Text,
+			    m_Layout.Viewport.Width - 2 * m_Layout.nInset);
+	const char *pLine = Text;
+	OsdDrawBand (m_pVideo, Band, &pLine, 1);
+}
+
+unsigned CFileManager::HelpVisibleRows (void) const
+{
+	if (m_pVideo == 0)
+	{
+		return 0;
+	}
+	unsigned nLine = m_Layout.nLineHeight;
+	unsigned nPad = OsdScalePixels (8, nLine);
+	unsigned nTop = m_Layout.nHeaderHeight + OsdScalePixels (16, nLine);
+	unsigned nBottom = m_Layout.Viewport.Height - m_Layout.nFooterHeight
+			   - nPad;
+	unsigned nRows = nBottom > nTop ? (nBottom - nTop) / nLine : 1;
+	return nRows > 1 ? nRows - 1 : 1;
+}
+
+void CFileManager::ScrollHelp (int nDelta)
+{
+	unsigned nRows = HelpVisibleRows ();
+	int nMax = (int) s_nHelpLines - (int) nRows;
+	if (nMax < 0)
+	{
+		nMax = 0;
+	}
+	int nTop = (int) m_nHelpTop + nDelta;
+	if (nTop < 0) nTop = 0;
+	if (nTop > nMax) nTop = nMax;
+	m_nHelpTop = (unsigned) nTop;
+}
+
+void CFileManager::DrawHelp (void)
+{
+	if (m_pVideo == 0)
+	{
+		return;
+	}
+
+	unsigned nLine = m_Layout.nLineHeight;
+	unsigned nPad = OsdScalePixels (8, nLine);
+	unsigned nX = m_Layout.Viewport.X + m_Layout.nInset;
+	unsigned nY = m_Layout.Viewport.Y + m_Layout.nHeaderHeight + nPad;
+	unsigned nWidth = m_Layout.Viewport.Width - 2 * m_Layout.nInset;
+	unsigned nHeight = m_Layout.Viewport.Height - m_Layout.nHeaderHeight
+			   - m_Layout.nFooterHeight - 2 * nPad;
+
+	m_pVideo->DrawRect (nX, nY, nWidth, nHeight, m_Theme.Dark);
+	m_pVideo->DrawRectOutline (nX, nY, nWidth, nHeight, m_Theme.Light);
+
+	unsigned nRows = HelpVisibleRows ();
+	if (m_nHelpTop + nRows > s_nHelpLines)
+	{
+		m_nHelpTop = s_nHelpLines > nRows ? s_nHelpLines - nRows : 0;
+	}
+
+	char Title[96];
+	snprintf (Title, sizeof Title,
+		  "File Manager shortcuts  %u-%u of %u",
+		  m_nHelpTop + 1,
+		  m_nHelpTop + nRows < s_nHelpLines
+			? m_nHelpTop + nRows : s_nHelpLines,
+		  s_nHelpLines);
+	unsigned nTextX = nX + nPad;
+	unsigned nTextY = nY + OsdScalePixels (6, nLine);
+	OsdTruncateToWidth (m_pVideo, Title, nWidth - 2 * nPad);
+	m_pVideo->DrawText (nTextX, nTextY, ATARI_COLOR_TITLE, Title);
+	nTextY += nLine;
+
+	for (unsigned i = 0; i < nRows; i++)
+	{
+		unsigned nIndex = m_nHelpTop + i;
+		if (nIndex >= s_nHelpLines)
+		{
+			break;
+		}
+		char Line[80];
+		CopyString (Line, sizeof Line, s_HelpLines[nIndex]);
+		OsdTruncateToWidth (m_pVideo, Line, nWidth - 2 * nPad);
+		m_pVideo->DrawText (nTextX, nTextY, m_Theme.Light, Line);
+		nTextY += nLine;
+	}
 }
 
 void CFileManager::DrawMessage (void)
@@ -3113,6 +3886,30 @@ void CFileManager::DrawMessage (void)
 	if (m_CreateStage != CreateNone)
 	{
 		DrawCreatePrompt ();
+		return;
+	}
+	if (m_bRename)
+	{
+		DrawRenamePrompt ();
+		return;
+	}
+	if (m_bViewer || m_bHelp)
+	{
+		return;
+	}
+	if (m_bFilterEdit)
+	{
+		char Text[96];
+		snprintf (Text, sizeof Text, "Filter: %s_",
+			  m_Panels[m_nActive].Filter);
+		OsdTruncateToWidth (m_pVideo, Text,
+				    m_Layout.Viewport.Width
+				    - OsdScalePixels (8, m_Layout.nLineHeight));
+		m_pVideo->DrawText (m_Layout.Viewport.X + m_Layout.nInset,
+				    m_Layout.Viewport.Y + m_Layout.Viewport.Height
+				    - m_Layout.nFooterHeight - m_Layout.nLineHeight
+				    - OsdScalePixels (4, m_Layout.nLineHeight),
+				    ATARI_COLOR_TITLE, Text);
 		return;
 	}
 
@@ -3202,6 +3999,824 @@ void CFileManager::DrawProgress (void)
 	}
 }
 
+unsigned CFileManager::ViewerColumns (void) const
+{
+	if (m_pVideo == 0)
+	{
+		return 0;
+	}
+	unsigned nChar = m_pVideo->GetTextWidth ();
+	unsigned nPad = OsdScalePixels (8, m_Layout.nLineHeight);
+	unsigned nWidth = m_Layout.Viewport.Width - 2 * m_Layout.nInset;
+	return nChar != 0 && nWidth > 2 * nPad
+		? (nWidth - 2 * nPad) / nChar : 0;
+}
+
+unsigned CFileManager::ViewerBytesPerRow (void) const
+{
+	unsigned nColumns = ViewerColumns ();
+	if (nColumns >= 65) return 16;
+	if (nColumns >= 49) return 12;
+	if (nColumns >= 33) return 8;
+	if (nColumns >= 25) return 6;
+	if (nColumns >= 17) return 4;
+	return 2;
+}
+
+void CFileManager::CloseViewer (void)
+{
+	if (m_pViewFile != 0)
+	{
+		ATARI_VFS_Close (m_pViewFile);
+		m_pViewFile = 0;
+	}
+	delete[] m_pViewData;
+	m_pViewData = 0;
+	delete[] m_pViewBuffer;
+	m_pViewBuffer = 0;
+	m_nViewBufferOffset = 0;
+	m_nViewBufferLength = 0;
+	m_nViewSize = 0;
+	m_nViewTop = 0;
+	m_nViewLine = 0;
+	m_bViewer = FALSE;
+	m_nRepeatKey = ATARI_KEY_NONE;
+	m_nMessageFrames = 0;
+}
+
+boolean CFileManager::StartViewer (void)
+{
+	TPanel &Panel = m_Panels[m_nActive];
+	if (Panel.nCursor == 0 || Panel.nCursor >= Panel.nViewCount)
+	{
+		snprintf (m_Message, sizeof m_Message, "Select a file to view");
+		m_nMessageFrames = 100;
+		return FALSE;
+	}
+
+	TEntry &Entry = EntryAt (Panel, Panel.nCursor);
+	if (Entry.Kind == FileKindDirectory)
+	{
+		snprintf (m_Message, sizeof m_Message, "Select a file to view");
+		m_nMessageFrames = 100;
+		return FALSE;
+	}
+
+	u8 *pViewData = 0;
+	FILE *pViewFile = 0;
+	unsigned long nViewSize = 0;
+
+	if (Panel.pAtr != 0)
+	{
+		unsigned nLength = 0;
+		if (!Panel.pAtr->ReadEntry (Entry.Path, &pViewData, &nLength))
+		{
+			snprintf (m_Message, sizeof m_Message,
+				  "Cannot read %s", Entry.pName);
+			m_nMessageFrames = 100;
+			return FALSE;
+		}
+		nViewSize = nLength;
+	}
+	else
+	{
+		pViewFile = ATARI_VFS_Open (Entry.Path, "rb");
+		if (pViewFile == 0)
+		{
+			snprintf (m_Message, sizeof m_Message,
+				  "Cannot open %s", Entry.pName);
+			m_nMessageFrames = 100;
+			return FALSE;
+		}
+		long nSize = ATARI_VFS_Size (pViewFile);
+		if (nSize < 0)
+		{
+			ATARI_VFS_Close (pViewFile);
+			snprintf (m_Message, sizeof m_Message,
+				  "Cannot read %s", Entry.pName);
+			m_nMessageFrames = 100;
+			return FALSE;
+		}
+		nViewSize = (unsigned long) nSize;
+	}
+
+	u8 *pViewBuffer = 0;
+	if (pViewFile != 0)
+	{
+		pViewBuffer = new u8[FILE_MANAGER_VIEW_BUFFER];
+		if (pViewBuffer == 0)
+		{
+			ATARI_VFS_Close (pViewFile);
+			snprintf (m_Message, sizeof m_Message,
+				  "Not enough memory to view %s", Entry.pName);
+			m_nMessageFrames = 100;
+			return FALSE;
+		}
+	}
+
+	m_pViewData = pViewData;
+	m_pViewFile = pViewFile;
+	m_pViewBuffer = pViewBuffer;
+	m_nViewBufferOffset = 0;
+	m_nViewBufferLength = 0;
+	m_nViewSize = nViewSize;
+	m_nViewTop = 0;
+	m_nViewLine = 1;
+	CopyString (m_ViewName, sizeof m_ViewName, Entry.pName);
+	m_bViewer = TRUE;
+	m_nMessageFrames = 0;
+	m_nRepeatKey = ATARI_KEY_NONE;
+	return TRUE;
+}
+
+void CFileManager::ViewFillWindow (unsigned long nOffset)
+{
+	if (m_pViewBuffer == 0 || m_pViewFile == 0)
+	{
+		return;
+	}
+
+	unsigned long nStart = nOffset & ~(unsigned long) (FILE_MANAGER_VIEW_BUFFER - 1);
+	if (nStart == m_nViewBufferOffset && m_nViewBufferLength > 0)
+	{
+		return;
+	}
+	m_nViewBufferOffset = nStart;
+	m_nViewBufferLength = 0;
+	if (nStart >= m_nViewSize)
+	{
+		return;
+	}
+	if (ATARI_VFS_Seek (m_pViewFile, (long) nStart, SEEK_SET) != 0)
+	{
+		return;
+	}
+	unsigned long nWanted = m_nViewSize - nStart;
+	if (nWanted > FILE_MANAGER_VIEW_BUFFER)
+	{
+		nWanted = FILE_MANAGER_VIEW_BUFFER;
+	}
+	size_t nGot = ATARI_VFS_Read (m_pViewBuffer, 1, (size_t) nWanted,
+				      m_pViewFile);
+	m_nViewBufferLength = (unsigned) nGot;
+}
+
+boolean CFileManager::ViewReadByte (unsigned long nOffset, u8 *pByte)
+{
+	if (pByte == 0 || nOffset >= m_nViewSize)
+	{
+		return FALSE;
+	}
+	if (m_pViewData != 0)
+	{
+		*pByte = m_pViewData[nOffset];
+		return TRUE;
+	}
+	if (   nOffset < m_nViewBufferOffset
+	    || nOffset >= m_nViewBufferOffset + m_nViewBufferLength)
+	{
+		ViewFillWindow (nOffset);
+	}
+	if (   nOffset < m_nViewBufferOffset
+	    || nOffset >= m_nViewBufferOffset + m_nViewBufferLength)
+	{
+		return FALSE;
+	}
+	*pByte = m_pViewBuffer[nOffset - m_nViewBufferOffset];
+	return TRUE;
+}
+
+boolean CFileManager::ViewDecodeTextRow (unsigned long nOffset,
+					 u8 *pCharacters, boolean *pInverse,
+					 unsigned nColumns, unsigned &nUsed,
+					 unsigned long &nNext)
+{
+	nUsed = 0;
+	nNext = nOffset;
+	if (nOffset >= m_nViewSize)
+	{
+		return FALSE;
+	}
+
+	while (nOffset < m_nViewSize && nUsed < nColumns)
+	{
+		u8 b = 0;
+		if (!ViewReadByte (nOffset, &b))
+		{
+			break;
+		}
+
+		if (m_nViewMode == ViewAscii)
+		{
+			if (b == '\r')
+			{
+				nOffset++;
+				u8 c = 0;
+				if (   nOffset < m_nViewSize
+				    && ViewReadByte (nOffset, &c) && c == '\n')
+				{
+					nOffset++;
+				}
+				break;
+			}
+			if (b == '\n')
+			{
+				nOffset++;
+				break;
+			}
+			if (b == '\t')
+			{
+				nOffset++;
+				do
+				{
+					pCharacters[nUsed] = ' ';
+					pInverse[nUsed++] = FALSE;
+				}
+				while (nUsed < nColumns
+				       && (nUsed % FILE_MANAGER_VIEW_TAB) != 0);
+				continue;
+			}
+			if (b >= 0x20 && b <= 0x7E)
+			{
+				pCharacters[nUsed] = b;
+				pInverse[nUsed++] = FALSE;
+			}
+			else
+			{
+				pCharacters[nUsed] = '.';
+				pInverse[nUsed++] = FALSE;
+			}
+			nOffset++;
+			continue;
+		}
+
+		if (b == 0x9B)
+		{
+			nOffset++;
+			break;
+		}
+		if (b == 0x7F)
+		{
+			nOffset++;
+			do
+			{
+				pCharacters[nUsed] = ' ';
+				pInverse[nUsed++] = FALSE;
+			}
+			while (nUsed < nColumns
+			       && (nUsed % FILE_MANAGER_VIEW_TAB) != 0);
+			continue;
+		}
+		u8 base = b & 0x7F;
+		if (base >= 0x20 && base <= 0x7E)
+		{
+			pCharacters[nUsed] = base;
+			pInverse[nUsed++] = (b & 0x80) != 0;
+		}
+		else
+		{
+			pCharacters[nUsed] = '.';
+			pInverse[nUsed++] = FALSE;
+		}
+		nOffset++;
+	}
+
+	/*
+	 * A full-width row followed immediately by a line terminator is one
+	 * line, not a line plus an empty continuation row.
+	 */
+	if (nUsed == nColumns && nOffset < m_nViewSize)
+	{
+		u8 b = 0;
+		if (ViewReadByte (nOffset, &b))
+		{
+			if (m_nViewMode == ViewAscii)
+			{
+				if (b == '\r')
+				{
+					nOffset++;
+					u8 c = 0;
+					if (   nOffset < m_nViewSize
+					    && ViewReadByte (nOffset, &c) && c == '\n')
+					{
+						nOffset++;
+					}
+				}
+				else if (b == '\n')
+				{
+					nOffset++;
+				}
+			}
+			else if (b == 0x9B)
+			{
+				nOffset++;
+			}
+		}
+	}
+
+	nNext = nOffset;
+	return TRUE;
+}
+
+boolean CFileManager::ViewRowEndsLine (unsigned long nNext)
+{
+	if (nNext == 0)
+	{
+		return FALSE;
+	}
+	u8 b = 0;
+	if (!ViewReadByte (nNext - 1, &b))
+	{
+		return FALSE;
+	}
+	if (m_nViewMode == ViewAscii)
+	{
+		return b == '\n' || b == '\r';
+	}
+	return b == 0x9B;
+}
+
+boolean CFileManager::ViewIsLineStart (unsigned long nOffset)
+{
+	if (nOffset == 0)
+	{
+		return TRUE;
+	}
+	u8 b = 0;
+	if (!ViewReadByte (nOffset - 1, &b))
+	{
+		return FALSE;
+	}
+	if (m_nViewMode == ViewAscii)
+	{
+		return b == '\n' || b == '\r';
+	}
+	return b == 0x9B;
+}
+
+unsigned long CFileManager::ViewLineNumber (unsigned long nOffset)
+{
+	unsigned long nLine = 1;
+	unsigned long nRow = 0;
+	unsigned nColumns = ViewerColumns ();
+	if (nColumns == 0) nColumns = 1;
+	if (nColumns > 240) nColumns = 240;
+	u8 Characters[240];
+	boolean Inverse[240];
+
+	while (nRow < nOffset)
+	{
+		unsigned nUsed = 0;
+		unsigned long nNext = nRow;
+		if (   !ViewDecodeTextRow (nRow, Characters, Inverse, nColumns,
+					   nUsed, nNext)
+		    || nNext <= nRow || nNext > nOffset)
+		{
+			break;
+		}
+		if (ViewRowEndsLine (nNext))
+		{
+			nLine++;
+		}
+		nRow = nNext;
+	}
+	return nLine;
+}
+
+unsigned long CFileManager::ViewPreviousTextRow (unsigned long nOffset)
+{
+	if (nOffset == 0 || m_nViewSize == 0)
+	{
+		return 0;
+	}
+	unsigned nColumns = ViewerColumns ();
+	if (nColumns == 0) nColumns = 1;
+	if (nColumns > 240) nColumns = 240;
+	u8 Characters[240];
+	boolean Inverse[240];
+
+	/*
+	 * A wrapped row has no marker of its own, and many interior byte offsets
+	 * can decode to the same end offset.  Searching backwards for any
+	 * matching start therefore picks an ambiguous point inside the text and
+	 * can jump far up the file when several rows are full width.
+	 *
+	 * Instead find the logical line that contains the row before nOffset,
+	 * then replay that line's wrapping from its real beginning.  The last
+	 * row start before nOffset is the row Up must land on.
+	 */
+	unsigned long nProbe = nOffset - 1;
+	if (m_nViewMode == ViewAscii && nProbe > 0)
+	{
+		u8 b = 0, Prev = 0;
+		if (ViewReadByte (nProbe, &b) && b == '\n'
+		    && ViewReadByte (nProbe - 1, &Prev) && Prev == '\r')
+		{
+			/*
+			 * The line before nOffset ends in CR+LF; step past both
+			 * before looking for the terminator of the line before it.
+			 */
+			nProbe--;
+		}
+	}
+
+	unsigned long nLineStart = 0;
+	for (unsigned long nPos = nProbe; nPos > 0; nPos--)
+	{
+		u8 b = 0;
+		if (!ViewReadByte (nPos - 1, &b))
+		{
+			break;
+		}
+		boolean bTerminator = m_nViewMode == ViewAscii
+			? (b == '\n' || b == '\r') : b == 0x9B;
+		if (bTerminator)
+		{
+			nLineStart = nPos;
+			break;
+		}
+	}
+
+	unsigned long nRow = nLineStart;
+	unsigned long nPrevious = nLineStart;
+	while (nRow < nOffset)
+	{
+		unsigned nUsed = 0;
+		unsigned long nNext = nRow;
+		if (   !ViewDecodeTextRow (nRow, Characters, Inverse, nColumns,
+					   nUsed, nNext)
+		    || nNext <= nRow)
+		{
+			break;
+		}
+		nPrevious = nRow;
+		if (nNext >= nOffset)
+		{
+			break;
+		}
+		nRow = nNext;
+	}
+	return nPrevious;
+}
+
+unsigned long CFileManager::ViewNormalizeTextTop (unsigned long nOffset)
+{
+	if (m_nViewSize == 0)
+	{
+		return 0;
+	}
+	if (nOffset >= m_nViewSize)
+	{
+		nOffset = m_nViewSize - 1;
+	}
+	if (m_nViewMode == ViewAscii && nOffset > 0)
+	{
+		u8 b = 0, Prev = 0;
+		if (ViewReadByte (nOffset, &b) && b == '\n'
+		    && ViewReadByte (nOffset - 1, &Prev) && Prev == '\r')
+		{
+			nOffset--;
+		}
+	}
+
+	unsigned long nLineStart = 0;
+	for (unsigned long nPos = nOffset; nPos > 0; nPos--)
+	{
+		u8 b = 0;
+		if (!ViewReadByte (nPos - 1, &b)) break;
+		boolean bBreak = m_nViewMode == ViewAtascii
+			? b == 0x9B : (b == '\n' || b == '\r');
+		if (bBreak)
+		{
+			nLineStart = nPos;
+			break;
+		}
+	}
+
+	unsigned nColumns = ViewerColumns ();
+	if (nColumns == 0) nColumns = 1;
+	if (nColumns > 240) nColumns = 240;
+	u8 Characters[240];
+	boolean Inverse[240];
+	unsigned long nRow = nLineStart;
+	while (nRow < nOffset)
+	{
+		unsigned nUsed = 0;
+		unsigned long nNext = nRow;
+		if (   !ViewDecodeTextRow (nRow, Characters, Inverse, nColumns,
+					   nUsed, nNext)
+		    || nNext <= nRow || nNext > nOffset)
+		{
+			break;
+		}
+		nRow = nNext;
+	}
+	return nRow < m_nViewSize ? nRow : 0;
+}
+
+void CFileManager::ViewerSetMode (unsigned nMode)
+{
+	if (m_nViewMode == nMode)
+	{
+		return;
+	}
+	m_nViewMode = nMode;
+	if (m_nViewSize == 0)
+	{
+		m_nViewTop = 0;
+		m_nViewLine = 1;
+		return;
+	}
+	if (m_nViewMode == ViewBinary)
+	{
+		unsigned nRow = ViewerBytesPerRow ();
+		m_nViewTop = (m_nViewTop / nRow) * nRow;
+		if (m_nViewTop >= m_nViewSize)
+		{
+			m_nViewTop = ((m_nViewSize - 1) / nRow) * nRow;
+		}
+	}
+	else
+	{
+		m_nViewTop = ViewNormalizeTextTop (m_nViewTop);
+		m_nViewLine = ViewLineNumber (m_nViewTop);
+	}
+}
+
+void CFileManager::ViewerMove (int nDelta)
+{
+	if (!m_bViewer || m_nViewSize == 0 || nDelta == 0)
+	{
+		return;
+	}
+	if (m_nViewMode == ViewBinary)
+	{
+		unsigned nRow = ViewerBytesPerRow ();
+		if (nDelta < 0)
+		{
+			m_nViewTop = m_nViewTop >= nRow ? m_nViewTop - nRow : 0;
+		}
+		else if (m_nViewTop + nRow < m_nViewSize)
+		{
+			m_nViewTop += nRow;
+		}
+		return;
+	}
+
+	if (nDelta < 0)
+	{
+		boolean bLineStart = ViewIsLineStart (m_nViewTop);
+		unsigned long nPrevious = ViewPreviousTextRow (m_nViewTop);
+		if (nPrevious < m_nViewTop && bLineStart && m_nViewLine > 1)
+		{
+			m_nViewLine--;
+		}
+		m_nViewTop = nPrevious;
+		return;
+	}
+
+	unsigned nColumns = ViewerColumns ();
+	if (nColumns == 0) nColumns = 1;
+	if (nColumns > 240) nColumns = 240;
+	u8 Characters[240];
+	boolean Inverse[240];
+	unsigned nUsed = 0;
+	unsigned long nNext = m_nViewTop;
+	if (   ViewDecodeTextRow (m_nViewTop, Characters, Inverse, nColumns,
+				  nUsed, nNext)
+	    && nNext > m_nViewTop && nNext < m_nViewSize)
+	{
+		boolean bEndsLine = ViewRowEndsLine (nNext);
+		m_nViewTop = nNext;
+		if (bEndsLine)
+		{
+			m_nViewLine++;
+		}
+	}
+}
+
+void CFileManager::ViewerPage (int nDelta)
+{
+	unsigned nLine = m_Layout.nLineHeight;
+	unsigned nPad = OsdScalePixels (8, nLine);
+	unsigned nHeight = m_Layout.Viewport.Height - m_Layout.nHeaderHeight
+			   - m_Layout.nFooterHeight - 2 * nPad;
+	unsigned nRows = nHeight > 2 * nLine ? (nHeight - 2 * nLine) / nLine : 1;
+	if (nRows == 0) nRows = 1;
+	for (unsigned i = 0; i < nRows; i++)
+	{
+		unsigned long nBefore = m_nViewTop;
+		ViewerMove (nDelta);
+		if (m_nViewTop == nBefore)
+		{
+			break;
+		}
+	}
+}
+
+boolean CFileManager::HandleViewerKey (int nKey, char c)
+{
+	(void) c;
+	if (nKey == ATARI_KEY_ESCAPE)
+	{
+		CloseViewer ();
+		return TRUE;
+	}
+	if (   (c >= '1' && c <= '3')
+	    || nKey == ATARI_KEY_1 || nKey == ATARI_KEY_2 || nKey == ATARI_KEY_3)
+	{
+		unsigned nMode = c >= '1' && c <= '3'
+			       ? (unsigned) (c - '1')
+			       : (nKey == ATARI_KEY_1 ? ViewAtascii
+				  : nKey == ATARI_KEY_2 ? ViewAscii : ViewBinary);
+		ViewerSetMode (nMode);
+		m_nMessageFrames = 0;
+		m_nRepeatKey = ATARI_KEY_NONE;
+		return TRUE;
+	}
+	if (c == 'H' || c == 'h')
+	{
+		m_bHelp = TRUE;
+		m_nHelpTop = 0;
+		m_nRepeatKey = ATARI_KEY_NONE;
+		return TRUE;
+	}
+	if (   nKey == ATARI_KEY_UP || nKey == ATARI_KEY_DOWN
+	    || nKey == ATARI_KEY_LEFT || nKey == ATARI_KEY_RIGHT)
+	{
+		if (nKey == ATARI_KEY_UP) ViewerMove (-1);
+		else if (nKey == ATARI_KEY_DOWN) ViewerMove (1);
+		else if (nKey == ATARI_KEY_LEFT) ViewerPage (-1);
+		else ViewerPage (1);
+		m_nRepeatKey = nKey;
+		m_nRepeatAtTicks = CTimer::Get ()->GetTicks ()
+				 + MSEC2HZ (FILE_MANAGER_REPEAT_DELAY_MS);
+		return TRUE;
+	}
+	return TRUE;
+}
+
+void CFileManager::DrawViewCells (unsigned nX, unsigned nY,
+				  const u8 *pCharacters,
+				  const boolean *pInverse, unsigned nCount)
+{
+	if (m_pVideo == 0)
+	{
+		return;
+	}
+	unsigned nCharWidth = m_pVideo->GetTextWidth ();
+	for (unsigned i = 0; i < nCount; )
+	{
+		if (pInverse[i])
+		{
+			m_pVideo->DrawInverseChar (nX + i * nCharWidth, nY,
+						   m_Theme.Light, m_Theme.Dark,
+						   (char) pCharacters[i]);
+			i++;
+			continue;
+		}
+		unsigned nStart = i;
+		char Text[241];
+		while (i < nCount && !pInverse[i])
+		{
+			Text[i - nStart] = (char) pCharacters[i];
+			i++;
+			if (i - nStart >= sizeof Text - 1) break;
+		}
+		Text[i - nStart] = '\0';
+		m_pVideo->DrawText (nX + nStart * nCharWidth, nY,
+				    m_Theme.Light, Text);
+	}
+}
+
+void CFileManager::DrawViewer (void)
+{
+	if (!m_bViewer || m_pVideo == 0)
+	{
+		return;
+	}
+
+	unsigned nLine = m_Layout.nLineHeight;
+	unsigned nPad = OsdScalePixels (8, nLine);
+	unsigned nX = m_Layout.Viewport.X + m_Layout.nInset;
+	unsigned nY = m_Layout.Viewport.Y + m_Layout.nHeaderHeight + nPad;
+	unsigned nWidth = m_Layout.Viewport.Width - 2 * m_Layout.nInset;
+	unsigned nHeight = m_Layout.Viewport.Height - m_Layout.nHeaderHeight
+			   - m_Layout.nFooterHeight - 2 * nPad;
+	m_pVideo->DrawRect (nX, nY, nWidth, nHeight, m_Theme.Dark);
+	m_pVideo->DrawRectOutline (nX, nY, nWidth, nHeight, m_Theme.Light);
+
+	const char *pMode = m_nViewMode == ViewAtascii ? "ATASCII"
+			   : m_nViewMode == ViewAscii ? "ASCII" : "BINARY";
+	char Title[STORAGE_NAME_MAX + 64];
+	snprintf (Title, sizeof Title, "View [%s]  %s", pMode, m_ViewName);
+	unsigned nTextX = nX + nPad;
+	unsigned nTextY = nY + OsdScalePixels (6, nLine);
+	OsdTruncateToWidth (m_pVideo, Title, nWidth - 2 * nPad);
+	m_pVideo->DrawText (nTextX, nTextY, ATARI_COLOR_TITLE, Title);
+
+	char Status[96];
+	if (m_nViewMode == ViewBinary)
+	{
+		snprintf (Status, sizeof Status, "Offset 0x%08lX  Size 0x%08lX",
+			  m_nViewTop, m_nViewSize);
+	}
+	else
+	{
+		snprintf (Status, sizeof Status, "Line %lu  Size 0x%08lX",
+			  m_nViewLine, m_nViewSize);
+	}
+	nTextY += nLine;
+	OsdTruncateToWidth (m_pVideo, Status, nWidth - 2 * nPad);
+	m_pVideo->DrawText (nTextX, nTextY, m_Theme.Light, Status);
+	nTextY += nLine;
+
+	unsigned nRows = nHeight > nTextY - nY
+		       ? (nHeight - (nTextY - nY)) / nLine : 0;
+	if (m_nViewSize == 0)
+	{
+		m_pVideo->DrawText (nTextX, nTextY, m_Theme.Light, "(empty file)");
+		return;
+	}
+
+	if (m_nViewMode == ViewBinary)
+	{
+		unsigned nBytes = ViewerBytesPerRow ();
+		u8 Characters[16];
+		boolean Inverse[16];
+		char Hex[64];
+		unsigned nCharWidth = m_pVideo->GetTextWidth ();
+		for (unsigned nRow = 0; nRow < nRows; nRow++)
+		{
+			unsigned long nBase = m_nViewTop + (unsigned long) nRow * nBytes;
+			if (nBase >= m_nViewSize) break;
+			unsigned nCount = 0;
+			for (unsigned j = 0; j < nBytes && nBase + j < m_nViewSize; j++)
+			{
+				u8 b = 0;
+				if (!ViewReadByte (nBase + j, &b)) break;
+				u8 base = b & 0x7F;
+				if (base >= 0x20 && base <= 0x7E
+				    && (b & 0x80) != 0)
+				{
+					Characters[nCount] = base;
+					Inverse[nCount++] = TRUE;
+				}
+				else if (b >= 0x20 && b <= 0x7E)
+				{
+					Characters[nCount] = b;
+					Inverse[nCount++] = FALSE;
+				}
+				else
+				{
+					Characters[nCount] = '.';
+					Inverse[nCount++] = FALSE;
+				}
+			}
+			DrawViewCells (nTextX, nTextY, Characters, Inverse, nCount);
+
+			unsigned nHex = 0;
+			for (unsigned j = 0; j < nCount; j++)
+			{
+				if (j != 0) Hex[nHex++] = ' ';
+				static const char s_Hex[] = "0123456789ABCDEF";
+				u8 b = 0;
+				if (ViewReadByte (nBase + j, &b))
+				{
+					Hex[nHex++] = s_Hex[b >> 4];
+					Hex[nHex++] = s_Hex[b & 0x0F];
+				}
+			}
+			Hex[nHex] = '\0';
+			unsigned nHexX = nX + nWidth - nPad - nHex * nCharWidth;
+			m_pVideo->DrawText (nHexX, nTextY, m_Theme.Light, Hex);
+			nTextY += nLine;
+		}
+		return;
+	}
+
+	unsigned nColumns = ViewerColumns ();
+	if (nColumns == 0) return;
+	if (nColumns > 240) nColumns = 240;
+	u8 Characters[240];
+	boolean Inverse[240];
+	unsigned long nRow = m_nViewTop;
+	for (unsigned i = 0; i < nRows && nRow < m_nViewSize; i++)
+	{
+		unsigned nUsed = 0;
+		unsigned long nNext = nRow;
+		if (   !ViewDecodeTextRow (nRow, Characters, Inverse, nColumns,
+					   nUsed, nNext))
+		{
+			break;
+		}
+		DrawViewCells (nTextX, nTextY, Characters, Inverse, nUsed);
+		nTextY += nLine;
+		if (nNext <= nRow) break;
+		nRow = nNext;
+	}
+}
+
 void CFileManager::Draw (void)
 {
 	if (!m_bOpen || m_pVideo == 0)
@@ -3211,9 +4826,23 @@ void CFileManager::Draw (void)
 
 	m_pVideo->DrawRect (m_Layout.Viewport.X, m_Layout.Viewport.Y, m_Layout.Viewport.Width, m_Layout.Viewport.Height, m_Theme.Dark);
 	DrawHeader ();
-	DrawPanel (m_Panels[0], PanelX (0));
-	DrawPanel (m_Panels[1], PanelX (1));
+	if (m_bHelp)
+	{
+		DrawHelp ();
+	}
+	else if (m_bViewer)
+	{
+		DrawViewer ();
+	}
+	else
+	{
+		DrawPanel (m_Panels[0], PanelX (0));
+		DrawPanel (m_Panels[1], PanelX (1));
+	}
 	DrawFooter ();
-	DrawMessage ();
-	DrawProgress ();
+	if (!m_bHelp && !m_bViewer)
+	{
+		DrawMessage ();
+		DrawProgress ();
+	}
 }

@@ -817,7 +817,8 @@ done:
 	return TRUE;
 }
 
-boolean CAtrDisk::ExtractToHost (const char *pPath, const char *pHostPath)
+boolean CAtrDisk::ReadEntry (const char *pPath, u8 **ppData,
+			     unsigned *pLength) const
 {
 	const TAtrFileEntry *pEntry = FindEntry (pPath);
 	if (pEntry == 0 || pEntry->bDirectory)
@@ -917,6 +918,20 @@ boolean CAtrDisk::ExtractToHost (const char *pPath, const char *pHostPath)
 		{
 			return FALSE;
 		}
+	}
+
+	*ppData = pData;
+	*pLength = nLength;
+	return TRUE;
+}
+
+boolean CAtrDisk::ExtractToHost (const char *pPath, const char *pHostPath)
+{
+	u8 *pData = 0;
+	unsigned nLength = 0;
+	if (!ReadEntry (pPath, &pData, &nLength))
+	{
+		return FALSE;
 	}
 
 	FIL File;

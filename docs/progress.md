@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 22 December 2026, at version **1.1.13** following `211fa0d`.
+**Last updated:** 22 December 2026, at version **1.1.18** following `211fa0d`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -48,7 +48,7 @@ See the record below for the older measurements and the corrections they need.
 | RAM | 64, 128, 192, 320 (RAMBO XL), 320 (Compy Shop), 576 or 1088 kB; 576/1088 still need hardware verification |
 | Sound | HDMI, 3.5 mm jack or both selectable; volume applies live; stereo needs a restart; output is muted while the OSD is open |
 | Disk / cartridge / cassette | ATR/XFD read-write and empty-disk creation; ATX/VAPI copy-protected disks read-only; XEX loading from Disk drives; CAR/ROM cartridges; CAS read/write with standard/turbo detection and rewind prompt; media from USB or `SD:/USERDATA` |
-| File manager | two-panel copy/move/delete browser for `SD:/USERDATA` and USB; directory creation, progress and cancellation, ATR browsing, uppercase name input |
+| File manager | two-panel copy/move/delete browser for `SD:/USERDATA` and USB; directory creation, progress and cancellation, ATR browsing, uppercase name input, rename, per-panel filter, read-only text/binary viewer, one-line footer and H help |
 | Keyboard | USB verified direct; `usbkeys.cfg` remapping verified; Pico ATARI-keyboard adapter; keyboard joystick mode; hub unsupported on Zero 2 W |
 | Snapshots | save, save-as-new, load and erase **verified on hardware** |
 | OSD menu | opens, navigates, applies settings; 16x16/24x24/32x32 Atari-character font variants selected by display size; scaled layout; warm reset, cold reset and power cycle; no flicker; stable backgrounds skip idle redraws |
@@ -379,6 +379,35 @@ current state:
   manager uses F5-F8 for copy, move, create and delete; its unhandled-key
   fallback was calling `Close()`. The browser now consumes those keys, and only
   Escape or F12 leave it. File manager's F8=Delete behavior is unchanged.
+- **Version 1.1.14 change**: File manager gained an editable **R** rename
+  prompt for host files and directories, per-panel **F** substring filtering
+  that clears multi-selection on every query change, and a read-only **V**
+  viewer with ATASCII, ASCII and binary modes. Long lines wrap at the panel
+  width; the text modes interpret their own line terminators (ATASCII `$9B`,
+  ASCII CR/LF and CR+LF) and the binary view pairs ATASCII cells with hex.
+  The normal two-line footer was reduced to the one-line
+  `Tab panel  F5 copy  Space select  H help  Esc up`, with **H** opening a
+  complete shortcut list. Rename is limited to FAT; the viewer also supports
+  files inside ATR/XFD virtual directories.
+- **Version 1.1.15 fix**: viewer mode keys 1/2/3 now read printable characters
+  as well as Atari key codes, matching the File Manager text-input path; mode
+  switching works. The active panel's filter indicator is now just `[query]`
+  and appears at the beginning of the title instead of an explanatory suffix.
+- **Version 1.1.16 fix**: Space now auto-repeats in File Manager browse mode.
+  With text input enabled it arrives as printable `' '` rather than
+  `ATARI_KEY_SPACE`, so the printable-character handler now arms repeat under
+  the key code carried by the release event.
+- **Version 1.1.17 change**: viewer status now shows the current 1-based
+  logical line number (`Line N`) and size in ATASCII and ASCII modes. Soft
+  wraps stay on the same line; CR+LF counts once. Binary keeps the byte
+  `Offset` and size. The line counter is maintained incrementally while
+  scrolling and recalculated when a text mode is selected.
+- **Version 1.1.18 fix**: stepping back one viewer row no longer searches for
+  any earlier byte offset that happens to wrap to the same next offset. On
+  long wrapped ATASCII/ASCII lines several such offsets exist and the first
+  match could jump near the start of the file while the line counter only
+  moved by one. The viewer now finds the logical line start and replays that
+  line's wrapping to choose the actual preceding row.
 
 ---
 
