@@ -182,12 +182,12 @@ OBJS := $(CORE_OBJS) $(ROMS_OBJS) $(PORT_OBJS) $(LIBATARI800_OBJS)
 #
 # STATESAV_MAX_SIZE raises the core's save-state buffer.  Upstream's 210000 is
 # silently too small for anything above 64 kB of emulated RAM.  The value below
-# covers a 320 kB machine with room to spare; see src/core/config.h and
+# covers a 1088 kB machine with room to spare; see src/core/config.h and
 # docs/atari800-integration.md.
 # ---------------------------------------------------------------------------
 CFLAGS := -O2 -g -Wall -Wno-unused-parameter -Wno-missing-field-initializers \
 	  -ffunction-sections -fdata-sections \
-	  -DSTATESAV_MAX_SIZE=524288 \
+	  -DSTATESAV_MAX_SIZE=2097152 \
 	  -I$(CURDIR)/src/core \
 	  -I$(CURDIR)/src/port \
 	  -I$(CURDIR)/src/input \
@@ -203,6 +203,12 @@ VPATH := $(SRC)
 
 .PHONY: all clean
 all: $(LIBDIR)/libatari800.a
+
+# Compiler flags live in this file, not in a header.  Make must rebuild every
+# core object, including libatari800/statesav.o, when a flag such as
+# STATESAV_MAX_SIZE changes; otherwise the state writer and its caller can
+# disagree about the snapshot capacity.
+$(OBJS): Makefile.core
 
 # Rules for the plain core sources (they live directly in $(SRC)).
 $(OBJDIR)/%.o: %.c

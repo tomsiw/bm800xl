@@ -48,7 +48,7 @@ machine hangs immediately afterwards or the power is cut. **Read it on a PC**;
 that is the point of it. It is plain text:
 
 ```
-[       0 ms] BM800XL v1.1.8 emulator for Raspberry Pi
+[       0 ms] BM800XL v1.1.10 emulator for Raspberry Pi
 [       0 ms] Build: Feb 14 2026 11:02:31
 [       0 ms] --- stage: power-on (Circle started) ---
 [      12 ms] SD card interface started
@@ -581,9 +581,9 @@ detail; the menu shows a "Failed: ..." message.
 
 A snapshot of a machine with more than 64 kB of RAM is larger than the Atari800
 core's default save-state buffer, and upstream reports the overflow **silently**.
-This project raises the buffer size to 512 KB, which covers a 320 kB machine.
+This project raises the buffer size to 2 MB, which covers a 1088 kB machine.
 
-If snapshots misbehave, check that `-DSTATESAV_MAX_SIZE=524288` is actually being
+If snapshots misbehave, check that `-DSTATESAV_MAX_SIZE=2097152` is actually being
 passed — it is set in `Makefile.core`. Building the core without it re-creates
 the upstream bug.
 

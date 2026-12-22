@@ -51,7 +51,8 @@ void ATARI_SetHostServices(atari_clock_fn clock_fn, atari_idle_fn idle_fn,
  * The Atari800 core accepts a fixed set of sizes; ATARI_RAM_KB_* names the ones
  * this project offers.  Note that there is deliberately no 256 kB entry: the
  * Atari800 core has no 256 kB RAM configuration (MEMORY_SizeValid() in the
- * core accepts 64, 128, 192, 320 RAMBO and 320 Compy Shop, but not 256).
+ * core accepts 64, 128, 192, 320 RAMBO, 320 Compy Shop, 576 and 1088, but
+ * not 256).
  * 320 kB RAMBO is the closest supported equivalent and is what a "256 kB
  * RAMBO XL" upgrade is normally expected to behave like once expanded.
  */
@@ -60,7 +61,9 @@ typedef enum {
 	ATARI_RAM_KB_128  = 128,	/* 130XE */
 	ATARI_RAM_KB_192  = 192,	/* 192 kB expansion */
 	ATARI_RAM_KB_320  = 320,	/* RAMBO XL 320 kB */
-	ATARI_RAM_KB_320C = 321		/* Compy Shop 320 kB */
+	ATARI_RAM_KB_320C = 321,	/* Compy Shop 320 kB */
+	ATARI_RAM_KB_576  = 576,	/* XE 576 kB expansion */
+	ATARI_RAM_KB_1088 = 1088	/* XE 1088 kB (1 MB) expansion */
 } atari_ram_kb_t;
 
 /* Which XL/XE personality to emulate.  Both are the same hardware family in

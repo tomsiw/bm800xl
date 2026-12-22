@@ -980,6 +980,10 @@ static int CoreRamSize(atari_ram_kb_t ram_kb)
 		return MEMORY_RAM_320_RAMBO;
 	case ATARI_RAM_KB_320C:
 		return MEMORY_RAM_320_COMPY_SHOP;
+	case ATARI_RAM_KB_576:
+		return 576;
+	case ATARI_RAM_KB_1088:
+		return 1088;
 	default:
 		return 64;
 	}
@@ -2870,8 +2874,9 @@ int ATARI_LoadExecutable(const char *path)
 /*
  * A snapshot is produced and consumed through the core's in-memory save
  * backend.  The buffer has to be large enough for the whole emulated machine:
- * for a 320 kB Atari that is roughly 450 kB, which is why the build raises
- * STATESAV_MAX_SIZE above the upstream default of 210 kB.
+ * a 320 kB Atari needs roughly 450 kB and a 1088 kB machine about 1.2 MB, which
+ * is why the build raises STATESAV_MAX_SIZE above the upstream default of
+ * 210 kB.
  *
  * The buffer is allocated once, on first use, and kept: the Circle heap may
  * leak blocks larger than 512 kB when they are freed, so a long-lived buffer

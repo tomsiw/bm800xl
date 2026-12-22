@@ -185,9 +185,12 @@ machine with more than 64 kB of RAM is silently truncated. The arithmetic:
 | 128 kB | 80 KB | 237 KB | **no** |
 | 192 kB | 128 KB | 300 KB | **no** |
 | 320 kB | 256 KB | 435 KB | **no** |
+| 576 kB | 528 KB | 710 KB | **no** |
+| 1088 kB | 1040 KB | 1.2 MB | **no** |
 
-`Makefile.core` passes `-DSTATESAV_MAX_SIZE=524288`, which covers a 320 kB
-machine with room to spare.
+`Makefile.core` passes `-DSTATESAV_MAX_SIZE=2097152`, which covers a 1088 kB
+machine with room to spare. The state buffer itself is allocated on the heap on
+first snapshot; it does not occupy the kernel's static 2 MB region.
 
 This is the **only** modification to the Atari800 sources. It is stored as a
 patch and applied by `scripts/fetch-sources.ps1`, so it survives re-fetching and

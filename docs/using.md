@@ -8,7 +8,7 @@ Escape from the main screen, to close it.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.1.8                                               │
+│ BM800XL v1.1.10                                              │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -685,8 +685,9 @@ you have swapped disks since the snapshot was taken, the snapshot's view of
 "which disk is in drive 1" is not restored. Mount the same images before loading
 a snapshot if it matters.
 
-Snapshots are larger than you might expect — roughly 450 KB for a 320 kB
-machine, because the whole of the emulated RAM is stored uncompressed. That is
+Snapshots are larger than you might expect — roughly 440 KB for a 320 kB
+machine, 710 KB for 576 kB and 1.2 MB for 1088 kB, because the whole of the
+emulated RAM is stored uncompressed. That is
 why the emulator raises the core's snapshot buffer size; see
 [Atari800 integration](atari800-integration.md#the-one-change-to-upstream).
 
@@ -771,7 +772,7 @@ SYSTEM_DIR=SD:/ATARI
 | Key | Values |
 |---|---|
 | `MACHINE` | 0 = XL, 1 = XE, 2 = XEGS |
-| `RAM_KB` | 64, 128, 192, 320 (RAMBO), 321 (Compy Shop) |
+| `RAM_KB` | 64, 128, 192, 320 (RAMBO), 321 (Compy Shop), 576, 1088 |
 | `VIDEO` | 0 = PAL, 1 = NTSC |
 | `ARTIFACT` | 0 = off (default), 1 = NTSC old, 2 = NTSC new, 3 = PAL simple, 4 = PAL accurate |
 | `SOUND` | 0 or 1 |
@@ -838,8 +839,9 @@ Paths use a volume prefix: `SD:` for the SD card, `USB:` for the USB drive.
 
 - `RAM_KB=256` is **not** accepted, and is not offered in the menu. The
   Atari800 core has no 256 kB RAM configuration — its valid sizes are 64, 128,
-  192, 320 RAMBO and 320 Compy Shop. Use 320 for a machine expanded to its
-  maximum.
+  192, 320 RAMBO, 320 Compy Shop, 576 and 1088. The 576 and 1088 kB modes are
+  the core's standard XE memory expansions; they are not Ultimate 1MB
+  emulation.
 - `VOLUME` is applied at once, but the POKEY mixer latches it when it is
   initialised, so the emulator re-runs the sound setup after a change. That is
   handled for you.

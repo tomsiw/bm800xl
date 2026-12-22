@@ -983,6 +983,8 @@ const char *CAtariMenu::RamName (int nRamKB)
 	case ATARI_RAM_KB_192:  return "192 kB";
 	case ATARI_RAM_KB_320:  return "320 kB (RAMBO XL)";
 	case ATARI_RAM_KB_320C: return "320 kB (Compy Shop)";
+	case ATARI_RAM_KB_576:  return "576 kB";
+	case ATARI_RAM_KB_1088: return "1088 kB (1 MB)";
 	default:                return "?";
 	}
 }
@@ -1459,7 +1461,8 @@ void CAtariMenu::AdjustSetting (int nDelta)
 			// is deliberately no 256 kB: the core has no such configuration.
 			static const int Sizes[] =
 				{ ATARI_RAM_KB_64, ATARI_RAM_KB_128, ATARI_RAM_KB_192,
-				  ATARI_RAM_KB_320, ATARI_RAM_KB_320C };
+				  ATARI_RAM_KB_320, ATARI_RAM_KB_320C,
+				  ATARI_RAM_KB_576, ATARI_RAM_KB_1088 };
 			const int nCount = (int) (sizeof Sizes / sizeof Sizes[0]);
 
 			int nIndex = 0;

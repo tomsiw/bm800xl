@@ -256,12 +256,14 @@ to explain it. `Makefile.app` records why the limit is not raised and
 start of Circle's heap, and the fault that follows looks like anything but a size
 problem. `scripts/verify.ps1` checks the built image's `.bss` against that region.
 
-The largest part of the kernel's memory use is not code but the snapshot buffer:
-`emulator_state_t` carries a `state[]` array sized by `STATESAV_MAX_SIZE`, and
-this project raises that from upstream's 210000 to 524288 so that a snapshot of a
-320 kB machine fits. Upstream's value is silently too small for anything above
-64 kB of emulated RAM — the in-memory save backend stops writing when the buffer
-is full and reports no error. See
+The snapshot buffer is large but heap-backed, not part of the kernel's static
+region: `platform.c` allocates `emulator_state_t` with `Util_malloc` on the first
+snapshot and keeps it for the session. `emulator_state_t` carries a `state[]`
+array sized by `STATESAV_MAX_SIZE`; this project raises that from upstream's
+210000 to 2097152 so that a snapshot of a 1088 kB machine fits. The buffer is
+allocated only when a snapshot is saved or loaded. Upstream's value is silently
+too small for anything above 64 kB of emulated RAM — the in-memory save backend
+stops writing when the buffer is full and reports no error. See
 [Atari800 integration](atari800-integration.md).
 
 Other notable allocations, all made once at start-up:
@@ -269,6 +271,6 @@ Other notable allocations, all made once at start-up:
 | Buffer | Size | Why a whole image is loaded |
 |---|---|---|
 | `Screen_atari` | 92 KB | the emulation core allocates it |
-| Emulated XE RAM | up to 278 KB | 320 kB machine |
-| Snapshot buffer | 512 KB | see above |
+| Emulated XE RAM | up to 1040 KB | 1088 kB machine |
+| Snapshot buffer | 2 MB heap, allocated on first snapshot | see above |
 | Disk images | up to ~2 MB each | FatFs has `FF_USE_FASTSEEK` disabled, so random sector access into an ATR is slow; the core reads sectors through the VFS and the OS caches nothing, which is why disk images are small enough to leave alone |

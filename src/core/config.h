@@ -177,9 +177,7 @@
  * 3. Emulated machine
  *
  * XL/XE family only.  `Atari800_machine_type` selects between the XL and XE
- * personalities; `MEMORY_ram_size` selects 64/128/192/320 kB.  There is no
- * 256 kB configuration in the core, which is why this project does not offer
- * one; see docs/using.md.
+ * personalities; `MEMORY_ram_size` selects 64/128/192/320/576/1088 kB
  * ========================================================================== */
 
 /* #undef ATARI5200 */

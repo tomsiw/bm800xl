@@ -33,7 +33,7 @@ Atari joystick.*
 
 **Emulated machines**
 - Atari XL (600XL / 800XL) and XE (65XE / 130XE)
-- RAM configurations: 64 kB, 128 kB, 192 kB, 320 kB RAMBO XL, 320 kB Compy Shop
+- RAM configurations: 64 kB, 128 kB, 192 kB, 320 kB RAMBO XL, 320 kB Compy Shop, 576 kB and 1088 kB (1 MB)
 
 **Display**
 - PAL and NTSC, switchable while running
@@ -384,7 +384,7 @@ This matters, so it is stated plainly rather than buried.
   them; ejecting and re-mounting; visiting the menu with an image loaded and
   cold-resetting afterwards.
 - All settings are applied at startup and persist across a power cycle —
-  machine type, RAM size (64/128/192/320 kB), video standard, and the rest.
+  machine type, RAM size (64/128/192/320/576/1088 kB), video standard, and the rest.
 - The crash marker ejects all media and restores machine defaults on the next
   boot, so a bad image cannot trap the machine in a crash loop.
 - **Sound over HDMI**, at the correct pitch.
@@ -422,8 +422,10 @@ picture is correct, the keyboard and menu work, and images load and play.  The t
 lists above are what was exercised in detail on the boards used for the feature
 work; on the others the check was that the machine runs and is playable.
 
-Every RAM configuration -- 64 / 128 / 192 / 320 (RAMBO) / 320 (Compy Shop) kB --
-and both video standards, PAL and NTSC, were exercised across these boards.
+The original RAM configurations -- 64 / 128 / 192 / 320 (RAMBO) / 320 (Compy Shop)
+kB -- and both video standards, PAL and NTSC, were exercised across these boards.
+The 576 kB and 1088 kB modes use the same core bank-switching support but have not
+yet been hardware-verified.
 
 The scanline renderer was measured on a **3B+ at 1080p**: the fill is 7.3 ms with
 the effect off and 14.4 ms with it on, and a frame lands at 19.6-19.7 ms either

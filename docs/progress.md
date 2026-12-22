@@ -8,35 +8,33 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** after commit `c7dc5f0`; the documentation consistency pass and
-the additions recorded below are in the commit that carries this line. USB keyboard
-remapping, BRK handling and snapshot erasing are implemented and verified on
-hardware; the output is muted while the OSD is open; the build and verification
-scripts refuse a kernel that does not fit in Circle's 2 MB region; the OSD is
-drawn in the Atari character set
-at twice its size, compiled in as data, its layout follows the font, and the panel
-is centred in the picture; the menu can warm-reset, cold-reset and power-cycle the
-machine, the last of which is the only way out of a cold reset that inherited a
-console-key mask from the software that ran before it; user media can live on the
-USB drive or in `SD:/USERDATA`, chosen by the settings file; a disk mounted
-read/write is genuinely writable, with its mode changeable while it stays inserted;
-a cassette image is classified when it is inserted, so a standard tape loads fast
-and a turbo tape gets the real-timing mode a power cycle away; `STATIC_OSD=1` lets
-a slow board open the menu without losing the frame deadline; the picture fill was
-made five times faster by scaling from the source, so a Zero 2 W now holds 49.8 fps
-at PAL and 59.9 at NTSC with no picture skipped, the adaptive skip remaining as a
-safety net; the output resolution, the pixel scale -- 4:3, or an exact 2x/3x/4x,
-the last only where the display can hold it -- the scanline effect and its
-strength, and the joystick interface are chosen in the menu -- USB gamepads, the
-9-pin ports or keys on the USB keyboard -- the resolution and the interface on the
-next power cycle and the joystick port swap at once; and the runtime log carries a
-30-second stats line with the frame budget, the skip count when there was one,
-and the OSD's open and close. Checked on a Pi 400 and a Zero 2 W.
-
-The Atari800 core is updated to **7.3.1** (`ATARI800_7_3_1`), which brings the
-POKEY timer-IRQ hang fix and the short-gap tape fix. The project title banner is
+**Last updated:** 22 December 2026, at version **1.1.10** following `211fa0d`.
+The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
+profiles described below.
+The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
+timer-IRQ hang fix and the short-gap tape fix. The project title banner is
 unchanged; the package version string in `src/core/config.h` now identifies the
 7.3.1 core.
+
+The emulator runs on Pi Zero 2 W, Pi 3, Pi 4/400, Pi 5 and Pi 500. It has
+four disk drives over ATR and XFD, XEX loading from the Disk drives screen, CAR
+and ROM cartridges, CAS cassettes with standard/turbo detection and a rewind
+prompt, a two-panel file manager, snapshots, USB/Pico keyboard input, USB,
+GPIO and keyboard joystick modes, and selectable HDMI/jack/both audio output.
+RAM configurations are 64, 128, 192, 320 (RAMBO XL or Compy Shop), 576 and
+1088 kB; the last two are ordinary XE memory expansions, not Ultimate 1MB.
+The build and verification scripts refuse a kernel that does not fit in Circle's
+2 MB region.
+
+Display support is resolution-aware. The menu chooses 1280x720 (default),
+1024x768 or 1920x1080 on Pi 3/4; Pi 5 and Pi 500 are fixed at 1920x1080 because
+their Circle firmware framebuffer cannot change the HDMI mode. The OSD uses
+generated 16x16, 24x24 or 32x32 Atari-character glyph families, with all layout
+dimensions scaled to match, and the panel is centred in the picture. The
+transparent-background tint is fused into `FillScreen`; stable OSD backgrounds
+skip idle timed redraws. The runtime log carries the 30-second `stats` line
+with the frame budget, skip count when there was one, and OSD open/close.
+See the record below for the older measurements and the corrections they need.
 
 ---
 
@@ -44,22 +42,24 @@ unchanged; the package version string in `src/core/config.h` now identifies the
 
 | Area | State |
 |---|---|
-| Video | 1280x720, picture 960x720, correct 4:3 with black side bars |
+| Video | 1280x720 (default), 1024x768 or 1920x1080 on Pi 3/4; 4:3 picture plus exact 2x/3x/4x integer modes; Pi 5/500 fixed at 1920x1080 |
 | Frame rate, Pi 400 | **49.8 fps** against a 50 fps target |
 | Frame rate, Pi Zero 2 W | **49.8 fps PAL, 59.9 fps NTSC**, no picture skipped — the primary target, verified |
-| Sound | correct over HDMI; volume applies live; stereo needs a restart |
-| Disk / cartridge / cassette | loading verified; eMMC faults fixed; media from the USB drive or `SD:/USERDATA`, chosen in the settings file; standard tapes load fast, turbo tapes after the automatic power cycle |
-| Keyboard | USB verified direct; `usbkeys.cfg` remapping verified; **hub unsupported on Zero 2 W** |
+| RAM | 64, 128, 192, 320 (RAMBO XL), 320 (Compy Shop), 576 or 1088 kB; 576/1088 still need hardware verification |
+| Sound | HDMI, 3.5 mm jack or both selectable; volume applies live; stereo needs a restart; output is muted while the OSD is open |
+| Disk / cartridge / cassette | ATR/XFD read-write and empty-disk creation; XEX loading from Disk drives; CAR/ROM cartridges; CAS read/write with standard/turbo detection and rewind prompt; media from USB or `SD:/USERDATA` |
+| File manager | two-panel copy/move/delete browser for `SD:/USERDATA` and USB; directory creation, progress and cancellation, ATR browsing, uppercase name input |
+| Keyboard | USB verified direct; `usbkeys.cfg` remapping verified; Pico ATARI-keyboard adapter; keyboard joystick mode; hub unsupported on Zero 2 W |
 | Snapshots | save, save-as-new, load and erase **verified on hardware** |
-| OSD menu | opens, navigates, applies settings; Atari character set at 2x; warm reset, cold reset and power cycle; no flicker; `STATIC_OSD` for boards where the picture fill will not fit beside the emulation |
+| OSD menu | opens, navigates, applies settings; 16x16/24x24/32x32 Atari-character font variants selected by display size; scaled layout; warm reset, cold reset and power cycle; no flicker; stable backgrounds skip idle redraws |
 | Activity LED | lit while the machine runs, dark while a file is read or written, 1 Hz blink after a failure; replaces the SD driver's per-transfer blinking |
 | Pixel scaling | 4:3 aspect fit, or exact 2x/3x in a border, chosen in the menu and applied live; 2x costs under half the fill, 3x at 1080p costs what 720p 4:3 used to; 4x (1344x960) is offered only where it fits, i.e. 1080p |
 | Scanlines | off/on and the 85/90/95 % factor, both applied live; the dim band repeats once per upscaled Atari line; at 1080p 4:3 the fill is 7.4 ms off and 7.8 ms on, so the effect is nearly free; also free at 2x and 720p |
 | Boot to first frame | ~6.6 s on Zero 2 W, ~7 s on Pi 400 |
 | USB gamepads | resolver, hot plug and both pad kinds **verified on hardware** — see section 8 |
-| Joystick ports | two inputs (`STICK(0)`, `STICK(1)`); one interface at a time, chosen in the OSD as USB gamepads, the two 9-pin GPIO ports, or keys on the USB keyboard (`Joy1_Up` .. `Joy2_Fire` in `usbkeys.cfg`, nothing bound by default), with the ports swappable live; the 9-pin path has never been run on hardware |
+| Joystick ports | two inputs (`STICK(0)`, `STICK(1)`); one interface at a time, chosen in the OSD as USB gamepads, the two 9-pin GPIO ports, or keys on the USB keyboard (`Joy1_Up` .. `Joy2_Fire` in `usbkeys.cfg`, nothing bound by default), with the ports swappable live; the 9-pin path and keyboard joystick are verified on hardware |
 | Pi 3, Pi 4 / 400 | `kernel8.img` runs on a Zero 2 W, 3B, 3B+, 4 and 400 at 720p or 1080p, and so does the A72 build on the 4 / 400 |
-| Pi 5 / Pi 500 | `kernel_2712.img` verified at 1080p: HDMI video and audio, USB keyboard and gamepads, and a steady OSD using a separate composition buffer |
+| Pi 5 / Pi 500 | `kernel_2712.img` verified at 1080p: HDMI video and audio, USB keyboard and gamepads, and a steady OSD using a separate composition buffer. Resolution is locked to 1080p because Circle's Pi 5 firmware framebuffer cannot change the HDMI mode. |
 
 ---
 
@@ -70,14 +70,15 @@ src/
   kernel.cpp/.h        CAtariKernel: boot stages, frame loop, settings apply
   bootlog.cpp/.h       buffered start-up log, written to SD once mounted
   main.cpp             entry point
-  audio/audio_out.cpp  CAtariAudioDevice over CHDMISoundBaseDevice
-  video/video_out.cpp  framebuffer, scaler, OSD drawing primitives
-  input/               usb_keyboard, usb_keymap, usb_joystick, gpio_joystick
-  osd/osd_menu.cpp     the F12 menu
+  audio/audio_out.cpp  HDMI/jack/both audio device
+  video/video_out.cpp  framebuffer, scaler, fused tint, OSD drawing primitives
+  input/               USB keyboard, Pico keyboard, USB/GPIO/keyboard joystick, keymap
+  osd/                 menu, shared chrome, file manager, generated Atari fonts
   port/                the C seam: platform.c, sound_bridge.c, vfs.c, atari_port.h
-  storage/             FatFs volumes ("SD:", "USB:")
+  storage/             FatFs volumes ("SD:", "USB:"), ATR/XFD disk images
+  update/updater.cpp   USB update staging and replacement
 external/
-  circle/              unmodified
+  circle/              GPLv3; carries the small 8BitDo/Xbox and GetLastReport patches
   atari800/            one permitted patch: STATESAV_MAX_SIZE
 probe/gamepad/         standalone USB gamepad probe (section 8)
 Makefile.probe         builds the probe; links Circle + SDCard + FatFs only
@@ -189,6 +190,33 @@ renderer logged is gone.  `work` is emulation + fill; `period` is work + pace,
 rounded to the nearest tenth.  The four aspects and both `STATIC_OSD` settings
 were checked; the integer scales and 720p remain cheap.
 
+### USB gamepad cost in the measured frame (Pi 3B+, 1080p 4:3)
+
+A controller attached is not free, and its cost is not specific to the renderer:
+
+| | emulation | fill | work |
+|---|---|---|---|
+| no USB gamepad | 2.1 ms | 7.3 ms | 9.4 ms |
+| USB gamepad attached | 2.2 ms | 7.7 ms | 9.9 ms |
+
+The emulation and fill timers are wall-clock intervals. A connected gamepad
+keeps Circle's asynchronous HID interrupt-in request active, so USB interrupt
+handling, report decoding, the gamepad status handler and request resubmission
+are charged to whichever phase is running. Since fill occupies most of the frame,
+most of the roughly 0.5 ms interrupt cost lands there; the fill algorithm itself
+did not slow down. The per-frame `GetDirections`/`GetTrigger` state copies are a
+much smaller second cost. Comparison runs should either unplug the controller or
+keep the same controller attached throughout.
+
+### Fill-path cleanup in 1.1.9
+
+Two unconditional initializers in `FillScreen` were removed. `Palette565Dim`
+was zeroed (512 bytes) every frame even when scanlines were off, and `bDark`
+was zeroed for every source row; both are only read after the scanline code has
+initialized them. This is a small safe saving, not a claimed large improvement;
+the fill measurements above predate it. The fused transparent tint and the
+compile-time normal/tinted `FillScreen` specializations from 1.1.6 remain.
+
 ### Boot breakdown, Zero 2 W
 
 ```
@@ -296,6 +324,47 @@ carries this table; a commit cannot name its own hash.
 | `c7dc5f0` | The Android Competition Pro variant had no mapping | Added an explicitly unverified `ven79-181c` mapping from the SDL database: axes 0/1, fire on bits `0x1`, `0x2`, `0x8` and `0x10`. |
 | (this change) | A real Atari keyboard had to be wired directly to the Pi, consuming the GPIO header and conflicting with the 9-pin joystick ports | Added `key-pico-controller`, a Pico USB HID adapter that scans an XL or XE keyboard and presents it as a standard USB keyboard. Repurposed `KEYBOARD=1` as the ATARI keyboard mode, removed the direct-GPIO keyboard selection and documentation, added a built-in LED error-code display, and rewrote `docs/keyboard-atari.md` around the Pico path. Added the time-multiplexed RSC/SHIFT/CONTROL/BREAK path using the XL pins 9/8/5/1 and equivalent XE lines.  Version bumped to 0.9.3. |
 | (this commit) | Several documents still described the older menu labels, two-image SD layout, browser limit and configuration details | Reviewed the documentation against the current source: corrected the main OSD diagram and key table, `Screen`/`Save states` naming, Other options order, random-theme behaviour, runtime-log controls, Competition Pro variants, three-image SD layout and image sizes.  Version bumped to 0.9.2. |
+
+### Additions after c7dc5f0 (condensed)
+
+The table above is historical; these later changes bring the project to the
+current state:
+
+- **File manager and media** (`41313dc` onward): two-panel copy/move/delete
+  browser for USB and `SD:/USERDATA`, with progress/cancellation, directory
+  creation, uppercase filename entry and ATR browsing. `fa768e6` added empty
+  cassette/disk creation; `64280e5` added XFD virtual directories; `20cd4ae`
+  recognized DSK disks; `4d40954` added XEX loading from Disk drives;
+  `3ea203e` added the cassette rewind prompt.
+- **Input and audio**: `1ad2d75` added HDMI/jack/both output selection;
+  `f89f104` allows sound to be enabled after starting muted; `31d1302` exposes
+  the keyboard-joystick mode in the menu; `5a9d71e` allows Shift, Ctrl and Alt
+  as keyboard joystick buttons. The Pico keyboard adapter and its later mapping
+  fixes are included here as well as in the rows above.
+- **Pi 5 and Pi 500** (`9cfea5f`, `dde45ec`): a separate composition buffer is
+  used only while the OSD is open; `9eb4a03` added power-button shutdown.
+  `211fa0d` fixed the 720p/1024x768 top-left placement by locking Pi 5 to
+  1920x1080; Circle's Pi 5 firmware framebuffer cannot change the HDMI mode
+  (`hdmi_group`/`hdmi_mode` and `video=` have no effect there). The
+  `FORCE_RESOLUTION` experiment was removed; do not add it back for Pi 5.
+- **Atari800 core**: `573a9f0` moved the bundled core to 7.3.1.
+- **OSD and performance**: `565ae21` shared the OSD chrome and added the
+  viewport layout; `acda692` added resolution-selected 16x16, 24x24 and 32x32
+  Atari-font variants with scaled layout, fused transparent-background tint
+  into `FillScreen`, and suppressed idle OSD redraws on a stable background.
+  `b20aed1` fixed Numpad-as-cursor outside the OSD; `725ea45` cached runtime-log
+  rows; `4f7900e` precomputed keymap lookup tables; `8fcef72` skips keyboard
+  menu cleanup when the menu state is unchanged.
+- **Version 1.1.9 change**: removed the unconditional
+  `Palette565Dim` and `bDark` initializers described under measured results.
+- **Version 1.1.10 change**: added the Atari800 core's 576 kB and 1088 kB XE
+  bank-switching profiles, exposed them in the RAM row and `RAM_KB`, and raised
+  `STATESAV_MAX_SIZE` to 2 MB on the heap so their snapshots fit. These are
+  ordinary XE memory modes, not U1MB hardware emulation. The core makefile now
+  makes every object depend on itself, so changing a compiler flag such as
+  `STATESAV_MAX_SIZE` cannot leave `statesav.o` built to the old limit. The
+  1.1.10 Pi 3 image is built and verified; 576/1088 kB remain untested on
+  hardware.
 
 ---
 
@@ -530,11 +599,14 @@ failures. They are listed because they are invisible until they bite.
   samples instead, so the cost is nothing at 100% and about 5 us a frame below it.
 - **Stereo needs a restart.** The channel count is a property of the open device,
   and reopening the HDMI sink hangs on this hardware. Reported honestly in the log.
-- **The OSD redraw is still heavy enough to throttle.** The transparent panel
-  dims 900x480 pixels; `a6ff28d` replaced its three divisions per pixel with
-  5/6-bit tables, so the redraw no longer does 1.3 million divisions, but it is
-  still several milliseconds and is drawn every 10th frame (every 4th while keys
-  are held).  With `STATIC_OSD=0`, a long settings save or runtime-log write can
+- **An OSD redraw can still exceed the frame budget on a slow board.** The panel
+  is 900x480 at 720p and 1350x720 at 1080p. The shared chrome and layout follow
+  the active font. `acda692` fused the transparent panel's tint into
+  `FillScreen`, avoiding a second read-modify-write pass. With `STATIC_OSD=1`
+  or `PAUSE_ON_OSD=1`, an idle, stable menu now skips its timed redraw; it still
+  redraws when it opens, when a key changes the screen, and while a transient
+  message is counting down. With `STATIC_OSD=0` and a live picture, a redraw
+  still repaints the picture. A long settings save or runtime-log write can
   leave the core's audio sync buffer full; the menu-close transition resets it,
   so closing may be followed by a short silence rather than a standing stutter.
 - **The fill was the frame budget on a Zero 2 W, and is no longer.** Repainting
@@ -550,9 +622,19 @@ failures. They are listed because they are invisible until they bite.
   inability remains.
 - **The Pi 5 and Pi 500 were verified later.**  Virtual-offset page flipping is
   not used there; it was found to flicker and eventually freeze the Pi 5
-  display.  Pi 5 and Pi 500 instead compose into a separate buffer and copy the
-  finished frame.  The image runs at 1080p with HDMI video and audio, USB
-  keyboard and gamepads, and a steady OSD.
+  display.  Pi 5 and Pi 500 instead compose into a separate buffer while the
+  OSD is open and copy the finished frame. Their Circle firmware framebuffer
+  cannot change the HDMI mode: `hdmi_group`/`hdmi_mode` in `config.txt` and
+  `video=` in `cmdline.txt` have no effect. A 720p or 1024x768 buffer is
+  therefore shown in the top-left of the native 1080p scanout. The emulator
+  fixes the Pi 5 setting at 1920x1080 and the Resolution row does not cycle.
+- **Ultimate 1MB and VBXE are not emulated.** The bundled Atari800 7.3.1
+  supports generic 576/1088 KB XE memory banking, now exposed here, but it has
+  no U1MB registers, flash slots, PBI BIOS or RTC, and no VBXE
+  graphics/blitter implementation. The Atari800MacX fork's U1MB code and the
+  MiSTer fork's VBXE branch are not drop-in code, and the MacX repository's
+  GPL-2.0-only label needs a licensing review before any code is reused.
+  Neither is currently scheduled.
 - **The OSD font is the one piece of this repository that is not ours to
   license.** `src/osd/atari_font.cpp` holds the XL/XE character shapes, extracted
   from an OS image. The ROM images themselves are excluded from version control,
@@ -587,8 +669,10 @@ and gamepads, performance (about 3.7 ms per frame at 1080p), and OSD behavior
 with `STATIC_OSD` and `PAUSE_ON_OSD` both on and off.
 
 Verified since, on a Zero 2 W, a 3B, a 3B+, a 4 and a 400: every RAM
-configuration -- 64 / 128 / 192 / 320 (RAMBO) / 320 (Compy Shop) kB -- and NTSC
-as well as PAL on the 4 / 400 class.  Those two were the last doubts on that list.
+configuration available at that time -- 64 / 128 / 192 / 320 (RAMBO) /
+320 (Compy Shop) kB -- and NTSC as well as PAL on the 4 / 400 class.  The
+576 kB and 1088 kB modes were added later and have not yet been verified on
+hardware.
 
 The OSD margin clearing and the audio-debt reset were exercised with
 `STATIC_OSD=1` and `=0` at 1080p and 720p: all four aspects keep black margins
@@ -772,13 +856,14 @@ the frame loop, and the probe remains the tool for that kind of detail.
    11.6 ms -- unexplained, and reverted.  The skip decision
    (`ATARI_LastFrameOverran()`) disagreeing with the budget figures is part of the
    same item.
-2. **SD release artefacts.**  They predate everything since the aspect work.  One
-   `New-SdCardRelease.ps1` run brings the zip and the image level.
-   `C:\Projects\ai\deepseek\SD\SD-card-content\ATARI\settings.cfg` has `ASPECT`
-   and `STATIC_OSD=1` but not `SCANLINES` or `SCANLINE_FACTOR` (the emulator
-   rewrites the file on the first change).
-3. **Pi 5 / Pi 500.**  Both are verified with the same
-   `kernel_2712.img`.  Rebuild `kernel_2712.img` after any change.
+2. **SD release artefacts.**  The external `SD-card-content` now has
+   `RESOLUTION`, `SCANLINES`, `SCANLINE_FACTOR` and `ASPECT`, but its kernel
+   images are the 1.1.8 builds.  Rebuild the release ZIP and image from the
+   1.1.10 tree before publishing; the 1.1.10 Pi 3 image is in `build/kernel64`.
+3. **Pi 5 / Pi 500 resolution.**  Both run the same `kernel_2712.img`, and
+   the emulator locks both to 1920x1080.  Circle's Pi 5 framebuffer can create
+   smaller buffers but cannot change the HDMI mode, so do not offer 720p or
+   1024x768 there and do not restore the removed `config.txt` editor.
 4. **Stereo needs a restart.**  The channel count belongs to the open device, and
    reopening the HDMI sink hangs on this hardware.  Understanding why would
    unlock live stereo and sample-rate changes.

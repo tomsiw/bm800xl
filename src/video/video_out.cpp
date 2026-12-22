@@ -789,7 +789,7 @@ void CAtariVideoOut::FillScreenImpl (const u8 *pScreen, const u32 *pPalette,
 	 * pixel; the values are the same, because it is the same expression applied
 	 * to the same components.
 	 */
-	u16 Palette565Dim[256] = { };
+	u16 Palette565Dim[256];
 	if (m_bScanlines)
 	{
 		const unsigned nNum = m_nScanlineNumerator;
@@ -970,7 +970,7 @@ void CAtariVideoOut::FillScreenImpl (const u8 *pScreen, const u32 *pPalette,
 		 * integer scales, but not at 1080p 4:3, where a run can straddle the
 		 * boundary.
 		 */
-		boolean bDark[MaxRunRows] = { FALSE };
+		boolean bDark[MaxRunRows];
 		boolean bAllDark = m_bScanlines;
 		boolean bAnyDark = FALSE;
 
