@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 22 December 2026, at version **1.1.12** following `211fa0d`.
+**Last updated:** 22 December 2026, at version **1.1.13** following `211fa0d`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -374,6 +374,11 @@ current state:
   attempt to clear it is reported, and the setting is normalized from the
   core's actual drive state after mount. ATR/XFD behavior is unchanged; ATX is
   not opened as an ATR filesystem by the file manager.
+- **Version 1.1.13 fix**: F8/Option no longer closes the OSD from the generic
+  file browser. The browser receives console keys as menu keys because File
+  manager uses F5-F8 for copy, move, create and delete; its unhandled-key
+  fallback was calling `Close()`. The browser now consumes those keys, and only
+  Escape or F12 leave it. File manager's F8=Delete behavior is unchanged.
 
 ---
 

@@ -4308,8 +4308,14 @@ boolean CAtariMenu::HandleKey (int nKey, boolean bShift, boolean bControl)
 			return TRUE;
 
 		default:
-			// Anything else closes the menu, so the user is never trapped.
-			Close ();
+			/*
+			 * The keyboard delivers console keys to the menu while it is
+			 * open: Help, Start, Select and Option (F5-F8) are used by File
+			 * manager for copy, move, create and delete.  They have no
+			 * meaning in the generic file browser, so consume them instead
+			 * of falling through to Close().  Escape (handled above) and
+			 * F12 are the ways out.
+			 */
 			return TRUE;
 		}
 	}
