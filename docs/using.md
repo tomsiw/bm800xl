@@ -8,7 +8,7 @@ Escape from the main screen, to close it.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.1.10                                              │
+│ BM800XL v1.1.11                                              │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -628,10 +628,12 @@ done once per session, and a generated name is one the user can rename later on
 a PC.
 
 **Load snapshot** lists the same directory. Loading one makes it the current
-snapshot, so a later **Save snapshot** overwrites it. In the snapshot browser,
-Up from the first entry selects `..`; Return/Fire on it goes up one directory and,
-from `SD:/ATARI`, leaves the browser for the snapshot screen instead of showing
-the SD card root. Escape does the same.
+snapshot, so a later **Save snapshot** overwrites it. A successful load closes
+the whole OSD so the restored machine is visible immediately; a failed load
+leaves the browser open with the error message. In the snapshot browser, Up from
+the first entry selects `..`; Return/Fire on it goes up one directory and, from
+`SD:/ATARI`, leaves the browser for the snapshot screen instead of showing the
+SD card root. Escape does the same.
 
 **Erase snapshot** is a screen of its own, and the only place a snapshot can be
 removed: the load browser never deletes anything, so a file cannot be lost

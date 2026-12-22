@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 22 December 2026, at version **1.1.10** following `211fa0d`.
+**Last updated:** 22 December 2026, at version **1.1.11** following `211fa0d`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -365,6 +365,10 @@ current state:
   `STATESAV_MAX_SIZE` cannot leave `statesav.o` built to the old limit. The
   1.1.10 Pi 3 image is built and verified; 576/1088 kB remain untested on
   hardware.
+- **Version 1.1.11 change**: a successful Load snapshot from the snapshot
+  browser now closes the whole OSD immediately, as the main-menu L shortcut
+  already did. A failed load still stays on the browser with its error. The
+  existing snapshot notice/message path and settings save still run first.
 
 ---
 

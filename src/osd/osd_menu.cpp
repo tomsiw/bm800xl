@@ -3777,6 +3777,18 @@ void CAtariMenu::BrowserChoose (void)
 
 		m_nMessageFrames = MESSAGE_FRAMES;
 		SaveSettings ();
+
+		/*
+		 * Loading a snapshot is a completed action, like loading an
+		 * executable: close the whole OSD so the restored machine is visible
+		 * immediately.  A failed load stays on this screen with the error.
+		 */
+		if (m_BrowseTarget == BrowseSnapshotLoad)
+		{
+			ExitMenu (ExitClose);
+			return;
+		}
+
 		ReturnToParentOrOpen (BrowseOrigin (m_BrowseTarget));
 	}
 	else
