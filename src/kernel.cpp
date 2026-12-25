@@ -93,6 +93,7 @@ extern "C" void *_sbrk (ptrdiff_t nBytes)
 #include "input/gpio_joystick.h"
 #include "input/keyboard_joystick.h"
 #include "input/usb_keymap.h"
+#include "input/usb_keymap_file.h"
 #include "osd/atari_font.h"
 
 #include "vfs.h"
@@ -1060,28 +1061,30 @@ void CAtariKernel::LoadKeyboardMap (void)
 	char Path[SETTINGS_PATH_MAX];
 	m_Storage.MakeSystemPath (Path, sizeof Path, "usbkeys.cfg");
 
-	FILE *pFile = ATARI_VFS_Open (Path, "rb");
-	if (pFile == 0)
+	TUsbKeyMapFileInfo Info;
+	unsigned nRead = CUSBKeyMapFile::Load (Path, &Info);
+	if (!Info.bExists)
 	{
 		m_pKeyboard->SetKeyMap (Path, 0);
 
 		return;
 	}
 
-	static char Buffer[USB_KEYMAP_MAX_FILE + 1];
-	size_t nRead = ATARI_VFS_Read (Buffer, 1, USB_KEYMAP_MAX_FILE, pFile);
-	ATARI_VFS_Close (pFile);
-
-	Buffer[nRead] = '\0';
-
-	if (nRead == USB_KEYMAP_MAX_FILE)
+	if (Info.bTooLarge)
 	{
 		m_Logger.Write (FromKernel, LogWarning,
 				"%s is larger than %u bytes; the rest is ignored",
 				Path, (unsigned) USB_KEYMAP_MAX_FILE);
 	}
 
-	m_pKeyboard->SetKeyMap (Path, Buffer);
+	if (Info.bReadError)
+	{
+		m_Logger.Write (FromKernel, LogWarning,
+				"%s could not be read completely (%u bytes read)",
+				Path, nRead);
+	}
+
+	m_pKeyboard->SetKeyMap (Path, CUSBKeyMapFile::Text ());
 }
 
 boolean CAtariKernel::InitializeKeyboard (void)

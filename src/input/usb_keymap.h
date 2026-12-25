@@ -119,6 +119,22 @@ public:
 	 */
 	unsigned Load (const char *pPath, const char *pText);
 
+	/*
+	 * Reports whether TEXT is a configuration the runtime parser would
+	 * accept in full.  Unlike Load(), this neither touches the active map nor
+	 * builds lookup tables.  pError receives the first invalid line and a
+	 * short reason; duplicate left-hand strokes are errors here because the
+	 * editor must not silently save an ambiguous file.
+	 *
+	 * \return TRUE when every line is valid.
+	 */
+	struct TValidationError
+	{
+		unsigned	nLine;
+		char		Message[96];
+	};
+	boolean Validate (const char *pText, TValidationError *pError) const;
+
 	/* \return TRUE if the map can decide anything at all. */
 	boolean IsActive (void) const	{ return m_Full.nBindings > 0 || m_Full.nRemoved > 0; }
 
@@ -187,39 +203,41 @@ private:
 		u8	bExact;
 	};
 
-	struct TMapView
+	struct TMapBase
 	{
 		TBinding	Binding[USB_KEYMAP_MAX_BINDINGS];
 		unsigned	nBindings;
 		TStroke		Removed[USB_KEYMAP_MAX_REMOVED];
 		unsigned	nRemoved;
+	};
 
+	struct TMapView : TMapBase
+	{
 		/* Indexed by HID usage and the four Shift/Control combinations. */
 		TLookup		Lookup[256][4];
 	};
 
-	/* Adds a binding, replacing one for the same stroke. */
-	void AddBinding (unsigned nUsage, unsigned nMods, u8 Action, int Code,
-			 unsigned nLine);
-	/* The line an existing binding for this stroke came from, or 0. */
-	unsigned FindBinding (unsigned nUsage, unsigned nMods) const;
-
-	/* Helpers shared by the full and keyboard-only views. */
-	static boolean AddViewBinding (TMapView &rView, unsigned nUsage,
+	/* Helpers shared by the live views and validation's small draft map. */
+	static unsigned FindViewBinding (const TMapBase &rMap, unsigned nUsage,
+					 unsigned nMods);
+	static boolean AddViewBinding (TMapBase &rView, unsigned nUsage,
 				       unsigned nMods, u8 Action, int Code,
 				       unsigned nLine);
 	static boolean ResolveTable (const TMapView &rView,
 				     unsigned nUsage, unsigned nMods,
 				     TUsbKeyResult *pResult);
-	static void RemoveViewStroke (TMapView &rView, unsigned nUsage,
+	static void RemoveViewStroke (TMapBase &rView, unsigned nUsage,
 				      unsigned nMods);
 	static void BuildLookup (TMapView &rView);
 
-	/* Marks one of the built-in bindings as removed by rule 4. */
-	void RemoveStroke (unsigned nUsage, unsigned nMods);
-
-	/* Parses one line.  \return TRUE when a binding was applied. */
-	boolean ParseLine (char *pLine, unsigned nLine);
+	/*
+	 * Parses one line into MAP.  In runtime mode (P_ERROR == 0) errors are
+	 * logged and duplicate strokes use the last-wins rule.  In validation
+	 * mode no log is emitted, duplicates are errors, and capacity failures
+	 * are reported before the draft is changed.
+	 */
+	static boolean ParseLine (TMapBase &rMap, char *pLine, unsigned nLine,
+				  TValidationError *pError);
 
 	TMapView	m_Full;
 

@@ -497,23 +497,22 @@ void CUSBKeyMap::Reset (void)
 	BuildLookup (m_Keyboard);
 }
 
-unsigned CUSBKeyMap::FindBinding (unsigned nUsage, unsigned nMods) const
+unsigned CUSBKeyMap::FindViewBinding (const TMapBase &rMap,
+				      unsigned nUsage, unsigned nMods)
 {
-	const TMapView &View = m_Full;
-
-	for (unsigned i = 0; i < View.nBindings; i++)
+	for (unsigned i = 0; i < rMap.nBindings; i++)
 	{
-		if (   View.Binding[i].Usage == nUsage
-		    && View.Binding[i].Mods == nMods)
+		if (   rMap.Binding[i].Usage == nUsage
+		    && rMap.Binding[i].Mods == nMods)
 		{
-			return View.Binding[i].nLine;
+			return rMap.Binding[i].nLine;
 		}
 	}
 
 	return 0;
 }
 
-boolean CUSBKeyMap::AddViewBinding (TMapView &rView, unsigned nUsage,
+boolean CUSBKeyMap::AddViewBinding (TMapBase &rView, unsigned nUsage,
 				    unsigned nMods, u8 Action, int Code,
 				    unsigned nLine)
 {
@@ -545,25 +544,7 @@ boolean CUSBKeyMap::AddViewBinding (TMapView &rView, unsigned nUsage,
 	return TRUE;
 }
 
-void CUSBKeyMap::AddBinding (unsigned nUsage, unsigned nMods, u8 Action,
-			     int Code, unsigned nLine)
-{
-	if (!AddViewBinding (m_Full, nUsage, nMods, Action, Code, nLine))
-	{
-		CLogger::Get ()->Write (FromKeymap, LogWarning,
-					"line %u: no room for more than %u mappings "
-					"-- line ignored",
-					nLine, USB_KEYMAP_MAX_BINDINGS);
-		return;
-	}
-
-	if (Action != UsbKeyActionJoystick && Action != UsbKeyActionJoyOnOff)
-	{
-		AddViewBinding (m_Keyboard, nUsage, nMods, Action, Code, nLine);
-	}
-}
-
-void CUSBKeyMap::RemoveViewStroke (TMapView &rView, unsigned nUsage,
+void CUSBKeyMap::RemoveViewStroke (TMapBase &rView, unsigned nUsage,
 				   unsigned nMods)
 {
 	for (unsigned i = 0; i < rView.nRemoved; i++)
@@ -583,12 +564,6 @@ void CUSBKeyMap::RemoveViewStroke (TMapView &rView, unsigned nUsage,
 	rView.Removed[rView.nRemoved].Usage = (u8) nUsage;
 	rView.Removed[rView.nRemoved].Mods = (u8) nMods;
 	rView.nRemoved++;
-}
-
-void CUSBKeyMap::RemoveStroke (unsigned nUsage, unsigned nMods)
-{
-	RemoveViewStroke (m_Full, nUsage, nMods);
-	RemoveViewStroke (m_Keyboard, nUsage, nMods);
 }
 
 boolean CUSBKeyMap::Resolve (unsigned nUsage, unsigned nMods,
@@ -892,7 +867,37 @@ static boolean ReadName (const char **ppPast, char *pName, unsigned nSize)
  * A line that does not parse is reported with its number and skipped; the rest
  * of the file still applies.
  */
-boolean CUSBKeyMap::ParseLine (char *pLine, unsigned nLine)
+static void KeyMapError (CUSBKeyMap::TValidationError *pError,
+			 unsigned nLine, const char *pMessage)
+{
+	if (pError != 0)
+	{
+		pError->nLine = nLine;
+		snprintf (pError->Message, sizeof pError->Message, "%s",
+			  pMessage);
+	}
+	else
+	{
+		CLogger::Get ()->Write (FromKeymap, LogWarning,
+					"line %u: %s -- line ignored",
+					nLine, pMessage);
+	}
+}
+
+/*
+ * Parses one line.
+ *
+ * Grammar, with the spaces the format allows:
+ *
+ *     U ( [modifier + ...] key )  =  A ( function )
+ *
+ * In runtime mode (P_ERROR == 0) a bad line is logged and skipped, leaving
+ * the rest of the file in force.  In validation mode the first error is
+ * returned without logging, and duplicates are rejected rather than resolved
+ * by last-line-wins.
+ */
+boolean CUSBKeyMap::ParseLine (TMapBase &rMap, char *pLine, unsigned nLine,
+			       TValidationError *pError)
 {
 	/* Drop a comment, but not a '#' inside U(...) or A(...). */
 	int nDepth = 0;
@@ -927,18 +932,14 @@ boolean CUSBKeyMap::ParseLine (char *pLine, unsigned nLine)
 
 	if (Upper (*p) != 'U')
 	{
-		CLogger::Get ()->Write (FromKeymap, LogWarning,
-					"line %u: expected U(...) on the left "
-					"-- line ignored", nLine);
+		KeyMapError (pError, nLine, "expected U(...) on the left");
 		return FALSE;
 	}
 
 	p = SkipSpace (p + 1);
 	if (*p != '(')
 	{
-		CLogger::Get ()->Write (FromKeymap, LogWarning,
-					"line %u: expected U(...) on the left "
-					"-- line ignored", nLine);
+		KeyMapError (pError, nLine, "expected U(...) on the left");
 		return FALSE;
 	}
 
@@ -946,36 +947,28 @@ boolean CUSBKeyMap::ParseLine (char *pLine, unsigned nLine)
 	p++;					/* skip the '(' */
 	if (!ReadName (&p, Left, sizeof Left) || Left[0] == '\0')
 	{
-		CLogger::Get ()->Write (FromKeymap, LogWarning,
-					"line %u: U(...) is not closed -- line ignored",
-					nLine);
+		KeyMapError (pError, nLine, "U(...) is not closed");
 		return FALSE;
 	}
 
 	p = SkipSpace (p);
 	if (*p != '=')
 	{
-		CLogger::Get ()->Write (FromKeymap, LogWarning,
-					"line %u: expected '=' after U(...) "
-					"-- line ignored", nLine);
+		KeyMapError (pError, nLine, "expected '=' after U(...)");
 		return FALSE;
 	}
 
 	p = SkipSpace (p + 1);
 	if (Upper (*p) != 'A')
 	{
-		CLogger::Get ()->Write (FromKeymap, LogWarning,
-					"line %u: expected A(...) on the right "
-					"-- line ignored", nLine);
+		KeyMapError (pError, nLine, "expected A(...) on the right");
 		return FALSE;
 	}
 
 	p = SkipSpace (p + 1);
 	if (*p != '(')
 	{
-		CLogger::Get ()->Write (FromKeymap, LogWarning,
-					"line %u: expected A(...) on the right "
-					"-- line ignored", nLine);
+		KeyMapError (pError, nLine, "expected A(...) on the right");
 		return FALSE;
 	}
 
@@ -983,18 +976,14 @@ boolean CUSBKeyMap::ParseLine (char *pLine, unsigned nLine)
 	p++;					/* skip the '(' */
 	if (!ReadName (&p, Right, sizeof Right) || Right[0] == '\0')
 	{
-		CLogger::Get ()->Write (FromKeymap, LogWarning,
-					"line %u: A(...) is not closed -- line ignored",
-					nLine);
+		KeyMapError (pError, nLine, "A(...) is not closed");
 		return FALSE;
 	}
 
 	p = SkipSpace (p);
 	if (*p != '\0')
 	{
-		CLogger::Get ()->Write (FromKeymap, LogWarning,
-					"line %u: text after the mapping -- line ignored",
-					nLine);
+		KeyMapError (pError, nLine, "text after the mapping");
 		return FALSE;
 	}
 
@@ -1020,24 +1009,22 @@ boolean CUSBKeyMap::ParseLine (char *pLine, unsigned nLine)
 		else if (   EqualsIgnoreCase (pToken, "ALT")
 			 || EqualsIgnoreCase (pToken, "ALTGR"))
 		{
-			CLogger::Get ()->Write (FromKeymap, LogWarning,
-						"line %u: Alt is not a combination "
-						"modifier -- line ignored", nLine);
+			KeyMapError (pError, nLine,
+				     "Alt is not a combination modifier");
 			return FALSE;
 		}
 		else
 		{
-			CLogger::Get ()->Write (FromKeymap, LogWarning,
-						"line %u: unknown modifier \"%s\" "
-						"-- line ignored", nLine, pToken);
+			char Reason[72];
+			snprintf (Reason, sizeof Reason,
+				  "unknown modifier \"%s\"", pToken);
+			KeyMapError (pError, nLine, Reason);
 			return FALSE;
 		}
 
 		if ((nMods & nBit) != 0)
 		{
-			CLogger::Get ()->Write (FromKeymap, LogWarning,
-						"line %u: modifier used twice "
-						"-- line ignored", nLine);
+			KeyMapError (pError, nLine, "modifier used twice");
 			return FALSE;
 		}
 
@@ -1050,17 +1037,17 @@ boolean CUSBKeyMap::ParseLine (char *pLine, unsigned nLine)
 	int nUsage = UsbUsageForName (pToken);
 	if (nUsage < 0)
 	{
-		CLogger::Get ()->Write (FromKeymap, LogWarning,
-					"line %u: unknown USB key \"U(%s)\" "
-					"-- line ignored", nLine, pToken);
+		char Reason[72];
+		snprintf (Reason, sizeof Reason,
+			  "unknown USB key \"U(%s)\"", pToken);
+		KeyMapError (pError, nLine, Reason);
 		return FALSE;
 	}
 
 	if (nUsage == 0x45)			/* F12 */
 	{
-		CLogger::Get ()->Write (FromKeymap, LogWarning,
-					"line %u: U(F12) is the menu key and cannot "
-					"be remapped -- line ignored", nLine);
+		KeyMapError (pError, nLine,
+			     "U(F12) is the menu key and cannot be remapped");
 		return FALSE;
 	}
 
@@ -1070,9 +1057,8 @@ boolean CUSBKeyMap::ParseLine (char *pLine, unsigned nLine)
 	 */
 	if (nUsage >= 0xE0 && nMods != 0)
 	{
-		CLogger::Get ()->Write (FromKeymap, LogWarning,
-					"line %u: a modifier key cannot be part of a "
-					"combination -- line ignored", nLine);
+		KeyMapError (pError, nLine,
+			     "a modifier key cannot be part of a combination");
 		return FALSE;
 	}
 
@@ -1081,23 +1067,83 @@ boolean CUSBKeyMap::ParseLine (char *pLine, unsigned nLine)
 
 	if (!ResolveAtariName (Right, &Function, &bLetter))
 	{
-		CLogger::Get ()->Write (FromKeymap, LogWarning,
-					"line %u: unknown Atari function \"A(%s)\" "
-					"-- line ignored", nLine, Right);
+		char Reason[72];
+		snprintf (Reason, sizeof Reason,
+			  "unknown Atari function \"A(%s)\"", Right);
+		KeyMapError (pError, nLine, Reason);
 		return FALSE;
 	}
 
-	unsigned nPrevious = FindBinding ((unsigned) nUsage, nMods);
+	unsigned nPrevious = FindViewBinding (rMap, (unsigned) nUsage, nMods);
 	if (nPrevious != 0)
 	{
+		if (pError != 0)
+		{
+			char Reason[72];
+			snprintf (Reason, sizeof Reason,
+				  "U(%s) is already assigned on line %u",
+				  pToken, nPrevious);
+			KeyMapError (pError, nLine, Reason);
+			return FALSE;
+		}
+
 		CLogger::Get ()->Write (FromKeymap, LogWarning,
 					"line %u: U(%s) was already bound on line %u "
 					"-- the later line wins",
 					nLine, pToken, nPrevious);
 	}
+	else if (rMap.nBindings >= USB_KEYMAP_MAX_BINDINGS)
+	{
+		char Reason[72];
+		snprintf (Reason, sizeof Reason,
+			  "no room for more than %u mappings",
+			  USB_KEYMAP_MAX_BINDINGS);
+		KeyMapError (pError, nLine, Reason);
+		return FALSE;
+	}
 
-	AddBinding ((unsigned) nUsage, nMods, Function.Action, Function.Code,
-		    nLine);
+	/*
+	 * Check removal capacity before adding the binding.  A validation pass
+	 * must leave its draft unchanged when a line is rejected.
+	 */
+	if (Function.Action != UsbKeyActionNone && Function.DefUsage != 0)
+	{
+		unsigned nNeeded = bLetter ? 2 : 1;
+		for (unsigned i = 0; i < nNeeded; i++)
+		{
+			unsigned nUsageToRemove = Function.DefUsage;
+			unsigned nModsToRemove = Function.DefMods
+						 | (i == 0 ? 0 : USB_KEYMAP_SHIFT);
+
+			boolean bAlready = FALSE;
+			for (unsigned j = 0; j < rMap.nRemoved; j++)
+			{
+				if (   rMap.Removed[j].Usage == nUsageToRemove
+				    && rMap.Removed[j].Mods == nModsToRemove)
+				{
+					bAlready = TRUE;
+					break;
+				}
+			}
+
+			if (!bAlready
+			    && rMap.nRemoved >= USB_KEYMAP_MAX_REMOVED)
+			{
+				char Reason[72];
+				snprintf (Reason, sizeof Reason,
+					  "no room for more than %u removed strokes",
+					  USB_KEYMAP_MAX_REMOVED);
+				KeyMapError (pError, nLine, Reason);
+				return FALSE;
+			}
+		}
+	}
+
+	if (!AddViewBinding (rMap, (unsigned) nUsage, nMods,
+			     Function.Action, Function.Code, nLine))
+	{
+		return FALSE;
+	}
 
 	/*
 	 * Rule 4: the function has one home, and it has just moved.  A letter
@@ -1105,11 +1151,84 @@ boolean CUSBKeyMap::ParseLine (char *pLine, unsigned nLine)
 	 */
 	if (Function.Action != UsbKeyActionNone && Function.DefUsage != 0)
 	{
-		RemoveStroke (Function.DefUsage, Function.DefMods);
+		RemoveViewStroke (rMap, Function.DefUsage, Function.DefMods);
 
 		if (bLetter)
 		{
-			RemoveStroke (Function.DefUsage, USB_KEYMAP_SHIFT);
+			RemoveViewStroke (rMap, Function.DefUsage,
+					  USB_KEYMAP_SHIFT);
+		}
+	}
+
+	return TRUE;
+}
+
+boolean CUSBKeyMap::Validate (const char *pText,
+			      TValidationError *pError) const
+{
+	if (pError != 0)
+	{
+		pError->nLine = 0;
+		pError->Message[0] = '\0';
+	}
+
+	if (pText == 0)
+	{
+		return TRUE;
+	}
+
+	/*
+	 * Only the binding and removal arrays are needed for validation.  The
+	 * live map's lookup tables are deliberately not copied or rebuilt here.
+	 */
+	TMapBase Draft;
+	Draft.nBindings = 0;
+	Draft.nRemoved = 0;
+
+	const char *p = pText;
+	unsigned nLines = 0;
+
+	while (*p != '\0')
+	{
+		const char *pEnd = p;
+		while (*pEnd != '\0' && *pEnd != '\n')
+		{
+			pEnd++;
+		}
+
+		char Line[128];
+		unsigned nLength = (unsigned) (pEnd - p);
+		nLines++;
+
+		if (nLength >= sizeof Line)
+		{
+			if (pError != 0)
+			{
+				pError->nLine = nLines;
+				snprintf (pError->Message, sizeof pError->Message,
+					  "line is longer than %u bytes",
+					  (unsigned) sizeof Line - 1);
+			}
+			return FALSE;
+		}
+
+		memcpy (Line, p, nLength);
+		Line[nLength] = '\0';
+
+		p = (*pEnd == '\n') ? pEnd + 1 : pEnd;
+
+		TValidationError LineError;
+		LineError.nLine = nLines;
+		LineError.Message[0] = '\0';
+
+		if (!ParseLine (Draft, Line, nLines, &LineError)
+		    && LineError.Message[0] != '\0')
+		{
+			if (pError != 0)
+			{
+				*pError = LineError;
+			}
+			return FALSE;
 		}
 	}
 
@@ -1153,9 +1272,32 @@ unsigned CUSBKeyMap::Load (const char *pPath, const char *pText)
 
 		nLines++;
 
-		if (ParseLine (Line, nLines))
+		if (ParseLine (m_Full, Line, nLines, 0))
 		{
 			nApplied++;
+		}
+	}
+
+	/*
+	 * The keyboard-only view contains all non-joystick bindings from the
+	 * full map, with the same removals.  Rebuilding it from the finished
+	 * full draft keeps the common parser out of the dual-view bookkeeping.
+	 */
+	m_Keyboard.nBindings = 0;
+	m_Keyboard.nRemoved = m_Full.nRemoved;
+	memcpy (m_Keyboard.Removed, m_Full.Removed,
+		m_Full.nRemoved * sizeof (TStroke));
+
+	for (unsigned i = 0; i < m_Full.nBindings; i++)
+	{
+		const TBinding &Binding = m_Full.Binding[i];
+
+		if (   Binding.Action != UsbKeyActionJoystick
+		    && Binding.Action != UsbKeyActionJoyOnOff)
+		{
+			AddViewBinding (m_Keyboard, Binding.Usage, Binding.Mods,
+					Binding.Action, Binding.Code,
+					Binding.nLine);
 		}
 	}
 

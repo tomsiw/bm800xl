@@ -4,7 +4,8 @@ This document describes how the emulator's USB keyboard (Mode 1) can be
 re-mapped, which keys may be named, and what the default mapping is.
 
 > **Status:** implemented. The file is read once at start-up, before the first
-> frame; without it the emulator uses the built-in mapping in
+> frame, and can be edited in the OSD under **Other options → Edit USB key
+> bindings**. Without it the emulator uses the built-in mapping in
 > [section 7](#7-the-default-mapping), which is also what a removed file
 > restores.
 
@@ -24,7 +25,8 @@ SD:/ATARI/usbkeys.cfg
 
 It is read **once, at start-up**, after the SD card is mounted and before the
 first frame. A mapping cannot be changed while the machine runs: edit the file on
-a PC and restart the Pi.
+a PC or from the OSD, then restart the Pi. The OSD editor is opened with
+**Other options → Edit USB key bindings**.
 
 The file affects every USB keyboard attached at any time, including one plugged
 in later. It applies only to **USB keyboard** mode (`KEYBOARD=0`). In **ATARI
@@ -35,6 +37,17 @@ layout.
 
 The card must be FAT32, the same as the rest of `SD:/ATARI`. The file may use
 LF or CRLF line endings; the emulator does not care which.
+
+### Editing in the OSD
+
+The editor uses the same format as this document. Without an existing file it
+starts with a comment explaining the assignment syntax, for example
+`U(F11)=A(Joy_OnOff)`. Escape or F12 asks whether to **Save**, **Don't save** or
+**Continue editing** when the text has changed; Up/Down selects a choice.
+Shift+Left/Right go to the beginning/end of the line, while Shift+Up/Down move
+by a page. Saving validates every line first and identifies the first invalid
+line. A successful save exits the editor, but the running keyboard map changes
+only after the next restart.
 
 ---
 

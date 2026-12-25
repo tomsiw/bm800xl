@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 25 December 2026, at version **1.2.5** following `211fa0d`.
+**Last updated:** 25 December 2026, at version **1.3.1** following `211fa0d`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -450,6 +450,16 @@ current state:
   `A(F1)`-`A(F4)` right-hand functions, so `usbkeys.cfg` can assign the 1200XL
   codes or any other function or action explicitly. Existing config that
   relied on the old implicit F-key mappings must add those lines.
+- **Version 1.2.6 change**: Other options now contains **Edit USB key
+  bindings**, an OSD text editor for `usbkeys.cfg`. It reuses the existing
+  text buffer and parser, validates without touching the active map, reports
+  the first bad line on Save, and offers Save / Don't save / Continue editing
+  on Escape or F12. A successful save takes effect after restart.
+- **Version 1.2.7 fix**: corrected the editor's validation line slicing,
+  which previously checked bytes from the following line; comments and
+  assignments such as `U(Shift+=)=A(+)` now validate. Shift+Left/Right now
+  move to line start/end, Shift+Up/Down page, the save prompt uses Up/Down,
+  and an unchanged editor closes without a prompt.
 
 ---
 
@@ -547,8 +557,9 @@ failures. They are listed because they are invisible until they bite.
     own data. The image file is not the kernel: `.bss` is not in it, so its size
     said 816 KB while the kernel was 2.2 MB. `build.ps1` and `verify.ps1` now read
     `_end` from the ELF and refuse an image that does not fit; large buffers
-    belong on the heap. Current headroom is about 450 KB, which is not a lot —
-    check before adding another buffer.
+    belong on the heap. The 1.2.7 kernel64 image leaves about 282 KiB of
+    static headroom — not a lot, so check before
+    adding another buffer.
 
 15. **The Atari character set is indexed by internal codes, not ASCII, and its
     glyphs start blank.** At `$E000` the ROM holds space at `$00`, digits at

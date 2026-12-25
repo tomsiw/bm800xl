@@ -16,6 +16,8 @@
 #include <circle/timer.h>
 
 #include "bootlog.h"
+#include "input/usb_keymap.h"
+#include "input/usb_keymap_file.h"
 #include "port/vfs.h"
 
 #include <stdio.h>
@@ -103,7 +105,7 @@ static const unsigned MAX_SNAPSHOT_MEDIA	= 24;
 static const unsigned VideoItemCount		= 6;	// standard, artifacting, resolution, aspect, scanlines, factor
 static const unsigned SoundItemCount		= 4;	// enable, volume, stereo, output
 static const unsigned SnapshotItemCount		= 4;	// save, save new, load, erase
-static const unsigned OtherItemCount		= 11;	// static OSD, theme, BRK, numpad, keyboard, user dir, crash action, pause, view log, file manager, updates
+static const unsigned OtherItemCount		= 12;	// static OSD, theme, BRK, numpad, keyboard, key bindings, user dir, crash action, pause, view log, file manager, updates
 
 static const char FromMenu[] = "menu";
 
@@ -303,6 +305,15 @@ CAtariMenu::CAtariMenu (void)
 	m_bBrowserBackSelected (FALSE),
 	m_nEraseFrames (0),
 	m_nMessageFrames (0),
+	m_bKeyEditorPrompt (FALSE),
+	m_nKeyEditorPromptChoice (KeyEditorPromptContinue),
+	m_bKeyEditorDirty (FALSE),
+	m_nKeyEditorLength (0),
+	m_nKeyEditorCursor (0),
+	m_nKeyEditorTopLine (0),
+	m_nKeyEditorLeftColumn (0),
+	m_nKeyEditorDesiredColumn (0),
+	m_nKeyEditorRepeat (KeyEditorRepeatNone),
 	m_bRewindPrompt (FALSE),
 	m_bRewindFresh (FALSE),
 	m_nNavDepth (0),
@@ -472,6 +483,12 @@ void CAtariMenu::Toggle (void)
 {
 	if (m_bOpen)
 	{
+		if (m_Screen == ScreenKeyBindings)
+		{
+			KeyEditorRequestExit ();
+			return;
+		}
+
 		ExitMenu (ExitClose);
 		return;
 	}
@@ -609,6 +626,8 @@ void CAtariMenu::Close (void)
 	m_bBackSelected = FALSE;
 	m_nNavDepth = 0;
 	m_nRepeatKey = ATARI_KEY_NONE;
+	m_nKeyEditorRepeat = KeyEditorRepeatNone;
+	m_bKeyEditorPrompt = FALSE;
 	m_BrowseTarget = BrowseNone;
 	m_nBrowseSearchLength = 0;
 	m_BrowseSearch[0] = '\0';
@@ -674,7 +693,14 @@ void CAtariMenu::SwitchScreen (TMenuScreen Screen)
 	{
 		m_pHost->SetTextInputActive (Screen == ScreenMain
 					  || Screen == ScreenBrowse
-					  || Screen == ScreenFileManager);
+					  || Screen == ScreenFileManager
+					  || Screen == ScreenKeyBindings);
+	}
+
+	if (m_Screen == ScreenKeyBindings && Screen != ScreenKeyBindings)
+	{
+		m_bKeyEditorPrompt = FALSE;
+		m_nKeyEditorRepeat = KeyEditorRepeatNone;
 	}
 
 	m_Screen = Screen;
@@ -790,7 +816,8 @@ boolean CAtariMenu::HasBackItem (void) const
 {
 	return m_Screen != ScreenMain && m_Screen != ScreenBrowse
 	    && m_Screen != ScreenRuntimeLog
-	    && m_Screen != ScreenFileManager;
+	    && m_Screen != ScreenFileManager
+	    && m_Screen != ScreenKeyBindings;
 }
 
 boolean CAtariMenu::IsItemSelected (unsigned nIndex) const
@@ -1001,12 +1028,13 @@ const char *CAtariMenu::GetItemLabel (unsigned nIndex) const
 		case 2: return "Continue on BRK";
 		case 3: return "NumPad as cursor";
 		case 4: return "Keyboard";
-		case 5: return "User directory";
-		case 6: return "CPU crash";
-		case 7: return "Pause on OSD";
-		case 8: return "View runtime log";
-		case 9: return "File manager";
-		case 10: return "Check for updates";
+		case 5: return "Edit USB key bindings";
+		case 6: return "User directory";
+		case 7: return "CPU crash";
+		case 8: return "Pause on OSD";
+		case 9: return "View runtime log";
+		case 10: return "File manager";
+		case 11: return "Check for updates";
 		}
 		break;
 
@@ -1379,11 +1407,12 @@ const char *CAtariMenu::GetItemValue (unsigned nIndex) const
 		case 2: return S.bContinueOnBrk ? "On" : "Off";
 		case 3: return S.bNumpadAsCursor ? "On" : "Off";
 		case 4: return KeyboardName (S.nKeyboardMode);
-		case 5:
+		case 5: return "";
+		case 6:
 			return (m_pStorage != 0
 				&& m_pStorage->OnSystemVolume (S.UserDirectory))
 				? "SD:" : "USB:";
-		case 6:
+		case 7:
 			switch (S.nCrashAction)
 			{
 			case AtariCrashActionRestart:
@@ -1394,10 +1423,10 @@ const char *CAtariMenu::GetItemValue (unsigned nIndex) const
 			default:
 				return "Colours+Restart";
 			}
-		case 7: return S.bPauseOnOSD ? "On" : "Off";
-		case 8:
+		case 8: return S.bPauseOnOSD ? "On" : "Off";
 		case 9:
 		case 10:
+		case 11:
 			return "";
 		}
 		break;
@@ -1975,6 +2004,11 @@ void CAtariMenu::AdjustSetting (int nDelta)
 			break;
 
 		case 5:
+			/* The key-binding editor is opened with Return. */
+			bChanged = FALSE;
+			break;
+
+		case 6:
 			{
 				boolean bOnSD = m_pStorage != 0
 					     && m_pStorage->OnSystemVolume (
@@ -1996,7 +2030,7 @@ void CAtariMenu::AdjustSetting (int nDelta)
 			}
 			break;
 
-		case 6:
+		case 7:
 			{
 				static const int Actions[] =
 				{
@@ -2021,12 +2055,13 @@ void CAtariMenu::AdjustSetting (int nDelta)
 			}
 			break;
 
-		case 7:
+		case 8:
 			S.bPauseOnOSD = S.bPauseOnOSD ? FALSE : TRUE;
 			break;
 
-		case 8:
 		case 9:
+		case 10:
+		case 11:
 			bChanged = FALSE;
 			break;
 
@@ -2504,15 +2539,19 @@ void CAtariMenu::ActivateSelection (void)
 		break;
 
 	case ScreenOther:
-		if (m_nSelected == 8)
+		if (m_nSelected == 5)
 		{
-			OpenRuntimeLog ();
+			OpenKeyEditor ();
 		}
 		else if (m_nSelected == 9)
 		{
-			OpenScreen (ScreenFileManager);
+			OpenRuntimeLog ();
 		}
 		else if (m_nSelected == 10)
+		{
+			OpenScreen (ScreenFileManager);
+		}
+		else if (m_nSelected == 11)
 		{
 			if (m_Updater.HasFiles () && m_nUpdateFrames != 0)
 			{
@@ -4058,6 +4097,607 @@ void CAtariMenu::SaveSettings (void)
 }
 
 /* ---------------------------------------------------------------------------
+ * USB key-binding editor
+ * ------------------------------------------------------------------------- */
+
+static const char KeyEditorTemplate[] =
+	"# usbkeys.cfg - custom USB keyboard bindings\n"
+	"# Example: U(F11)=A(Joy_OnOff) assigns F11 to turning keyboard joystick on and off\n";
+
+static unsigned KeyEditorLineStart (const char *pText, unsigned nCursor)
+{
+	while (nCursor > 0 && pText[nCursor - 1] != '\n')
+	{
+		nCursor--;
+	}
+
+	return nCursor;
+}
+
+static unsigned KeyEditorLineEnd (const char *pText, unsigned nLength,
+				  unsigned nStart)
+{
+	while (nStart < nLength && pText[nStart] != '\n')
+	{
+		nStart++;
+	}
+
+	return nStart;
+}
+
+unsigned CAtariMenu::KeyEditorRows (void) const
+{
+	unsigned nAvailable = m_Layout.Viewport.Height > m_nItemTop
+			      + m_nMessageOffset
+			    ? m_Layout.Viewport.Height - m_nItemTop
+			      - m_nMessageOffset : 0;
+	unsigned nRows = nAvailable / m_Layout.nLineHeight;
+
+	return nRows > 0 ? nRows : 1;
+}
+
+unsigned CAtariMenu::KeyEditorColumns (void) const
+{
+	unsigned nCharWidth = m_pVideo != 0 ? m_pVideo->GetTextWidth () : 8;
+
+	if (nCharWidth == 0)
+	{
+		nCharWidth = 8;
+	}
+
+	unsigned nGutter = 5 * nCharWidth;
+	unsigned nAvailable = m_Layout.Viewport.Width > 2 * m_Layout.nInset
+			      + nGutter
+			    ? m_Layout.Viewport.Width - 2 * m_Layout.nInset
+			      - nGutter : 0;
+	unsigned nColumns = nAvailable / nCharWidth;
+
+	return nColumns > 0 ? nColumns : 1;
+}
+
+void CAtariMenu::KeyEditorEnsureCursorVisible (void)
+{
+	const char *pText = CUSBKeyMapFile::Text ();
+	unsigned nLine = 0;
+	unsigned nLineStart = 0;
+
+	for (unsigned i = 0; i < m_nKeyEditorCursor; i++)
+	{
+		if (pText[i] == '\n')
+		{
+			nLine++;
+			nLineStart = i + 1;
+		}
+	}
+
+	unsigned nRows = KeyEditorRows ();
+	if (nLine < m_nKeyEditorTopLine)
+	{
+		m_nKeyEditorTopLine = nLine;
+	}
+	else if (nLine >= m_nKeyEditorTopLine + nRows)
+	{
+		m_nKeyEditorTopLine = nLine - nRows + 1;
+	}
+
+	unsigned nColumn = m_nKeyEditorCursor - nLineStart;
+	unsigned nColumns = KeyEditorColumns ();
+
+	if (nColumn < m_nKeyEditorLeftColumn)
+	{
+		m_nKeyEditorLeftColumn = nColumn;
+	}
+	else if (nColumn >= m_nKeyEditorLeftColumn + nColumns)
+	{
+		m_nKeyEditorLeftColumn = nColumn - nColumns + 1;
+	}
+}
+
+void CAtariMenu::KeyEditorResetColumn (void)
+{
+	const char *pText = CUSBKeyMapFile::Text ();
+	unsigned nStart = KeyEditorLineStart (pText, m_nKeyEditorCursor);
+	m_nKeyEditorDesiredColumn = m_nKeyEditorCursor - nStart;
+}
+
+void CAtariMenu::KeyEditorMoveVertical (int nDelta)
+{
+	const char *pText = CUSBKeyMapFile::Text ();
+	unsigned nStart = KeyEditorLineStart (pText, m_nKeyEditorCursor);
+
+	if (nDelta < 0)
+	{
+		if (nStart == 0)
+		{
+			return;
+		}
+
+		unsigned nPreviousEnd = nStart - 1;
+		unsigned nPreviousStart = KeyEditorLineStart (pText,
+							     nPreviousEnd);
+		unsigned nColumn = m_nKeyEditorDesiredColumn;
+		if (nColumn > nPreviousEnd - nPreviousStart)
+		{
+			nColumn = nPreviousEnd - nPreviousStart;
+		}
+		m_nKeyEditorCursor = nPreviousStart + nColumn;
+	}
+	else
+	{
+		unsigned nEnd = KeyEditorLineEnd (pText, m_nKeyEditorLength,
+						 nStart);
+		if (nEnd >= m_nKeyEditorLength)
+		{
+			return;
+		}
+
+		unsigned nNextStart = nEnd + 1;
+		unsigned nNextEnd = KeyEditorLineEnd (pText,
+						     m_nKeyEditorLength,
+						     nNextStart);
+		unsigned nColumn = m_nKeyEditorDesiredColumn;
+		if (nColumn > nNextEnd - nNextStart)
+		{
+			nColumn = nNextEnd - nNextStart;
+		}
+		m_nKeyEditorCursor = nNextStart + nColumn;
+	}
+
+	KeyEditorEnsureCursorVisible ();
+}
+
+void CAtariMenu::KeyEditorMovePage (int nDelta)
+{
+	unsigned nRows = KeyEditorRows ();
+
+	for (unsigned i = 0; i < nRows; i++)
+	{
+		KeyEditorMoveVertical (nDelta);
+	}
+}
+
+void CAtariMenu::KeyEditorInsert (char c)
+{
+	if (m_nKeyEditorLength >= USB_KEYMAP_MAX_FILE)
+	{
+		snprintf (m_Message, sizeof m_Message,
+			  "usbkeys.cfg is limited to %u bytes",
+			  (unsigned) USB_KEYMAP_MAX_FILE);
+		m_nMessageFrames = MESSAGE_FRAMES;
+		return;
+	}
+
+	char *pText = CUSBKeyMapFile::Text ();
+	memmove (pText + m_nKeyEditorCursor + 1,
+		 pText + m_nKeyEditorCursor,
+		 m_nKeyEditorLength - m_nKeyEditorCursor + 1);
+	pText[m_nKeyEditorCursor++] = c;
+	m_nKeyEditorLength++;
+	m_bKeyEditorDirty = TRUE;
+	KeyEditorResetColumn ();
+	KeyEditorEnsureCursorVisible ();
+}
+
+void CAtariMenu::KeyEditorApply (TKeyEditorRepeat Repeat)
+{
+	char *pText = CUSBKeyMapFile::Text ();
+
+	switch (Repeat)
+	{
+	case KeyEditorRepeatLeft:
+		if (m_nKeyEditorCursor > 0)
+		{
+			m_nKeyEditorCursor--;
+		}
+		KeyEditorResetColumn ();
+		break;
+
+	case KeyEditorRepeatRight:
+		if (m_nKeyEditorCursor < m_nKeyEditorLength)
+		{
+			m_nKeyEditorCursor++;
+		}
+		KeyEditorResetColumn ();
+		break;
+
+	case KeyEditorRepeatUp:
+		KeyEditorMoveVertical (-1);
+		break;
+
+	case KeyEditorRepeatDown:
+		KeyEditorMoveVertical (1);
+		break;
+
+	case KeyEditorRepeatLineStart:
+		m_nKeyEditorCursor = KeyEditorLineStart (pText,
+							m_nKeyEditorCursor);
+		m_nKeyEditorDesiredColumn = 0;
+		break;
+
+	case KeyEditorRepeatLineEnd:
+		{
+			unsigned nStart = KeyEditorLineStart (
+				pText, m_nKeyEditorCursor);
+			m_nKeyEditorCursor = KeyEditorLineEnd (
+				pText, m_nKeyEditorLength, nStart);
+			m_nKeyEditorDesiredColumn = m_nKeyEditorCursor - nStart;
+		}
+		break;
+
+	case KeyEditorRepeatPageUp:
+		KeyEditorMovePage (-1);
+		break;
+
+	case KeyEditorRepeatPageDown:
+		KeyEditorMovePage (1);
+		break;
+
+	case KeyEditorRepeatBackspace:
+		if (m_nKeyEditorCursor > 0)
+		{
+			memmove (pText + m_nKeyEditorCursor - 1,
+				 pText + m_nKeyEditorCursor,
+				 m_nKeyEditorLength - m_nKeyEditorCursor + 1);
+			m_nKeyEditorCursor--;
+			m_nKeyEditorLength--;
+			m_bKeyEditorDirty = TRUE;
+			KeyEditorResetColumn ();
+		}
+		break;
+
+	case KeyEditorRepeatDelete:
+		if (m_nKeyEditorCursor < m_nKeyEditorLength)
+		{
+			memmove (pText + m_nKeyEditorCursor,
+				 pText + m_nKeyEditorCursor + 1,
+				 m_nKeyEditorLength - m_nKeyEditorCursor);
+			m_nKeyEditorLength--;
+			m_bKeyEditorDirty = TRUE;
+			KeyEditorResetColumn ();
+		}
+		break;
+
+	default:
+		return;
+	}
+
+	KeyEditorEnsureCursorVisible ();
+}
+
+void CAtariMenu::KeyEditorArmRepeat (TKeyEditorRepeat Repeat)
+{
+	m_nKeyEditorRepeat = Repeat;
+	m_nRepeatIntervalMs = MENU_REPEAT_INTERVAL_MS;
+	m_nRepeatAtTicks = CTimer::Get ()->GetTicks ()
+			 + MSEC2HZ (MENU_REPEAT_DELAY_MS);
+}
+
+void CAtariMenu::KeyEditorRequestExit (void)
+{
+	m_nKeyEditorRepeat = KeyEditorRepeatNone;
+
+	if (m_bKeyEditorPrompt)
+	{
+		m_bKeyEditorPrompt = FALSE;
+		return;
+	}
+
+	if (!m_bKeyEditorDirty)
+	{
+		ReturnToParent ();
+		return;
+	}
+
+	m_bKeyEditorPrompt = TRUE;
+	m_nKeyEditorPromptChoice = KeyEditorPromptContinue;
+}
+
+void CAtariMenu::KeyEditorExecutePrompt (void)
+{
+	switch (m_nKeyEditorPromptChoice)
+	{
+	case KeyEditorPromptSave:
+		{
+			CUSBKeyMap::TValidationError Error;
+
+			if (!CUSBKeyMap::Get ().Validate (
+				CUSBKeyMapFile::Text (), &Error))
+			{
+				m_bKeyEditorPrompt = FALSE;
+				m_nKeyEditorRepeat = KeyEditorRepeatNone;
+				snprintf (m_Message, sizeof m_Message,
+					  "Line %u: %s",
+					  Error.nLine, Error.Message);
+				m_nMessageFrames = MESSAGE_FRAMES;
+
+				const char *pText = CUSBKeyMapFile::Text ();
+				unsigned nTarget = Error.nLine > 0
+						 ? Error.nLine - 1 : 0;
+				unsigned nPos = 0;
+				for (unsigned i = 0; i < nTarget; i++)
+				{
+					while (   nPos < m_nKeyEditorLength
+					       && pText[nPos] != '\n')
+					{
+						nPos++;
+					}
+					if (nPos < m_nKeyEditorLength)
+					{
+						nPos++;
+					}
+				}
+				m_nKeyEditorCursor = nPos;
+				m_nKeyEditorDesiredColumn = 0;
+				m_nKeyEditorTopLine = nTarget;
+				KeyEditorEnsureCursorVisible ();
+				return;
+			}
+
+			char Path[SETTINGS_PATH_MAX];
+			m_pStorage->MakeSystemPath (Path, sizeof Path,
+						    USB_KEYMAP_FILE_NAME);
+			if (!CUSBKeyMapFile::Save (Path, m_nKeyEditorLength))
+			{
+				m_bKeyEditorPrompt = FALSE;
+				m_nKeyEditorRepeat = KeyEditorRepeatNone;
+				CopyText (m_Message,
+					  "Could not save usbkeys.cfg",
+					  sizeof m_Message);
+				m_nMessageFrames = MESSAGE_FRAMES;
+				return;
+			}
+
+			m_bKeyEditorPrompt = FALSE;
+			m_nKeyEditorRepeat = KeyEditorRepeatNone;
+			m_bKeyEditorDirty = FALSE;
+			CopyText (m_Message,
+				  "Saved usbkeys.cfg - restart Pi to apply",
+				  sizeof m_Message);
+			m_nMessageFrames = MESSAGE_FRAMES;
+			ReturnToParent ();
+		}
+		break;
+
+	case KeyEditorPromptDiscard:
+		m_bKeyEditorPrompt = FALSE;
+		m_nKeyEditorRepeat = KeyEditorRepeatNone;
+		m_bKeyEditorDirty = FALSE;
+		ReturnToParent ();
+		break;
+
+	case KeyEditorPromptContinue:
+	default:
+		m_bKeyEditorPrompt = FALSE;
+		break;
+	}
+}
+
+void CAtariMenu::OpenKeyEditor (void)
+{
+	if (m_pStorage == 0)
+	{
+		return;
+	}
+
+	char Path[SETTINGS_PATH_MAX];
+	m_pStorage->MakeSystemPath (Path, sizeof Path, USB_KEYMAP_FILE_NAME);
+
+	TUsbKeyMapFileInfo Info;
+	unsigned nLength = CUSBKeyMapFile::Load (Path, &Info);
+
+	m_Message[0] = '\0';
+	m_nMessageFrames = 0;
+
+	if (Info.bTooLarge || Info.bReadError || Info.bHasNul)
+	{
+		if (Info.bTooLarge)
+		{
+			snprintf (m_Message, sizeof m_Message,
+				  "usbkeys.cfg is larger than %u bytes",
+				  (unsigned) USB_KEYMAP_MAX_FILE);
+		}
+		else if (Info.bHasNul)
+		{
+			CopyText (m_Message,
+				  "usbkeys.cfg contains a NUL byte",
+				  sizeof m_Message);
+		}
+		else
+		{
+			CopyText (m_Message, "Could not read usbkeys.cfg",
+				  sizeof m_Message);
+		}
+		m_nMessageFrames = MESSAGE_FRAMES;
+		return;
+	}
+
+	char *pText = CUSBKeyMapFile::Text ();
+	if (!Info.bExists)
+	{
+		CopyText (pText, KeyEditorTemplate, USB_KEYMAP_MAX_FILE + 1);
+		nLength = (unsigned) strlen (pText);
+	}
+	else
+	{
+		/* Save always uses LF; keep the editable buffer in the same form. */
+		unsigned nOut = 0;
+		for (unsigned i = 0; i < nLength; i++)
+		{
+			if (   pText[i] == '\r' && i + 1 < nLength
+			    && pText[i + 1] == '\n')
+			{
+				continue;
+			}
+			pText[nOut++] = pText[i];
+		}
+		pText[nOut] = '\0';
+		nLength = nOut;
+	}
+
+	OpenScreen (ScreenKeyBindings);
+	m_nKeyEditorLength = nLength;
+	m_nKeyEditorCursor = 0;
+	m_nKeyEditorTopLine = 0;
+	m_nKeyEditorLeftColumn = 0;
+	m_nKeyEditorDesiredColumn = 0;
+	m_nKeyEditorRepeat = KeyEditorRepeatNone;
+	m_bKeyEditorPrompt = FALSE;
+	m_bKeyEditorDirty = FALSE;
+
+	if (!Info.bExists)
+	{
+		CopyText (m_Message,
+			  "No usbkeys.cfg - built-in mapping active",
+			  sizeof m_Message);
+		m_nMessageFrames = MESSAGE_FRAMES;
+	}
+}
+
+boolean CAtariMenu::HandleKeyEditorEvent (int nKey, boolean bPressed,
+					   boolean bShift, boolean bControl,
+					   char c)
+{
+	(void) bControl;
+
+	if (!bPressed)
+	{
+		boolean bMatches = FALSE;
+		switch (m_nKeyEditorRepeat)
+		{
+		case KeyEditorRepeatLeft:
+			bMatches = nKey == ATARI_KEY_LEFT; break;
+		case KeyEditorRepeatLineStart:
+			bMatches = nKey == ATARI_KEY_LEFT; break;
+		case KeyEditorRepeatRight:
+			bMatches = nKey == ATARI_KEY_RIGHT; break;
+		case KeyEditorRepeatLineEnd:
+			bMatches = nKey == ATARI_KEY_RIGHT; break;
+		case KeyEditorRepeatUp:
+		case KeyEditorRepeatPageUp:
+			bMatches = nKey == ATARI_KEY_UP; break;
+		case KeyEditorRepeatDown:
+		case KeyEditorRepeatPageDown:
+			bMatches = nKey == ATARI_KEY_DOWN; break;
+		case KeyEditorRepeatBackspace:
+			bMatches = nKey == ATARI_KEY_BACKSPACE; break;
+		case KeyEditorRepeatDelete:
+			bMatches = nKey == ATARI_KEY_DELETE_CHAR; break;
+		default:
+			break;
+		}
+
+		if (bMatches)
+		{
+			m_nKeyEditorRepeat = KeyEditorRepeatNone;
+		}
+		return TRUE;
+	}
+
+	m_Message[0] = '\0';
+	m_nMessageFrames = 0;
+
+	if (m_bKeyEditorPrompt)
+	{
+		if (nKey == ATARI_KEY_ESCAPE)
+		{
+			m_bKeyEditorPrompt = FALSE;
+		}
+		else if (nKey == ATARI_KEY_UP)
+		{
+			m_nKeyEditorPromptChoice = (m_nKeyEditorPromptChoice + 2) % 3;
+		}
+		else if (nKey == ATARI_KEY_DOWN)
+		{
+			m_nKeyEditorPromptChoice = (m_nKeyEditorPromptChoice + 1) % 3;
+		}
+		else if (nKey == ATARI_KEY_RETURN)
+		{
+			KeyEditorExecutePrompt ();
+		}
+
+		return TRUE;
+	}
+
+	if (nKey == ATARI_KEY_ESCAPE)
+	{
+		KeyEditorRequestExit ();
+		return TRUE;
+	}
+
+	if (c == 8)
+	{
+		KeyEditorApply (KeyEditorRepeatBackspace);
+		KeyEditorArmRepeat (KeyEditorRepeatBackspace);
+		return TRUE;
+	}
+
+	if (c >= 32 && c < 127)
+	{
+		m_nKeyEditorRepeat = KeyEditorRepeatNone;
+		KeyEditorInsert (c);
+		return TRUE;
+	}
+
+	TKeyEditorRepeat Repeat = KeyEditorRepeatNone;
+	if (nKey == ATARI_KEY_LEFT)
+	{
+		Repeat = bShift ? KeyEditorRepeatLineStart
+				: KeyEditorRepeatLeft;
+	}
+	else if (nKey == ATARI_KEY_RIGHT)
+	{
+		Repeat = bShift ? KeyEditorRepeatLineEnd
+				: KeyEditorRepeatRight;
+	}
+	else if (nKey == ATARI_KEY_UP)
+	{
+		Repeat = bShift ? KeyEditorRepeatPageUp
+				: KeyEditorRepeatUp;
+	}
+	else if (nKey == ATARI_KEY_DOWN)
+	{
+		Repeat = bShift ? KeyEditorRepeatPageDown
+				: KeyEditorRepeatDown;
+	}
+	else if (nKey == ATARI_KEY_DELETE_CHAR)
+	{
+		Repeat = KeyEditorRepeatDelete;
+	}
+
+	if (Repeat != KeyEditorRepeatNone)
+	{
+		KeyEditorApply (Repeat);
+		KeyEditorArmRepeat (Repeat);
+		return TRUE;
+	}
+
+	m_nKeyEditorRepeat = KeyEditorRepeatNone;
+
+	if (nKey == ATARI_KEY_RETURN)
+	{
+		KeyEditorInsert ('\n');
+		return TRUE;
+	}
+
+	if (nKey == ATARI_KEY_TAB)
+	{
+		if (m_nKeyEditorLength + 2 > USB_KEYMAP_MAX_FILE)
+		{
+			snprintf (m_Message, sizeof m_Message,
+				  "usbkeys.cfg is limited to %u bytes",
+				  (unsigned) USB_KEYMAP_MAX_FILE);
+			m_nMessageFrames = MESSAGE_FRAMES;
+			return TRUE;
+		}
+		KeyEditorInsert (' ');
+		KeyEditorInsert (' ');
+		return TRUE;
+	}
+
+	return TRUE;
+}
+
+/* ---------------------------------------------------------------------------
  * Key handling
  * ------------------------------------------------------------------------- */
 
@@ -4078,6 +4718,11 @@ boolean CAtariMenu::HandleKeyEvent (int nKey, boolean bPressed, boolean bShift,
 			ReturnToParentOrOpen (ScreenOther);
 		}
 		return bHandled;
+	}
+
+	if (m_Screen == ScreenKeyBindings)
+	{
+		return HandleKeyEditorEvent (nKey, bPressed, bShift, bControl, c);
 	}
 
 	if (m_bRewindPrompt)
@@ -4255,6 +4900,18 @@ boolean CAtariMenu::Tick (void)
 			NoteActivity ();
 		}
 	}
+	else if (m_Screen == ScreenKeyBindings)
+	{
+		if (   m_nKeyEditorRepeat != KeyEditorRepeatNone
+		    && !m_bKeyEditorPrompt
+		    && (int) (nNow - m_nRepeatAtTicks) >= 0)
+		{
+			m_nRepeatAtTicks = nNow + MSEC2HZ (m_nRepeatIntervalMs);
+			KeyEditorApply (m_nKeyEditorRepeat);
+			bChanged = TRUE;
+			NoteActivity ();
+		}
+	}
 	else if (m_nRepeatKey != ATARI_KEY_NONE
 		 && (int) (nNow - m_nRepeatAtTicks) >= 0)
 	{
@@ -4269,6 +4926,15 @@ boolean CAtariMenu::Tick (void)
 	}
 
 	if (!m_bOpen)
+	{
+		return bChanged;
+	}
+
+	/*
+	 * An editor session may contain unsaved text.  It is deliberately not
+	 * closed by the idle timer; Escape/F12 own the save-or-discard decision.
+	 */
+	if (m_Screen == ScreenKeyBindings)
 	{
 		return bChanged;
 	}
@@ -4307,6 +4973,16 @@ boolean CAtariMenu::HandleKey (int nKey, boolean bShift, boolean bControl)
 		return bHandled;
 	}
 
+	if (m_Screen == ScreenKeyBindings)
+	{
+		/*
+		 * The binding editor owns its repeat state so Shift+Up/Down can
+		 * repeat as line-start/line-end, which the ordinary menu repeat
+		 * state cannot express.
+		 */
+		return TRUE;
+	}
+
 	if (m_bRewindPrompt)
 	{
 		HandleCassetteRewindKey (nKey, 0);
@@ -4342,7 +5018,7 @@ boolean CAtariMenu::HandleKey (int nKey, boolean bShift, boolean bControl)
 			CloseRuntimeLog ();
 			if (!ReturnToParentOrOpen (ScreenOther))
 			{
-				m_nSelected = 8;
+				m_nSelected = 9;
 			}
 			m_nRepeatKey = ATARI_KEY_NONE;
 			return TRUE;
@@ -4676,7 +5352,8 @@ boolean CAtariMenu::DrawSelectionChange (void)
 	}
 
 	if (   m_Screen == ScreenBrowse || m_Screen == ScreenRuntimeLog
-	    || m_Screen == ScreenFileManager || m_bRewindPrompt
+	    || m_Screen == ScreenFileManager || m_Screen == ScreenKeyBindings
+	    || m_bRewindPrompt
 	    || NeedsPeriodicRedraw ())
 	{
 		return FALSE;
@@ -4760,6 +5437,186 @@ void CAtariMenu::DrawMainScreen (void)
 	{
 		DrawFooter ("Up/Down  Left/Right  Return  Esc");
 	}
+}
+
+void CAtariMenu::DrawKeyEditor (void)
+{
+	DrawHeader (ATARI_OSD_TITLE);
+
+	if (m_pVideo == 0)
+	{
+		return;
+	}
+
+	const char *pText = CUSBKeyMapFile::Text ();
+	TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
+	unsigned nCharWidth = m_pVideo->GetTextWidth ();
+	if (nCharWidth == 0)
+	{
+		nCharWidth = 8;
+	}
+
+	unsigned nGutter = 5 * nCharWidth;
+	unsigned nX = m_Layout.Viewport.X + m_Layout.nInset + nGutter;
+	unsigned nY = m_Layout.Viewport.Y + m_nItemTop;
+	unsigned nRows = KeyEditorRows ();
+	unsigned nColumns = KeyEditorColumns ();
+	if (nColumns > 150)
+	{
+		nColumns = 150;
+	}
+
+	unsigned nLineStart = 0;
+	unsigned nLineNumber = 1;
+	for (unsigned i = 0; i < m_nKeyEditorTopLine; i++)
+	{
+		if (nLineStart > m_nKeyEditorLength)
+		{
+			break;
+		}
+		unsigned nEnd = KeyEditorLineEnd (pText, m_nKeyEditorLength,
+						 nLineStart);
+		if (nEnd >= m_nKeyEditorLength)
+		{
+			break;
+		}
+		nLineStart = nEnd + 1;
+		nLineNumber++;
+	}
+
+	unsigned nCursorStart = KeyEditorLineStart (pText,
+						    m_nKeyEditorCursor);
+
+	for (unsigned nRow = 0; nRow < nRows; nRow++)
+	{
+		if (nLineStart > m_nKeyEditorLength)
+		{
+			break;
+		}
+
+		unsigned nEnd = KeyEditorLineEnd (pText, m_nKeyEditorLength,
+						 nLineStart);
+		char Row[151];
+		memset (Row, ' ', nColumns);
+		Row[nColumns] = '\0';
+
+		for (unsigned nColumn = 0; nColumn < nColumns; nColumn++)
+		{
+			unsigned nPos = nLineStart + m_nKeyEditorLeftColumn
+					+ nColumn;
+			if (nPos >= nEnd)
+			{
+				break;
+			}
+
+			char c = pText[nPos];
+			if ((unsigned char) c < 32 || (unsigned char) c >= 127)
+			{
+				c = ' ';
+			}
+			Row[nColumn] = c;
+		}
+
+		char Number[16];
+		snprintf (Number, sizeof Number, "%4u ", nLineNumber);
+		m_pVideo->DrawText (m_Layout.Viewport.X + m_Layout.nInset,
+				    nY, ATARI_COLOR_GREY, Number);
+		m_pVideo->DrawText (nX, nY, ATARI_COLOR_WHITE, Row);
+
+		if (   nCursorStart >= nLineStart && nCursorStart <= nEnd
+		    && m_nKeyEditorCursor >= nLineStart
+		    && m_nKeyEditorCursor <= nEnd)
+		{
+			unsigned nColumn = m_nKeyEditorCursor - nLineStart;
+			if (   nColumn >= m_nKeyEditorLeftColumn
+			    && nColumn < m_nKeyEditorLeftColumn + nColumns)
+			{
+				unsigned nScreenColumn =
+					nColumn - m_nKeyEditorLeftColumn;
+				m_pVideo->DrawInverseChar (
+					nX + nScreenColumn * nCharWidth, nY,
+					ATARI_COLOR_WHITE, Theme.Light,
+					Row[nScreenColumn]);
+			}
+		}
+
+		nY += m_Layout.nLineHeight;
+		if (nEnd < m_nKeyEditorLength)
+		{
+			nLineStart = nEnd + 1;
+			nLineNumber++;
+		}
+		else
+		{
+			nLineStart = m_nKeyEditorLength + 1;
+		}
+	}
+
+	DrawFooter ("Arrows move  S+L/R ends  S+U/D page  BS/Del delete  Esc done");
+}
+
+void CAtariMenu::DrawKeyEditorPrompt (void)
+{
+	if (!m_bKeyEditorPrompt || m_pVideo == 0)
+	{
+		return;
+	}
+
+	TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
+	unsigned nLineHeight = m_Layout.nLineHeight;
+	unsigned nBoxWidth = OsdScalePixels (620, nLineHeight);
+	unsigned nBoxHeight = OsdScalePixels (210, nLineHeight);
+	if (nBoxWidth > m_Layout.Viewport.Width)
+	{
+		nBoxWidth = m_Layout.Viewport.Width;
+	}
+	if (nBoxHeight > m_Layout.Viewport.Height)
+	{
+		nBoxHeight = m_Layout.Viewport.Height;
+	}
+
+	unsigned nX = m_Layout.Viewport.X
+		      + (m_Layout.Viewport.Width - nBoxWidth) / 2;
+	unsigned nY = m_Layout.Viewport.Y
+		      + (m_Layout.Viewport.Height - nBoxHeight) / 2;
+	unsigned nBorder = OsdScalePixels (2, nLineHeight);
+
+	m_pVideo->DrawRect (nX, nY, nBoxWidth, nBoxHeight, Theme.Light);
+	m_pVideo->DrawRect (nX + nBorder, nY + nBorder,
+			    nBoxWidth - 2 * nBorder, nBoxHeight - 2 * nBorder,
+			    Theme.Dark);
+
+	unsigned nPad = OsdScalePixels (20, nLineHeight);
+	unsigned nTextY = nY + nPad;
+	m_pVideo->DrawText (nX + nPad, nTextY, ATARI_COLOR_TITLE,
+			    "Save changes to usbkeys.cfg?");
+
+	nTextY += OsdScalePixels (42, nLineHeight);
+	static const char * const Choices[] =
+	{
+		"Save",
+		"Don't save",
+		"Continue editing"
+	};
+	unsigned nChoiceHeight = m_Layout.nRowPitch;
+	for (unsigned i = 0; i < 3; i++)
+	{
+		boolean bSelected = i == m_nKeyEditorPromptChoice;
+		if (bSelected)
+		{
+			m_pVideo->DrawRect (nX + nPad, nTextY,
+					    nBoxWidth - 2 * nPad,
+					    nChoiceHeight, Theme.Light);
+		}
+		m_pVideo->DrawText (nX + nPad + OsdScalePixels (8, nLineHeight),
+				    nTextY, ATARI_COLOR_WHITE, Choices[i]);
+		nTextY += nChoiceHeight;
+	}
+
+	m_pVideo->DrawText (nX + nPad,
+			    nY + nBoxHeight - nPad - nLineHeight,
+			    ATARI_COLOR_GREY,
+			    "Up/Down select   Return/Fire accept");
 }
 
 void CAtariMenu::DrawBrowser (void)
@@ -4983,6 +5840,10 @@ void CAtariMenu::Draw (void)
 	{
 		DrawRuntimeLog ();
 	}
+	else if (m_Screen == ScreenKeyBindings)
+	{
+		DrawKeyEditor ();
+	}
 	else
 	{
 		DrawMainScreen ();
@@ -5013,6 +5874,11 @@ void CAtariMenu::Draw (void)
 				    m_Layout.Viewport.Y + m_Layout.Viewport.Height - m_nMessageOffset,
 				    ATARI_COLOR_WHITE, Message);
 		m_nMessageFrames--;
+	}
+
+	if (m_Screen == ScreenKeyBindings && m_bKeyEditorPrompt)
+	{
+		DrawKeyEditorPrompt ();
 	}
 
 	/*

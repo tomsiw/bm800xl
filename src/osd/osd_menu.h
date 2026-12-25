@@ -283,6 +283,7 @@ private:
 		ScreenBrowse,
 		ScreenRuntimeLog,
 		ScreenFileManager,
+		ScreenKeyBindings,
 	};
 
 	// A file browser that can be entered from any of the file settings.
@@ -488,6 +489,49 @@ private:
 
 	void SaveSettings (void);
 
+	/*
+	 * USB key-binding editor.  It occupies the normal OSD body between the
+	 * shared header, status line and footer.
+	 */
+	enum TKeyEditorRepeat
+	{
+		KeyEditorRepeatNone = 0,
+		KeyEditorRepeatLeft,
+		KeyEditorRepeatRight,
+		KeyEditorRepeatUp,
+		KeyEditorRepeatDown,
+		KeyEditorRepeatLineStart,
+		KeyEditorRepeatLineEnd,
+		KeyEditorRepeatPageUp,
+		KeyEditorRepeatPageDown,
+		KeyEditorRepeatBackspace,
+		KeyEditorRepeatDelete
+	};
+
+	enum TKeyEditorPromptChoice
+	{
+		KeyEditorPromptSave = 0,
+		KeyEditorPromptDiscard,
+		KeyEditorPromptContinue
+	};
+
+	void OpenKeyEditor (void);
+	void DrawKeyEditor (void);
+	void DrawKeyEditorPrompt (void);
+	void KeyEditorRequestExit (void);
+	boolean HandleKeyEditorEvent (int nKey, boolean bPressed, boolean bShift,
+				      boolean bControl, char c);
+	void KeyEditorApply (TKeyEditorRepeat Repeat);
+	void KeyEditorArmRepeat (TKeyEditorRepeat Repeat);
+	void KeyEditorEnsureCursorVisible (void);
+	void KeyEditorResetColumn (void);
+	void KeyEditorMoveVertical (int nDelta);
+	void KeyEditorMovePage (int nDelta);
+	void KeyEditorInsert (char c);
+	void KeyEditorExecutePrompt (void);
+	unsigned KeyEditorRows (void) const;
+	unsigned KeyEditorColumns (void) const;
+
 	/* Resolves the stored theme (including Random) to a concrete theme. */
 	void SelectOsdTheme (int nTheme);
 	int PickRandomOsdTheme (void);
@@ -615,6 +659,18 @@ private:
 	// Transient message shown at the bottom, and how many frames are left
 	char m_Message[80];
 	unsigned m_nMessageFrames;
+
+	// usbkeys.cfg editor state.  The text itself lives in the shared buffer
+	// owned by usb_keymap_file.cpp; only cursor and view state live here.
+	boolean m_bKeyEditorPrompt;
+	boolean m_bKeyEditorDirty;
+	unsigned m_nKeyEditorPromptChoice;
+	unsigned m_nKeyEditorLength;
+	unsigned m_nKeyEditorCursor;
+	unsigned m_nKeyEditorTopLine;
+	unsigned m_nKeyEditorLeftColumn;
+	unsigned m_nKeyEditorDesiredColumn;
+	TKeyEditorRepeat m_nKeyEditorRepeat;
 
 	// Cassette rewind prompt: the target number, and whether the default has
 	// not yet been replaced by the first typed digit.

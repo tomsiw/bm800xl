@@ -15,7 +15,7 @@ operation is never interrupted by the automatic close.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.2.5                                               │
+│ BM800XL v1.3.1                                               │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -184,12 +184,23 @@ power cycle are separate items on the main screen.
 | Continue on BRK | On / Off | 1 runs BRK as the machine does; 0 stops the frame and logs it |
 | NumPad as cursor | On / Off | Keypad arrows act as cursor keys |
 | Keyboard | USB keyboard / ATARI keyboard | Chooses the keyboard source; takes effect on the next start. **ATARI keyboard** is the real Atari keyboard through the Pico adapter, which still appears to the Pi as a USB keyboard. |
+| Edit USB key bindings | — | Edit `usbkeys.cfg` inside the OSD; changes take effect after a restart |
 | User directory | `SD:` / `USB:` | Which volume the media browser starts from |
 | CPU crash | Colours+Restart / Restart / Red halt | What the emulator does after a CPU crash; the default is Colours+Restart |
 | Pause on OSD | On / Off | Stop the emulated machine while the menu is open; close the menu to resume |
 | View runtime log | — | Read `runtimelog.txt` in the OSD, scrolling with Up/Down and Left/Right |
 | File manager | — | Two-panel copy/move/delete browser for SD:/USERDATA and USB: |
 | Check for updates | — | Install kernel files from a USB drive; asks for confirmation |
+
+**Edit USB key bindings** opens the current `usbkeys.cfg` as editable text in
+the normal OSD panel. Left/Right move the cursor, Up/Down move between logical
+lines, Shift+Left and Shift+Right go to the start and end of the current line,
+and Shift+Up/Shift+Down scroll one page. Return inserts a newline, and
+Backspace/Delete remove characters. Escape or F12 opens the Save / Don't save /
+Continue editing prompt when the text has changed; Up/Down selects a choice
+and Return or Fire accepts it. Saving validates the complete file first and
+reports the offending line on an error. The new mapping is loaded at the next
+restart.
 
 All CPU-crash actions clear the saved disk, cartridge and cassette paths, so a
 crashing image is not mounted again after a reset. **Red halt** shows a red
