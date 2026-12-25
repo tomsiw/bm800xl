@@ -8,7 +8,7 @@ Escape from the main screen, to close it.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.1.18                                              │
+│ BM800XL v1.1.20                                              │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -234,6 +234,14 @@ the cursor; **Ctrl+1** and **Ctrl+2** choose which panel is the source. Use
 entries, and **`*`** to invert the selection. The `..` row goes up one level.
 The emulated machine is paused while the file manager is open, even when
 **Pause on OSD** is off.
+
+On the Pi 5/500, File Manager asks the storage layer to refresh the USB volume
+when it opens. USB devices there become available after USB enumeration, so a
+drive that was plugged in before or after start-up appears in the USB panel
+when File Manager is opened after enumeration completes. If you plug a drive in
+while File Manager is already open, leave and reopen File Manager (or reopen
+the OSD) so both panels are listed again. This refresh is compiled only for
+Pi 5; the other boards keep their existing USB path.
 
 The normal footer is one line:
 

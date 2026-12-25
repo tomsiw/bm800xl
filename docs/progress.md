@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 22 December 2026, at version **1.1.18** following `211fa0d`.
+**Last updated:** 22 December 2026, at version **1.1.20** following `211fa0d`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -408,6 +408,16 @@ current state:
   match could jump near the start of the file while the line counter only
   moved by one. The viewer now finds the logical line start and replays that
   line's wrapping to choose the actual preceding row.
+- **Version 1.1.19 fix**: File Manager now calls `RefreshUserVolume()` when it
+  opens. USB mass storage on Pi 5/500 can finish enumerating after the boot-time
+  mount attempt; without this refresh the USB panel showed an empty directory
+  even though the drive was present. The frame loop also retries the mount when
+  plug-and-play reports a USB device-tree change. Reopen File Manager after
+  plugging in a drive if it was already open.
+- **Version 1.1.20 fix**: both new USB mount-refresh calls are compiled only
+  for `RASPPI == 5`. They fixed the Pi 5/500 late-enumeration path but broke USB
+  on Pi 4, so Pi 4 (and the other non-Pi-5 profiles) retain their previous USB
+  enumeration and mount behavior.
 
 ---
 

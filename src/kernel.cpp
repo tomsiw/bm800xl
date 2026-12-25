@@ -1692,6 +1692,20 @@ void CAtariKernel::RunFrame (void)
 			m_Logger.Write (FromKernel, LogWarning,
 					"USB device tree changed: something was attached, "
 					"removed, or enumeration was retried");
+			/*
+			 * A mass-storage device that has just been enumerated has only
+			 * then registered its FatFs disk.  The boot-time mount attempt
+			 * ran before that on the Pi 5/500, so try again now.  Keep this
+			 * Pi 5-only: on the other boards the existing enumeration path
+			 * makes the extra mount attempt harmful.
+			 */
+#if RASPPI == 5
+			if (m_Storage.RefreshUserVolume ())
+			{
+				m_Logger.Write (FromKernel, LogNotice,
+						"USB drive mounted after enumeration");
+			}
+#endif
 		}
 	}
 

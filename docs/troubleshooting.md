@@ -48,7 +48,7 @@ machine hangs immediately afterwards or the power is cut. **Read it on a PC**;
 that is the point of it. It is plain text:
 
 ```
-[       0 ms] BM800XL v1.1.18 emulator for Raspberry Pi
+[       0 ms] BM800XL v1.1.20 emulator for Raspberry Pi
 [       0 ms] Build: Feb 14 2026 11:02:31
 [       0 ms] --- stage: power-on (Circle started) ---
 [      12 ms] SD card interface started
@@ -518,8 +518,11 @@ it is not the cause of the transport failure.
 ## No disk, cartridge or cassette images are found
 
 1. **Is the USB drive plugged in?** The file browser says "No USB drive detected"
-   when it is not. Plug it in and reopen the menu — the emulator re-checks each
-   time the browser opens, so it does not need a reboot.
+   when it is not. Plug it in and reopen the menu or File Manager — the emulator
+   re-checks the USB volume each time one of those screens opens, so it does
+   not need a reboot. On Pi 5/500 the drive first has to finish USB enumeration;
+   reopening File Manager after that picks it up. This File Manager refresh is
+   a Pi 5-only workaround; the other boards use the unchanged USB path.
 2. **Is it formatted FAT32?** The FatFs configuration here has **no exFAT
    support** and **no 64-bit LBA support**, so a drive formatted exFAT, or a
    drive larger than 2 TB, will not mount. Reformat as FAT32.

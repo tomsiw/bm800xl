@@ -259,6 +259,19 @@ void CFileManager::Open (void)
 	}
 
 	m_bOpen = TRUE;
+	/*
+	 * On the Pi 5/500 USB devices can finish enumeration after the boot-time
+	 * mount attempt.  File Manager is entered through its own OSD screen, so
+	 * on those boards it must ask for the USB volume to be mounted before it
+	 * loads the panels.  Keep this workaround Pi 5-only: the other boards'
+	 * existing enumeration path must not be disturbed.
+	 */
+#if RASPPI == 5
+	if (m_pStorage != 0)
+	{
+		m_pStorage->RefreshUserVolume ();
+	}
+#endif
 	m_nActive = 0;
 	m_nMessageFrames = 0;
 	m_nRepeatKey = ATARI_KEY_NONE;
