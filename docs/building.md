@@ -122,10 +122,10 @@ under the makefile's target name.
 The release version is one line in `src/version.h`:
 
 ```cpp
-#define ATARI_VERSION		"1.2.0"
+#define ATARI_VERSION		"1.2.1"
 ```
 
-It appears in the main OSD header as `BM800XL v1.2.0` and in the first line of
+It appears in the main OSD header as `BM800XL v1.2.1` and in the first line of
 the boot log. Increment `ATARI_VERSION` for every new kernel image produced,
 so an updated image is identifiable. The OSD adds the `v`. The separate
 updater compatibility code in `src/update/updater.h` is not tied to this

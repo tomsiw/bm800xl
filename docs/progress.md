@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 25 December 2026, at version **1.2.0** following `211fa0d`.
+**Last updated:** 25 December 2026, at version **1.2.1** following `211fa0d`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -428,6 +428,10 @@ current state:
 - **Version 1.1.22 fix**: the idle deadline now uses `CTimer::GetUptime()` in
   seconds rather than `GetTicks()`. Circle's tick counter runs at 100 Hz, so
   the first implementation's 300-tick deadline expired after three seconds.
+- **Version 1.2.1 fix**: File Manager's Rename editor now auto-repeats Left,
+  Right, Backspace and Delete through its existing key-repeat timer.
+  Backspace's release is now delivered to the OSD (its press is a printable
+  character) so the repeat stops when the key is released.
 
 ---
 

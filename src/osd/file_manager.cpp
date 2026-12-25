@@ -3076,6 +3076,7 @@ boolean CFileManager::HandleRenameKey (int nKey, char c)
 	}
 	if (nKey == ATARI_KEY_RETURN)
 	{
+		m_nRepeatKey = ATARI_KEY_NONE;
 		SubmitRename ();
 		return TRUE;
 	}
@@ -3086,6 +3087,9 @@ boolean CFileManager::HandleRenameKey (int nKey, char c)
 			m_nRenameCursor--;
 		}
 		m_RenameError[0] = '\0';
+		m_nRepeatKey = ATARI_KEY_LEFT;
+		m_nRepeatAtTicks = CTimer::Get ()->GetTicks ()
+				 + MSEC2HZ (FILE_MANAGER_REPEAT_DELAY_MS);
 		return TRUE;
 	}
 	if (nKey == ATARI_KEY_RIGHT)
@@ -3095,6 +3099,9 @@ boolean CFileManager::HandleRenameKey (int nKey, char c)
 			m_nRenameCursor++;
 		}
 		m_RenameError[0] = '\0';
+		m_nRepeatKey = ATARI_KEY_RIGHT;
+		m_nRepeatAtTicks = CTimer::Get ()->GetTicks ()
+				 + MSEC2HZ (FILE_MANAGER_REPEAT_DELAY_MS);
 		return TRUE;
 	}
 	if (nKey == ATARI_KEY_BACKSPACE || c == 8)
@@ -3108,6 +3115,9 @@ boolean CFileManager::HandleRenameKey (int nKey, char c)
 			m_nRenameLength--;
 		}
 		m_RenameError[0] = '\0';
+		m_nRepeatKey = ATARI_KEY_BACKSPACE;
+		m_nRepeatAtTicks = CTimer::Get ()->GetTicks ()
+				 + MSEC2HZ (FILE_MANAGER_REPEAT_DELAY_MS);
 		return TRUE;
 	}
 	if (nKey == ATARI_KEY_DELETE_CHAR)
@@ -3120,9 +3130,13 @@ boolean CFileManager::HandleRenameKey (int nKey, char c)
 			m_nRenameLength--;
 		}
 		m_RenameError[0] = '\0';
+		m_nRepeatKey = ATARI_KEY_DELETE_CHAR;
+		m_nRepeatAtTicks = CTimer::Get ()->GetTicks ()
+				 + MSEC2HZ (FILE_MANAGER_REPEAT_DELAY_MS);
 		return TRUE;
 	}
 
+	m_nRepeatKey = ATARI_KEY_NONE;
 	unsigned char u = (unsigned char) c;
 	if (u >= 32 && u != 127 && m_nRenameLength + 1 < sizeof m_RenameName)
 	{
@@ -3600,6 +3614,30 @@ boolean CFileManager::Tick (void)
 				case ATARI_KEY_LEFT:	ViewerPage (-1); break;
 				case ATARI_KEY_RIGHT:	ViewerPage (1); break;
 				default:		m_nRepeatKey = ATARI_KEY_NONE; break;
+				}
+				m_nRepeatAtTicks = nNow
+						 + MSEC2HZ (FILE_MANAGER_REPEAT_INTERVAL_MS);
+				return TRUE;
+			}
+			if (m_bRename)
+			{
+				switch (m_nRepeatKey)
+				{
+				case ATARI_KEY_LEFT:
+					HandleRenameKey (ATARI_KEY_LEFT, 0);
+					break;
+				case ATARI_KEY_RIGHT:
+					HandleRenameKey (ATARI_KEY_RIGHT, 0);
+					break;
+				case ATARI_KEY_BACKSPACE:
+					HandleRenameKey (ATARI_KEY_BACKSPACE, 0);
+					break;
+				case ATARI_KEY_DELETE_CHAR:
+					HandleRenameKey (ATARI_KEY_DELETE_CHAR, 0);
+					break;
+				default:
+					m_nRepeatKey = ATARI_KEY_NONE;
+					break;
 				}
 				m_nRepeatAtTicks = nNow
 						 + MSEC2HZ (FILE_MANAGER_REPEAT_INTERVAL_MS);

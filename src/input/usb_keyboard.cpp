@@ -653,6 +653,12 @@ int CUSBAtariKeyboard::MenuKeyForUsage (unsigned nUsage, boolean bNumpadAsCursor
 	case ATARI_KEY_ESCAPE:
 	case ATARI_KEY_SPACE:
 	case ATARI_KEY_TAB:
+	/*
+	 * With text input active Backspace arrives as character 8, but its release
+	 * has no character.  The release must still reach the OSD so it can stop
+	 * the rename editor's auto-repeat.
+	 */
+	case ATARI_KEY_BACKSPACE:
 	case ATARI_KEY_1:
 	case ATARI_KEY_2:
 	case ATARI_KEY_8:

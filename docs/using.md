@@ -15,7 +15,7 @@ operation is never interrupted by the automatic close.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.2.0                                               │
+│ BM800XL v1.2.1                                               │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -282,6 +282,9 @@ Backspace deletes before it, Delete deletes at it, and typed characters are
 inserted at the caret. Enter accepts the new name; Escape cancels without
 changing anything. An invalid name, an existing destination or a failed
 rename leaves the prompt open with the error.
+
+Hold Left, Right, Backspace or Delete to repeat that editing action after the
+normal key-repeat delay.
 
 Renaming applies only to normal FAT files and directories. Files inside an
 ATR/XFD virtual directory are read-only and cannot be renamed, and `..` is not
