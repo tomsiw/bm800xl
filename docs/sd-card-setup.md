@@ -32,12 +32,12 @@ SD card root
     └── *.sav                <- snapshots you save
 ```
 
-If you want to keep disk, cartridge and cassette images on the SD card instead
-of a USB drive, put them in a directory called `USERDATA` at the root of the
-card and set `USER_DIR=SD:/USERDATA` in `settings.cfg`. The directory is created
-automatically when that setting is used, and the menu's file browser then shows
-nothing outside it. See
-[Keeping media on the SD card instead](using.md#keeping-media-on-the-sd-card-instead).
+Disk, cartridge and cassette images live on the SD card by default, in a
+directory called `USERDATA` at the root of the card. **Other options → User
+directory** is set to `SD:` in the release configuration. The directory is
+created automatically when that choice is used, and the menu's file browser
+then shows nothing outside it. To use a USB drive instead, choose `USB:` in that
+OSD row. See [Choosing the media location](using.md#choosing-the-media-location).
 
 The kernel images are alternatives, not additions: the firmware picks one by
 name and ignores the others. Copy all three images plus `armstub8-rpi4.bin` and
@@ -326,10 +326,10 @@ is found the emulator falls back to **AltirraOS**, a free replacement OS that is
 compiled into the kernel, and says so in the log — so it will still start, but
 it will not be a genuine Atari OS.
 
-### 8. Prepare the USB drive (optional but expected)
+### 8. Prepare a USB drive (optional)
 
-Disk, cartridge and cassette images are read from a **USB drive**, not the SD
-card. Format it as FAT32 and put your images anywhere on it:
+Disk, cartridge and cassette images are read from `SD:/USERDATA` by default. If
+you prefer a USB drive, format it as FAT32 and put your images anywhere on it:
 
 ```
 USB drive
@@ -347,7 +347,9 @@ Images can be written to as well as read (see
 [Using the emulator](using.md#writing-back-to-images)), so it is worth not
 using the only copy of anything irreplaceable.
 
-The emulator works without a USB drive — you simply cannot load any media.
+To use the USB drive, open **F12 → Other options → User directory** and choose
+`USB:`. With the default `SD:` choice the emulator needs no USB drive; if you
+switch to `USB:` but no drive is available, it still runs but cannot load media.
 
 ### 9. First boot
 

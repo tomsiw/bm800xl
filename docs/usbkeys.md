@@ -29,11 +29,11 @@ a PC or from the OSD, then restart the Pi. The OSD editor is opened with
 **Other options → Edit USB key bindings**.
 
 The file affects every USB keyboard attached at any time, including one plugged
-in later. It applies only to **USB keyboard** mode (`KEYBOARD=0`). In **ATARI
-keyboard** mode (`KEYBOARD=1`) the key map comes from the Pico adapter's
-firmware, so `usbkeys.cfg` is ignored: the Pico presents a fixed standard HID
-keyboard and remapping those strokes on the Pi would change the real Atari
-layout.
+in later. It applies only in **USB keyboard** mode. In **ATARI keyboard** mode
+(selected under **Other options → Keyboard**) the key map comes from the Pico
+adapter's firmware, so `usbkeys.cfg` is ignored: the Pico presents a fixed
+standard HID keyboard and remapping those strokes on the Pi would change the
+real Atari layout.
 
 The card must be FAT32, the same as the rest of `SD:/ATARI`. The file may use
 LF or CRLF line endings; the emulator does not care which.
@@ -399,7 +399,8 @@ Nothing is bound to them by default; they do something only when a line names
 them. A stroke bound to one **types nothing** -- the key is a joystick direction
 now, not a character -- and only the keyboard joystick driver acts on it, so this
 works while the keyboard itself keeps working. They are read only when
-`JOY_INTERFACE=KEYBOARD`; see [Joysticks](joystick.md#the-keyboard-as-a-joystick).
+**Joysticks → Interface** is set to **keyboard keys**; see
+[Joysticks](joystick.md#the-keyboard-as-a-joystick).
 
 A keyboard with limited rollover can drop Fire on some three-key combinations;
 that is a keyboard matrix limitation, not a limit in the emulator. See
@@ -423,9 +424,8 @@ both Up and the plain Shift binding (Fire in this example).
 
 ### 5.5.1 `A(Joy_OnOff)` — switching keyboard and joystick modes
 
-When the joystick interface is the keyboard (`JOY_INTERFACE=KEYBOARD`), one key can
-switch between using the keyboard normally and using the `Joy1_*` / `Joy2_*`
-bindings:
+When **Joysticks → Interface** is set to **keyboard keys**, one key can switch
+between using the keyboard normally and using the `Joy1_*` / `Joy2_*` bindings:
 
 ```ini
 U(F11) = A(Joy_OnOff)
@@ -709,10 +709,10 @@ stroke is already the Atari `>` function.
 
 ### 7.1 Keypad arrows
 
-When `NUMPAD_CURSOR` is on in `settings.cfg` — the default — the keypad `8`, `2`,
-`4` and `6` also produce the cursor functions. This is a setting, not a binding:
-it applies on top of whatever `usbkeys.cfg` says, except that a stroke the file
-binds explicitly does its bound job instead.
+When **NumPad as cursor** is on in **Other options** — the default — the keypad
+`8`, `2`, `4` and `6` also produce the cursor functions. This is a setting, not
+a binding: it applies on top of whatever `usbkeys.cfg` says, except that a
+stroke the file binds explicitly does its bound job instead.
 
 Remapping `A(Up)` therefore does not disturb the keypad arrows, and binding
 `U(NUM_8)` takes that key away from them.

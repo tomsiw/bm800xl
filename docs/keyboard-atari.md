@@ -80,9 +80,10 @@ through the emulator.
 The Pico is powered from the Pi USB port. Do not power it from a separate supply
 while its USB port is connected to the Pi.
 
-The adapter appears to the emulator as a normal USB keyboard. Select the
-**ATARI keyboard** mode (`KEYBOARD=1`) for the real Atari keyboard; the ordinary
-USB keyboard mode is `KEYBOARD=0`. No special Pi-side driver is required.
+The adapter appears to the emulator as a normal USB keyboard. Select
+**ATARI keyboard** under **Other options → Keyboard** for the real Atari
+keyboard; use **USB keyboard** for an ordinary USB keyboard. No special Pi-side
+driver is required.
 
 ## 600XL / 800XL harness
 

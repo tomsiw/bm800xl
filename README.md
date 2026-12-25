@@ -56,14 +56,15 @@ Atari joystick.*
 - Cassettes in CAS format, **read and write**, in both standard and turbo timing —
   a turbo tape is detected when it is inserted and needs a power cycle to switch
   the machine into the mode it requires
-- Disk, cartridge and cassette images live on a **USB drive** or on the **SD card**
-  (`SD:/USERDATA`); settings, snapshots and the OS ROM images live on the
-  **SD card**
+- Disk, cartridge and cassette images live on the **SD card** (`SD:/USERDATA`)
+  by default, or on a **USB drive** after selecting `USB:` as the user
+  directory; settings, snapshots and the OS ROM images live on the **SD card**
 
 **Input**
 - *Mode 1:* a USB keyboard, with the Atari console keys and cursor keys mapped on
-- *Mode 2:* a real Atari keyboard through the **Pico USB adapter** (`KEYBOARD=1`),
-  with the adapter presenting itself as a standard **ATARI keyboard**
+- *Mode 2:* a real Atari keyboard through the **Pico USB adapter**, selected as
+  **ATARI keyboard** under **Other options → Keyboard**, with the adapter
+  presenting itself as a standard **ATARI keyboard**
 - Two joystick ports, fed by **two USB gamepads**, by **two real 9-pin joysticks**
   on the GPIO header, or by **keys on the USB keyboard** bound in `usbkeys.cfg` —
   one interface at a time, chosen in the menu, and the two ports can be swapped
@@ -72,8 +73,8 @@ Atari joystick.*
 **Other**
 - OSD menu (F12, or Shift+Help on an Atari keyboard), drawn in the Atari
   character set, with a power cycle for the cases a reset cannot fix
-- `STATIC_OSD=1` by default (the right setting for a slow board): the menu is drawn over the frame already on
-  screen instead of repainting the picture under it
+- **Static OSD** on by default (the right setting for a slow board): the menu is
+  drawn over the frame already on screen instead of repainting the picture under it
 - Adaptive fill: if a frame cannot be drawn within its deadline, the picture is
   skipped rather than the emulation, and the skip is reported in the log
 - Machine snapshots: save, save as new, load and erase
@@ -104,9 +105,10 @@ to the card:
 **There is nothing to format first**, and no FAT32 caveat in this path: the image
 brings its own partition table and FAT32 filesystem, and writing it replaces
 whatever was on the card. Any card of 256 MB or more will do, and everything below
-that size is left unallocated — which is fine, because the emulator keeps its own
-media in `USERDATA/` and needs nothing else. If you want that space back for disk
-images later, extend the partition with a partition tool afterwards.
+that size is left unallocated. Media images live in `SD:/USERDATA` by default;
+you can select a USB drive instead with **Other options → User directory**. If
+you intend to keep many images in the SD-card directory, extend the partition
+with a partition tool afterwards.
 
 ### 2. Or copy the files
 
@@ -160,27 +162,24 @@ known images, and reports a file it cannot identify in the log. With no usable O
 ROM at all it falls back to **AltirraOS**, a free replacement compiled into the
 kernel: it starts and runs, but it is not a genuine Atari OS.
 
-Disk, cartridge and cassette images are *not* ROMs; they belong in `USERDATA/`
-(see below) and are the user's own collection.
+Disk, cartridge and cassette images are *not* ROMs and are the user's own
+collection. They live in `USERDATA/` at the card's root by default. Choosing
+`USB:` under **User directory** switches the browser to a USB drive instead.
 
-### 4. Two lines of `settings.cfg`
+### 4. First-run options in the OSD
 
-The settings file is `SD:/ATARI/settings.cfg`. It is plain text, one `KEY=value`
-per line, safe to edit by hand, and the emulator rewrites it whenever a setting is
-changed in the OSD menu — so edit it with the machine powered off, then power
-cycle, and do not be surprised if the file changes back after a menu edit.
+Press **F12** and open **Other options**. Two rows worth checking on a first run
+are:
 
-Two entries are worth setting before the first run. The shipped file already has
-both of them at the values below:
-
-| Line | Values | What it does |
+| Row | Values | What it does |
 |---|---|---|
-| `STATIC_OSD` | `1` (static) or `0` (overlay) | With `1` the menu is drawn on an opaque panel over the frame already on screen and the picture behind it stops updating. With `0` the menu sits on a dimmed, live picture, which costs noticeably more compute power — worth `0` on a Pi 4, usually `1` on a Zero 2 W. |
-| `USER_DIR` | `SD:` or `USB:` | `SD:` keeps disk, cartridge and cassette images on the card and offers **only** `SD:/USERDATA` to the file browser. `USB:` offers the whole USB drive. Media are never read from the rest of the card, because that part belongs to the emulator. |
+| **Static OSD** | On or Off | On, the default, draws the menu on an opaque panel over the frame already on screen and stops updating the picture behind it. Off puts the menu on a dimmed, live picture, which costs noticeably more compute power — useful on a Pi 4, usually left On on a Zero 2 W. |
+| **User directory** | `SD:` (default) or `USB:` | `SD:` keeps disk, cartridge and cassette images on the card and offers **only** `SD:/USERDATA` to the file browser. `USB:` offers the whole USB drive. Media are never read from the rest of the card, because that part belongs to the emulator. |
 
-Everything else — machine type, RAM size, video standard, sound, volume, joysticks
-— is in the OSD, which opens with **F12**. The full list is in
-[the settings file](docs/using.md#the-settings-file).
+The OSD saves each change immediately; there is no need to edit `settings.cfg`
+by hand for these options. Machine type, RAM size, video, sound, volume and
+joystick settings are in the same menu. The settings file remains available as
+a reference in [Using the emulator](docs/using.md#the-settings-file).
 
 ### 5. Power on
 
@@ -190,7 +189,7 @@ screen stays dark; see [Troubleshooting](docs/troubleshooting.md).
 
 How to use the machine once it is running — the OSD menu and its keys, loading
 disks, cartridges and tapes, the standard and turbo cassette modes, snapshots,
-and every setting in the settings file — is in
+and the controls for every adjustable setting — is in
 [Using the emulator](docs/using.md).
 
 For a card built by hand, file by file, including which firmware files your model

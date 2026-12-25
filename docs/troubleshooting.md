@@ -48,7 +48,7 @@ machine hangs immediately afterwards or the power is cut. **Read it on a PC**;
 that is the point of it. It is plain text:
 
 ```
-[       0 ms] BM800XL v1.3.1 emulator for Raspberry Pi
+[       0 ms] BM800XL v1.3.3 emulator for Raspberry Pi
 [       0 ms] Build: Feb 14 2026 11:02:31
 [       0 ms] --- stage: power-on (Circle started) ---
 [      12 ms] SD card interface started
@@ -517,12 +517,15 @@ it is not the cause of the transport failure.
 
 ## No disk, cartridge or cassette images are found
 
-1. **Is the USB drive plugged in?** The file browser says "No USB drive detected"
-   when it is not. Plug it in and reopen the menu or File Manager — the emulator
-   re-checks the USB volume each time one of those screens opens, so it does
-   not need a reboot. On Pi 5/500 the drive first has to finish USB enumeration;
-   reopening File Manager after that picks it up. This File Manager refresh is
-   a Pi 5-only workaround; the other boards use the unchanged USB path.
+1. **Which media volume is selected?** **SD:** is the default. If **Other
+   options → User directory** is set to `SD:`, check that the images are in
+   `SD:/USERDATA`. If it is set to `USB:`, make sure the USB drive is plugged
+   in; the file browser says "No USB drive detected" when it is not. Plug it in
+   and reopen the menu or File Manager — the emulator re-checks the USB volume
+   each time one of those screens opens, so it does not need a reboot. On
+   Pi 5/500 the drive first has to finish USB enumeration; reopening File
+   Manager after that picks it up. This File Manager refresh is a Pi 5-only
+   workaround; the other boards use the unchanged USB path.
 2. **Is it formatted FAT32?** The FatFs configuration here has **no exFAT
    support** and **no 64-bit LBA support**, so a drive formatted exFAT, or a
    drive larger than 2 TB, will not mount. Reformat as FAT32.
@@ -625,9 +628,9 @@ control — MAC/65's DDT, for instance. If the log instead says
 Frame error: the emulated machine executed a BRK instruction
 ```
 
-then `CONTINUE_ON_BRK=0` has been set in the settings file on purpose, and the
-machine is still running: the frame was abandoned, not the emulator. Set it back
-to `1` to stop reporting BRKs. See [the settings file](using.md#the-settings-file).
+then **Other options → Continue on BRK** has been turned off on purpose, and the
+machine is still running: the frame was abandoned, not the emulator. Turn it
+back on to stop reporting BRKs.
 
 ---
 
@@ -667,14 +670,14 @@ If the frame rate is low:
   costs, and 1080p is 2.25 times the pixels — about 4.8 ms against 10.8 ms on a
   Zero 2 W, which is the difference between drawing every frame and skipping
   every second one.
-- On a board that cannot keep up, `STATIC_OSD=1` makes the OSD cheap; see
-  [Using the emulator](using.md).
+- On a board that cannot keep up, leave **Static OSD** on in **Other options**
+  to make the OSD cheap; see [Using the emulator](using.md).
 
 ---
 
-## The picture stutters after closing the menu (STATIC_OSD=0)
+## The picture stutters after closing the menu (Static OSD off)
 
-With `STATIC_OSD=0` the machine runs normally until the menu is opened.  After
+With **Static OSD** off, the machine runs normally until the menu is opened.  After
 closing it -- especially after an aspect or scanline change, or a `stats:` line
 written while the menu was open -- frames arrive slowly and the sound is choppy.
 Opening and closing the menu again sometimes clears it.

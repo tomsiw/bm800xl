@@ -15,7 +15,7 @@ operation is never interrupted by the automatic close.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.3.1                                               │
+│ BM800XL v1.3.3                                               │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -185,7 +185,7 @@ power cycle are separate items on the main screen.
 | NumPad as cursor | On / Off | Keypad arrows act as cursor keys |
 | Keyboard | USB keyboard / ATARI keyboard | Chooses the keyboard source; takes effect on the next start. **ATARI keyboard** is the real Atari keyboard through the Pico adapter, which still appears to the Pi as a USB keyboard. |
 | Edit USB key bindings | — | Edit `usbkeys.cfg` inside the OSD; changes take effect after a restart |
-| User directory | `SD:` / `USB:` | Which volume the media browser starts from |
+| User directory | `SD:` (default) / `USB:` | Which volume the media browser starts from |
 | CPU crash | Colours+Restart / Restart / Red halt | What the emulator does after a CPU crash; the default is Colours+Restart |
 | Pause on OSD | On / Off | Stop the emulated machine while the menu is open; close the menu to resume |
 | View runtime log | — | Read `runtimelog.txt` in the OSD, scrolling with Up/Down and Left/Right |
@@ -209,7 +209,7 @@ screen and halts; the media are already unset when it does.
 **Pause on OSD** is on by default. When on, opening the menu freezes the
 emulated machine at a frame boundary and closing it resumes from the same point.
 The OSD, browser, snapshots and media actions remain available while paused.
-With `STATIC_OSD=0` the frozen picture stays visible and tinted behind the
+With **Static OSD** off, the frozen picture stays visible and tinted behind the
 panel; each redraw repaints from the last frame, so tint does not accumulate.
 Changing the machine type or RAM while paused rebuilds the machine immediately,
 but it does not boot until the menu closes. Turning the option off while the
@@ -495,7 +495,7 @@ One thing is the exception, and the menu says so when you change it:
   restart. **Switching sound back on** reopens the audio device; if that fails
   the menu reports it.
 
-### On a slower board: `STATIC_OSD`
+### On a slower board: Static OSD
 
 The menu normally repaints the emulated picture behind it and sits on a
 theme-tinted copy of it, so you can see the machine carrying on while the OSD is
@@ -504,12 +504,12 @@ open. Repainting a
 2 W, and the machine misses its frame deadline — games that depend on 50 Hz timing
 can crash.
 
-`STATIC_OSD` is on by default. With it, the menu is drawn over the frame that is
+**Static OSD** is on by default. With it, the menu is drawn over the frame that is
 already on screen, on an opaque panel: the picture underneath stops updating while
-the menu is open, and closing it repaints as usual. It is available as the
-**Static OSD** row in **Other options** and as a line in the settings file.
+the menu is open, and closing it repaints as usual. It is the **Static OSD** row in
+**Other options**.
 
-Set `STATIC_OSD=0` to have the menu sit on a tinted, live picture instead — the
+Turn **Static OSD** off to have the menu sit on a tinted, live picture instead — the
 machine keeps moving behind it, which is pleasant on a Pi 4 and costly on a Zero 2 W,
 where the redraw competes with the emulation for the frame.
 
@@ -519,9 +519,9 @@ sound stuttering afterwards.
 
 The picture *outside* the menu is no longer the reason to need this: the fill was
 made about four times faster in `e2773e4`, from 18 ms to 4.8 ms on a Zero 2 W, so
-a game frame now fits at both PAL and NTSC. `STATIC_OSD` still saves the OSD's own
-redraw cost on a slow board, and it is the difference between a menu that opens
-smoothly and one that does not.
+a game frame now fits at both PAL and NTSC. **Static OSD** still saves the
+OSD's own redraw cost on a slow board, and it is the difference between a menu
+that opens smoothly and one that does not.
 
 ### Settings are saved as you go
 
@@ -533,8 +533,8 @@ and is meant to be readable and editable; see [the settings file](#the-settings-
 
 ## Loading media
 
-Media images live on the **USB drive** by default. Disk, cartridge and cassette
-images are all loaded through the menu:
+Media images live on the **SD card** by default, in `SD:/USERDATA`. Disk,
+cartridge and cassette images are all loaded through the menu:
 
 1. Open the menu with F12.
 2. Choose **Disk drives**, then the drive you want.
@@ -571,24 +571,29 @@ soft safety limit of 4096 entries or 512 KB of file names stops a pathological
 directory from consuming the whole heap; if reached, the browser shows the
 entries that fit. The filter searches that loaded listing.
 
-### Keeping media on the SD card instead
+### Choosing the media location
 
-The volume is a setting, not a build option. `USER_DIR` in `settings.cfg` names
-it, and the volume part is what matters:
+Media live in `SD:/USERDATA` by default. Open **F12 → Other options → User
+directory** to check or change that: `SD:` keeps them on the card and `USB:`
+switches to the USB drive. The setting is remembered across restarts.
+
+The same choice is stored as `USER_DIR` in `settings.cfg`. The OSD row offers the
+two normal choices; the underlying setting also accepts a subdirectory, which is
+useful only when editing the file for an advanced layout:
 
 | `USER_DIR` | Where media live | What the browser can reach |
 |---|---|---|
+| `SD:` or `SD:/USERDATA` | the SD card; `SD:` is the default | **`SD:/USERDATA` only** |
 | `USB:` or `USB:/disks` | the USB drive | the whole USB drive |
-| `SD:` or `SD:/USERDATA` | the SD card | **`SD:/USERDATA` only** |
 | `SD:/USERDATA/GAMES` | the SD card | `SD:/USERDATA/GAMES` downward |
 
 With `SD:`, the directory `SD:/USERDATA` is created if it is missing, the browser
 opens inside it, and Escape from it leaves the browser rather than climbing into
 the rest of the card — the settings file, snapshots and ROM images there are the
-emulator's, not the collection. Editing the setting is what switches volumes: set
-it back to `USB:` to return to the USB drive. It is remembered across restarts,
-because the emulator writes the directory it was browsing into the same key, and
-that directory is always on the volume in use.
+emulator's, not the collection. Choose `USB:` in the OSD row to return to the USB
+drive. The setting is remembered across restarts, because the emulator writes
+the directory it was browsing into the same key, and that directory is always
+on the volume in use.
 
 Switching volumes does not move any files, and the paths of the images that were
 loaded last time are kept as they were. An image on the volume that is no longer
@@ -775,16 +780,15 @@ is one thing to check on a PC if space runs short.
 
 ### Quick save and quick load
 
-Quick Save and Quick Load can be bound in
-[`usbkeys.cfg`](usbkeys.md#56-ameta_quicksave-and-ameta_quickload). There are no
-default bindings; for example:
+Quick Save and Quick Load can be bound with **F12 → Other options → Edit USB
+key bindings**. There are no default bindings; for example:
 
 ```ini
 U(F2) = A(Meta_QuickSave)
 U(F3) = A(Meta_QuickLoad)
 ```
 
-The file is read at start-up, so a restart is needed after editing it. The keys
+The mapping is read at start-up, so a restart is needed after saving. The keys
 work only while the OSD is closed.
 
 The quick target follows the current snapshot:
@@ -856,7 +860,9 @@ the restart; a `bootreset.flag` marker prevents the reset from repeating.
 ## The settings file
 
 `SD:/ATARI/settings.cfg` is created on first run and rewritten whenever you
-change something. It is plain text:
+change something in the OSD. It is plain text. Use the OSD for any setting that
+appears there; this section documents the file for reference and for
+configuration-only entries such as `SYSTEM_DIR` or custom media paths:
 
 ```ini
 # Atari XL/XE emulator settings
@@ -889,7 +895,7 @@ DISK2_READONLY=0
 CARTRIDGE=
 CASSETTE=
 CASSETTE_READONLY=1
-USER_DIR=USB:/disks
+USER_DIR=SD:/USERDATA
 SYSTEM_DIR=SD:/ATARI
 ```
 
@@ -921,7 +927,7 @@ SYSTEM_DIR=SD:/ATARI
 | `CARTRIDGE` | a path, or empty |
 | `CASSETTE` | a path, or empty |
 | `CASSETTE_READONLY` | 0 or 1 |
-| `USER_DIR` | which volume media live on; the OSD row offers `SD:` or `USB:`. The browser also stores its last directory here |
+| `USER_DIR` | which volume media live on; the OSD row offers `SD:` (the default) or `USB:`. The browser also stores its last directory here |
 | `SYSTEM_DIR` | where the emulator's own files are, e.g. `SD:/ATARI` |
 
 A missing or damaged file is not fatal: the defaults are used, unknown lines are
@@ -993,7 +999,7 @@ With a USB keyboard (Mode 1):
 
 Full tables, including every letter, digit and punctuation key, are in
 [Keyboard: USB](keyboard-usb.md). Any of them can be moved to another USB key
-with [`usbkeys.cfg`](usbkeys.md).
+with **F12 → Other options → Edit USB key bindings**.
 
 On the **main OSD screen** only:
 
@@ -1066,5 +1072,5 @@ If it struggles:
   the adaptive skip starts leaving every second picture undrawn.
   The Pi 5 is the exception: its resolution is fixed at 1920x1080 because the
   Circle firmware framebuffer cannot change the HDMI mode.
-- On a slow board, leave `STATIC_OSD=1` (the default) so that opening the menu does not have to
+- On a slow board, leave **Static OSD** on (the default) in **Other options** so that opening the menu does not have to
   repaint the picture behind it.

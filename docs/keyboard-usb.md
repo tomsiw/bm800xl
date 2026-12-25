@@ -1,12 +1,13 @@
 # Keyboard: USB (Mode 1)
 
 A USB keyboard plugged into any Raspberry Pi USB port acts as the Atari XL/XE
-keyboard. This is the default (`KEYBOARD=0` in the settings file).
+keyboard. This is the default; choose **USB keyboard** under
+**Other options → Keyboard** if another source was selected.
 
 This is also the path used by the **Pico adapter** for a real Atari keyboard:
 the Pico scans the original keyboard and presents itself as a standard USB HID
-keyboard. Select **ATARI keyboard** (`KEYBOARD=1`) for that adapter; ordinary USB
-keyboards use `KEYBOARD=0`. See
+keyboard. Select **ATARI keyboard** under **Other options → Keyboard** for that
+adapter; use **USB keyboard** for ordinary USB keyboards. See
 [connecting a real Atari keyboard](keyboard-atari.md) for the adapter's wiring,
 build and special-key mapping.
 
@@ -99,8 +100,8 @@ as Robbo fire in a direction.
 | Keypad Enter | RETURN |
 
 With the numeric keypad mapped to the cursor keys (the default), keypad
-8/2/4/6 also produce the Atari cursor keys. Turn that off in the settings file
-with `NUMPAD_CURSOR=0`.
+8/2/4/6 also produce the Atari cursor keys. Turn that off with **Other options
+→ NumPad as cursor**.
 
 The digit and punctuation rows are mapped **by position**, not by the symbol
 printed on the key. Pressing `2` sends the Atari `2` key and lets the Atari's

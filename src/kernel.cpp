@@ -696,10 +696,10 @@ boolean CAtariKernel::Initialize (void)
 
 	/*
 	 * Where the user's media live is a setting, not a build option: the volume
-	 * named by USER_DIR is the one the file browser shows.  "USB:" (the default)
-	 * is the USB drive; "SD:" puts them in SD:/USERDATA and keeps the browser
-	 * from wandering into the rest of the card, which holds the emulator's own
-	 * files.
+	 * named by USER_DIR is the one the file browser shows.  The default is the
+	 * SD card's SD:/USERDATA, matching the release settings; "USB:" switches
+	 * the browser to the USB drive.  With SD chosen, the browser stays out of
+	 * the rest of the card, which holds the emulator's own files.
 	 */
 	{
 		boolean bUserOnSD = CAtariStorage::OnSystemVolume (m_Settings.UserDirectory);

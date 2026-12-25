@@ -109,7 +109,12 @@ void Settings_SetDefaults (TAtariSettings *pSettings)
 
 	pSettings->nCrashAction = AtariCrashActionColoursRestart;
 
-	strcpy (pSettings->UserDirectory, STORAGE_VOLUME_USER);
+	/*
+	 * The release card stores media in SD:/USERDATA.  Keep the compiled
+	 * fallback identical so a missing settings file behaves like the
+	 * shipped configuration.
+	 */
+	strcpy (pSettings->UserDirectory, STORAGE_SD_USER_DIR);
 	strcpy (pSettings->SystemDirectory, STORAGE_VOLUME_SYSTEM);
 }
 

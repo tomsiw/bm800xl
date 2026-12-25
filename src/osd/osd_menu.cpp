@@ -5552,7 +5552,7 @@ void CAtariMenu::DrawKeyEditor (void)
 		}
 	}
 
-	DrawFooter ("Arrows move  S+L/R ends  S+U/D page  BS/Del delete  Esc done");
+	DrawFooter ("Arrows move  Shift+Up/Down page  Esc done");
 }
 
 void CAtariMenu::DrawKeyEditorPrompt (void)

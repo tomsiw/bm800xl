@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 25 December 2026, at version **1.3.1** following `211fa0d`.
+**Last updated:** 25 December 2026, at version **1.3.3** following `211fa0d`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -460,6 +460,20 @@ current state:
   assignments such as `U(Shift+=)=A(+)` now validate. Shift+Left/Right now
   move to line start/end, Shift+Up/Down page, the save prompt uses Up/Down,
   and an unchanged editor closes without a prompt.
+- **Documentation cleanup**: README and the user guides now direct OSD-editable
+  options to their menu rows instead of telling readers to edit `settings.cfg`
+  or `usbkeys.cfg` by hand. This covers Static OSD, User directory, Continue on
+  BRK, keyboard source, NumPad as cursor and keyboard-joystick bindings. The
+  settings-file tables remain as reference for configuration-only entries.
+  The User directory guidance now also matches the code default and release
+  settings: media images start in `SD:/USERDATA`, with `USB:` as the selectable
+  alternative.
+- **Version 1.3.2 fix**: the compiled default user directory is now
+  `SD:/USERDATA`, matching the settings file shipped with releases. A missing
+  or reset settings file now starts with media on the SD card, also after
+  cold-boot recovery.
+- **Version 1.3.3 fix**: shortened the USB key-binding editor footer to fit the
+  OSD width. It now reads `Arrows move  Shift+Up/Down page  Esc done`.
 
 ---
 

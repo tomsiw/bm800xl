@@ -8,8 +8,9 @@
  *     than the removable drive.
  *
  *   * Everything the emulated machine uses -- disk, cartridge and cassette
- *     images -- lives on the USB drive, because those images are large, they
- *     change, and they are the user's own collection.
+ *     images -- lives in SD:/USERDATA by default.  They can instead be kept
+ *     on a USB drive, because those images are large, they change, and they
+ *     are the user's own collection.
  *
  * Both are FAT file systems, both are reached through FatFs, and both are
  * addressed by a FatFs path with a volume: "SD:/ROMS/ATARIXL.ROM" and
@@ -32,15 +33,16 @@
 /*
  * The volume names the rest of the emulator uses.
  *
- * STORAGE_VOLUME_SYSTEM is where settings, snapshots and the ROM images live;
- * STORAGE_VOLUME_USER is where media images live by default, and is the first
- * USB mass storage device that has a usable file system.
+ * STORAGE_VOLUME_SYSTEM is where settings, snapshots and the ROM images live.
+ * STORAGE_VOLUME_USER is the first USB mass storage device that has a usable
+ * file system; user media live in SD:/USERDATA by default.
  */
 #define STORAGE_VOLUME_SYSTEM	"SD:"
 #define STORAGE_VOLUME_USER	"USB:"
 
 /*
- * Where media images live when the SD card is chosen instead of the USB drive.
+ * Where media images live by default, or when the SD card is chosen instead
+ * of the USB drive.
  *
  * Only this directory and what is below it is offered to the OSD: the rest of
  * the card holds this emulator's own files, which are not the user's to browse.

@@ -66,8 +66,9 @@ is open.
 
 ## The keyboard as a joystick
 
-Choose `keyboard keys` as the interface and the two Atari joysticks are driven
-by keys on the USB keyboard, bound in `usbkeys.cfg`:
+Choose `keyboard keys` as the interface (**F12 → Joysticks → Interface**) and
+the two Atari joysticks are driven by keys on the USB keyboard. Open **F12 →
+Other options → Edit USB key bindings** and enter, for example:
 
 ```ini
 U(NUM_8) = A(Joy1_Up)
@@ -75,11 +76,16 @@ U(NUM_4) = A(Joy1_Left)
 U(NUM_5) = A(Joy1_Down)
 U(NUM_6) = A(Joy1_Right)
 U(NUM_0) = A(Joy1_Fire)
+U(F11)   = A(Joy_OnOff)
 ```
 
-The ten names are `Joy1_Up`, `Joy1_Down`, `Joy1_Left`, `Joy1_Right`, `Joy1_Fire`
-and the same for `Joy2`, which drives the second Atari port. They are listed with
-the rest of the Atari functions in [the keyboard map](usbkeys.md).
+The ten direction and fire names are `Joy1_Up`, `Joy1_Down`, `Joy1_Left`,
+`Joy1_Right`, `Joy1_Fire` and the same for `Joy2`, which drives the second
+Atari port. The separate `Joy_OnOff` action toggles between keyboard joystick
+mode and normal keyboard mode; see
+[Switching between keyboard and joystick mode](#switching-between-keyboard-and-joystick-mode).
+All of them are listed with the rest of the Atari functions in
+[the keyboard map](usbkeys.md).
 
 Three things are worth knowing before using it:
 
