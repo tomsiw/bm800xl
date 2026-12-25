@@ -266,10 +266,11 @@ static const TFunctionName s_AtariNames[] =
 	{ "CAPS",	UsbKeyActionKey, ATARI_KEY_CAPSTOGGLE,		0x39, 0 },
 	/* Old name for the same base Caps key; kept for existing configs. */
 	{ "CAPSTOGGLE",	UsbKeyActionKey, ATARI_KEY_CAPSTOGGLE,		0,    0 },
-	{ "F1",		UsbKeyActionKey, ATARI_KEY_F1,			0x3a, 0 },
-	{ "F2",		UsbKeyActionKey, ATARI_KEY_F2,			0x3b, 0 },
-	{ "F3",		UsbKeyActionKey, ATARI_KEY_F3,			0x3c, 0 },
-	{ "F4",		UsbKeyActionKey, ATARI_KEY_F4,			0x3d, 0 },
+	/* Named for explicit bindings; F1..F4 have no default stroke. */
+	{ "F1",		UsbKeyActionKey, ATARI_KEY_F1,			0,    0 },
+	{ "F2",		UsbKeyActionKey, ATARI_KEY_F2,			0,    0 },
+	{ "F3",		UsbKeyActionKey, ATARI_KEY_F3,			0,    0 },
+	{ "F4",		UsbKeyActionKey, ATARI_KEY_F4,			0,    0 },
 	{ "UP",		UsbKeyActionKey, ATARI_KEY_UP,			0x52, 0 },
 	{ "DOWN",	UsbKeyActionKey, ATARI_KEY_DOWN,		0x51, 0 },
 	{ "LEFT",	UsbKeyActionKey, ATARI_KEY_LEFT,		0x50, 0 },
@@ -286,8 +287,8 @@ static const TFunctionName s_AtariNames[] =
 	{ "NONE",	UsbKeyActionNone, 0,				0,    0 },
 
 	/*
-	 * Emulator meta actions.  They have no default stroke: a card without
-	 * usbkeys.cfg keeps F2/F3 as the Atari function keys.
+	 * Emulator meta actions.  They have no default stroke, and F1..F4 are
+	 * also unassigned by default; usbkeys.cfg can bind any of them.
 	 */
 	{ "META_QUICKSAVE", UsbKeyActionQuickSave, 0,		0,    0 },
 	{ "META_QUICKLOAD", UsbKeyActionQuickLoad, 0,		0,    0 },

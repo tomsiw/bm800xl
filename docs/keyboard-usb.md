@@ -38,6 +38,11 @@ The mapping below is the built-in one. Any key can be moved with
 F12 is deliberately *not* mapped to an Atari key: it belongs to the emulator.
 Pressing and holding it opens the menu once, not repeatedly.
 
+F1–F4 have no default action. The 800XL/XE-family machines emulated here do not
+have the 1200XL's four function keys. They can still be assigned explicitly in
+`usbkeys.cfg`, either to the 1200XL codes (`A(F1)`–`A(F4)`) or to any other
+Atari function or emulator action.
+
 `RESET` and `BREAK` are not keys on a real Atari keyboard — they are buttons and
 lines on the machine itself. The emulator treats F10 as a press of the RESET
 button, which is a warm reset: the emulated machine resets but keeps its memory.
@@ -85,7 +90,7 @@ as Robbo fire in a direction.
 | `.` | FULL STOP; Shift gives **`>`** |
 | `/` `?` | SLASH |
 | Caps Lock | CAPS |
-| F1 – F4 | Atari F1 – F4 (1200XL only) |
+| F1 – F4 | No default action; assign in `usbkeys.cfg` |
 | Insert | INSERT CHAR; Shift gives **INSERT LINE** |
 | Delete | DELETE CHAR; Shift gives **DELETE LINE** |
 | Keypad `/` `*` `-` `+` | SLASH, ASTERISK, MINUS, PLUS |

@@ -420,11 +420,11 @@ int CUSBAtariKeyboard::AtariKeyForUsage (unsigned nUsage)
 	 */
 	case 0x39: return ATARI_KEY_CAPSTOGGLE;
 
-	/* F1..F4 are fitted only on a 1200XL; elsewhere they do nothing. */
-	case 0x3a: return ATARI_KEY_F1;
-	case 0x3b: return ATARI_KEY_F2;
-	case 0x3c: return ATARI_KEY_F3;
-	case 0x3d: return ATARI_KEY_F4;
+	/*
+	 * F1..F4 have no default action.  The Atari 800XL/XE family has no
+	 * 1200XL-style function keys.  usbkeys.cfg can still assign these HID
+	 * usages to A(F1)..A(F4) or to any other Atari function or action.
+	 */
 
 	/*
 	 * The console keys, on the function keys:
@@ -465,7 +465,7 @@ int CUSBAtariKeyboard::AtariKeyForUsage (unsigned nUsage)
 	 * On a real XL/XE, Break is a separate line that pulls the keyboard
 	 * hardware into an NMI, which is why it has its own negative code rather
 	 * than a KBCODE.  F9 is the obvious free function key for it: F1..F4 are
-	 * the Atari's own function keys, F5..F8 and F10 are the console keys, and
+	 * unassigned on these machines, F5..F8 and F10 are the console keys, and
 	 * F12 opens the menu.
 	 */
 	case 0x42: return ATARI_KEY_BREAK;	/* F9 */

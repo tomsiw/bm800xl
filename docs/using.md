@@ -15,7 +15,7 @@ operation is never interrupted by the automatic close.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.2.4                                               │
+│ BM800XL v1.2.5                                               │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │

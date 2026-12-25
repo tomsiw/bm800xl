@@ -160,8 +160,8 @@ The keypad has its own names; see [the numpad](#the-numpad) below.
 Several keys have no name and therefore no way to be mapped: the `#` key of
 non-US layouts, the keypad `=`, the media keys and the Windows keys. Others have
 a name but no default action — `Home`, `End`, `PageUp`, `PageDown`,
-`PrintScreen`, `Pause`, `Menu`, `ScrollLock`, `Alt` and `F11` — so they do
-nothing until a line gives them something to do.
+`PrintScreen`, `Pause`, `Menu`, `ScrollLock`, `Alt`, `F1`–`F4` and `F11` — so
+they do nothing until a line gives them something to do.
 
 ### The numpad
 
@@ -447,12 +447,20 @@ Two names are emulator actions rather than Atari functions:
 | `A(Meta_QuickSave)` | save a snapshot to the quick target |
 | `A(Meta_QuickLoad)` | load that snapshot |
 
-They have **no default key binding**. F2 and F3 remain the Atari function keys
-unless a line gives them a different job:
+They have **no default key binding**, and F1–F4 are also unassigned by default:
 
 ```ini
 U(F2) = A(Meta_QuickSave)
 U(F3) = A(Meta_QuickLoad)
+```
+
+To use the 1200XL function codes, bind them explicitly:
+
+```ini
+U(F1) = A(F1)
+U(F2) = A(F2)
+U(F3) = A(F3)
+U(F4) = A(F4)
 ```
 
 The quick target is chosen when the key is pressed:
@@ -652,10 +660,10 @@ stroke is already the Atari `>` function.
 | `A(Reset)` | — | `U(F10)` |
 | `A(Inverse)` | `27` | `U(NumLock)` |
 | `A(Caps)` | `3c` | `U(CapsLock)` |
-| `A(F1)` | `03` | `U(F1)` |
-| `A(F2)` | `04` | `U(F2)` |
-| `A(F3)` | `13` | `U(F3)` |
-| `A(F4)` | `14` | `U(F4)` |
+| `A(F1)` | `03` | none |
+| `A(F2)` | `04` | none |
+| `A(F3)` | `13` | none |
+| `A(F4)` | `14` | none |
 | `A(Shift)` | — | `U(Shift)` |
 | `A(Ctrl)` | — | `U(Ctrl)` |
 | `A(CapsToggle)` | `3c` | *alias of `A(Caps)`* |

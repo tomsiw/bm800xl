@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 25 December 2026, at version **1.2.4** following `211fa0d`.
+**Last updated:** 25 December 2026, at version **1.2.5** following `211fa0d`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -445,6 +445,11 @@ current state:
 - **Version 1.2.4 change**: the Joystick Interface option now labels its
   keyboard mode `keyboard keys` instead of `ATARI keyboard keys`. The
   documentation uses the same name.
+- **Version 1.2.5 change**: USB F1-F4 no longer have built-in Atari function
+  key bindings. They remain available as `U(F1)`-`U(F4)` left-hand names and
+  `A(F1)`-`A(F4)` right-hand functions, so `usbkeys.cfg` can assign the 1200XL
+  codes or any other function or action explicitly. Existing config that
+  relied on the old implicit F-key mappings must add those lines.
 
 ---
 
