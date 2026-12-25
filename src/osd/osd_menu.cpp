@@ -31,6 +31,10 @@
 #define MENU_PAGE_REPEAT_DELAY_MS	400
 #define MENU_PAGE_REPEAT_INTERVAL_MS	200
 
+// Close an untouched OSD after this many seconds.  The clock is checked in
+// the existing menu tick, and only while the menu is open.
+#define OSD_IDLE_TIMEOUT_SECONDS	300
+
 // Upper bound on the runtime-log line index.  The viewer shows the newest
 // RUNTIME_LOG_MAX_LINES lines when the file is longer.
 #define RUNTIME_LOG_MAX_LINES	4096
@@ -245,6 +249,7 @@ CAtariMenu::CAtariMenu (void)
 	m_nRepeatKey (ATARI_KEY_NONE),
 	m_nRepeatAtTicks (0),
 	m_nRepeatIntervalMs (MENU_REPEAT_INTERVAL_MS),
+	m_nIdleDeadlineSeconds (0),
 	m_BrowseTarget (BrowseNone),
 	m_nBrowseSearchLength (0),
 	m_pBrowserView (0),
@@ -429,6 +434,7 @@ void CAtariMenu::Toggle (void)
 	}
 
 	m_bOpen = TRUE;
+	NoteActivity ();
 #if RASPPI == 5
 	m_bDrawnValid = FALSE;
 	m_bSelectionMoved = FALSE;
@@ -4119,30 +4125,74 @@ boolean CAtariMenu::HandleKeyEvent (int nKey, boolean bPressed, boolean bShift,
 	return HandleKey (nKey, bShift, bControl);
 }
 
+void CAtariMenu::NoteActivity (void)
+{
+	if (m_bOpen)
+	{
+		m_nIdleDeadlineSeconds = CTimer::Get ()->GetUptime ()
+					 + OSD_IDLE_TIMEOUT_SECONDS;
+	}
+}
+
 boolean CAtariMenu::Tick (void)
 {
+	if (!m_bOpen)
+	{
+		return FALSE;
+	}
+
+	boolean bChanged = FALSE;
+	unsigned nNow = CTimer::Get ()->GetTicks ();
+
 	if (m_Screen == ScreenFileManager)
 	{
-		return m_FileManager.Tick ();
+		/*
+		 * File Manager owns the repeat timer for its own screens and also
+		 * reports operation progress from Tick().  Only a real repeat is
+		 * activity; a running file operation instead suspends the timeout
+		 * and gives a full period after it finishes.
+		 */
+		boolean bWasBusy = m_FileManager.IsBusy ();
+		bChanged = m_FileManager.Tick ();
+		if (m_FileManager.ConsumeInputActivity ())
+		{
+			NoteActivity ();
+		}
+		if (bWasBusy || m_FileManager.IsBusy ())
+		{
+			NoteActivity ();
+		}
 	}
-
-	if (!m_bOpen || m_nRepeatKey == ATARI_KEY_NONE)
+	else if (m_nRepeatKey != ATARI_KEY_NONE
+		 && (int) (nNow - m_nRepeatAtTicks) >= 0)
 	{
-		return FALSE;
+		int nKey = m_nRepeatKey;
+		m_nRepeatAtTicks = nNow + MSEC2HZ (m_nRepeatIntervalMs);
+
+		(void) HandleKey (nKey, FALSE, FALSE);
+		bChanged = TRUE;
+		NoteActivity ();
 	}
 
-	unsigned nNow = CTimer::Get ()->GetTicks ();
-	if ((int) (nNow - m_nRepeatAtTicks) < 0)
+	if (!m_bOpen)
 	{
-		return FALSE;
+		return bChanged;
 	}
 
-	int nKey = m_nRepeatKey;
-	m_nRepeatAtTicks = nNow + MSEC2HZ (m_nRepeatIntervalMs);
+	if ((int) (CTimer::Get ()->GetUptime () - m_nIdleDeadlineSeconds) >= 0)
+	{
+		/*
+		 * Re-arm before trying to close.  A close may be vetoed (for example
+		 * by a failed cassette-mode power cycle), and retrying every frame
+		 * would turn that into a stream of reset attempts.  ExitClose is the
+		 * same path as F12 / Escape from the main screen.
+		 */
+		NoteActivity ();
+		ExitMenu (ExitClose);
+		bChanged = TRUE;
+	}
 
-	(void) HandleKey (nKey, FALSE, FALSE);
-
-	return TRUE;
+	return bChanged;
 }
 
 boolean CAtariMenu::HandleKey (int nKey, boolean bShift, boolean bControl)

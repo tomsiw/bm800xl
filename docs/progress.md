@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 22 December 2026, at version **1.1.20** following `211fa0d`.
+**Last updated:** 25 December 2026, at version **1.2.0** following `211fa0d`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -418,6 +418,16 @@ current state:
   for `RASPPI == 5`. They fixed the Pi 5/500 late-enumeration path but broke USB
   on Pi 4, so Pi 4 (and the other non-Pi-5 profiles) retain their previous USB
   enumeration and mount behavior.
+- **Version 1.1.21 change**: the OSD closes itself after five minutes with no
+  user interaction. Keyboard/gamepad presses, held-key repeats (including
+  File Manager's own repeats) and File Manager selection auto-repeat restart
+  the period. File operations suspend it and restart a full period after
+  completion. The check is one counter comparison in the existing OSD tick,
+  only while the OSD is open; closed-OSD running adds no timer work. The
+  timeout uses the same ExitClose path as F12.
+- **Version 1.1.22 fix**: the idle deadline now uses `CTimer::GetUptime()` in
+  seconds rather than `GetTicks()`. Circle's tick counter runs at 100 Hz, so
+  the first implementation's 300-tick deadline expired after three seconds.
 
 ---
 

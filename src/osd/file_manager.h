@@ -59,6 +59,12 @@ public:
 	/* Advances an operation by one bounded chunk. */
 	boolean Tick (void);
 
+	/* TRUE while an incremental or synchronous file operation is running. */
+	boolean IsBusy (void) const	{ return m_bOperation || m_bBusy; }
+
+	/* Reports and clears the flag set when an internal key repeat ran. */
+	boolean ConsumeInputActivity (void);
+
 	void Draw (void);
 
 private:
@@ -277,6 +283,7 @@ private:
 	/* Held navigation key, for auto-repeat. */
 	int		m_nRepeatKey;
 	unsigned	m_nRepeatAtTicks;
+	boolean		m_bInputActivity;
 
 	unsigned	m_nPanelHeaderHeight;
 	unsigned	m_nTop;

@@ -6,9 +6,16 @@ Press **F12** on a USB keyboard, or **Shift+Help** on a real Atari keyboard
 connected through the Pico adapter, to open the menu. Press it again, or press
 Escape from the main screen, to close it.
 
+An OSD left untouched for **five minutes** closes automatically, through the
+same path as F12. Any key press, repeated navigation key, gamepad or joystick
+input inside the OSD restarts the five-minute period. Redrawing the screen or
+displaying a message does not. A running file copy, move or delete suspends
+the timeout, and the five minutes start again when it finishes, so an
+operation is never interrupted by the automatic close.
+
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.1.20                                              │
+│ BM800XL v1.2.0                                               │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │

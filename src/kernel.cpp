@@ -1752,6 +1752,10 @@ void CAtariKernel::RunFrame (void)
 			}
 			m_Menu.HandleKeyEvent (Event.nKey, Event.bPressed, Event.bShift,
 					       Event.bControl, Event.c);
+			if (Event.bPressed)
+			{
+				m_Menu.NoteActivity ();
+			}
 			bMenuKeyHandled = TRUE;
 		}
 	}
@@ -1774,6 +1778,10 @@ void CAtariKernel::RunFrame (void)
 			}
 			m_Menu.HandleKeyEvent (Event.nKey, Event.bPressed, Event.bShift,
 					       Event.bControl, Event.c);
+			if (Event.bPressed)
+			{
+				m_Menu.NoteActivity ();
+			}
 			bMenuKeyHandled = TRUE;
 		}
 	}

@@ -235,11 +235,18 @@ public:
 				boolean bControl, char c = 0);
 
 	/*
-	 * Advances auto-repeat.  Called once per frame while the menu is open.
+	 * Advances auto-repeat and checks the five-minute inactivity deadline.
+	 * Called once per frame while the menu is open.
 	 *
-	 * \return TRUE if a repeat was generated.
+	 * \return TRUE if something in the menu changed.
 	 */
 	boolean Tick (void);
+
+	/*
+	 * Marks user interaction with the OSD.  Restarts the inactivity period
+	 * while the menu is open; ignored while it is closed.
+	 */
+	void NoteActivity (void);
 
 	/*
 	 * Routes one Atari key press to the menu.
@@ -579,6 +586,9 @@ private:
 	int m_nRepeatKey;
 	unsigned m_nRepeatAtTicks;
 	unsigned m_nRepeatIntervalMs;
+
+	// Automatic close after five minutes without user interaction.
+	unsigned m_nIdleDeadlineSeconds;
 
 	// File browser state
 	TBrowseTarget m_BrowseTarget;

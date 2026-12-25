@@ -164,6 +164,7 @@ CFileManager::CFileManager (void)
 	m_nCreateFormat (0),
 	m_nRepeatKey (ATARI_KEY_NONE),
 	m_nRepeatAtTicks (0),
+	m_bInputActivity (FALSE),
 	m_nActive (0),
 	m_nMessageFrames (0),
 	m_nPanelHeaderHeight (28),
@@ -275,6 +276,7 @@ void CFileManager::Open (void)
 	m_nActive = 0;
 	m_nMessageFrames = 0;
 	m_nRepeatKey = ATARI_KEY_NONE;
+	m_bInputActivity = FALSE;
 	m_bPendingActive = FALSE;
 	m_nPendingCount = 0;
 	m_bStorageError = FALSE;
@@ -3506,6 +3508,13 @@ boolean CFileManager::HandleKeyEvent (int nKey, boolean bPressed,
 	}
 }
 
+boolean CFileManager::ConsumeInputActivity (void)
+{
+	boolean bActivity = m_bInputActivity;
+	m_bInputActivity = FALSE;
+	return bActivity;
+}
+
 boolean CFileManager::Tick (void)
 {
 	if (m_bOperation)
@@ -3574,6 +3583,7 @@ boolean CFileManager::Tick (void)
 		unsigned nNow = CTimer::Get ()->GetTicks ();
 		if ((int) (nNow - m_nRepeatAtTicks) >= 0)
 		{
+			m_bInputActivity = TRUE;
 			if (m_bHelp)
 			{
 				ScrollHelp (m_nRepeatKey == ATARI_KEY_UP ? -1 : 1);
