@@ -99,6 +99,14 @@ enum TAtariOsdTheme
 	AtariOsdThemePurple,
 	AtariOsdThemeTeal,
 	AtariOsdThemeMagenta,
+	AtariOsdThemeLagoon,
+	AtariOsdThemeSunset,
+	AtariOsdThemeMeadow,
+	AtariOsdThemeLilac,
+	AtariOsdThemeCranberry,
+	AtariOsdThemeCocoa,
+	AtariOsdThemeOcean,
+	AtariOsdThemeOlive,
 	AtariOsdThemeRandom,
 	AtariOsdThemeUnknown
 };

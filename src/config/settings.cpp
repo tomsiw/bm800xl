@@ -440,6 +440,38 @@ static void ApplySetting (TAtariSettings *pSettings, const char *pKey, char *pVa
 		{
 			pSettings->nOsdTheme = AtariOsdThemeMagenta;
 		}
+		else if (EqualsIgnoreCase (pValue, "LAGOON"))
+		{
+			pSettings->nOsdTheme = AtariOsdThemeLagoon;
+		}
+		else if (EqualsIgnoreCase (pValue, "SUNSET"))
+		{
+			pSettings->nOsdTheme = AtariOsdThemeSunset;
+		}
+		else if (EqualsIgnoreCase (pValue, "MEADOW"))
+		{
+			pSettings->nOsdTheme = AtariOsdThemeMeadow;
+		}
+		else if (EqualsIgnoreCase (pValue, "LILAC"))
+		{
+			pSettings->nOsdTheme = AtariOsdThemeLilac;
+		}
+		else if (EqualsIgnoreCase (pValue, "CRANBERRY"))
+		{
+			pSettings->nOsdTheme = AtariOsdThemeCranberry;
+		}
+		else if (EqualsIgnoreCase (pValue, "COCOA"))
+		{
+			pSettings->nOsdTheme = AtariOsdThemeCocoa;
+		}
+		else if (EqualsIgnoreCase (pValue, "OCEAN"))
+		{
+			pSettings->nOsdTheme = AtariOsdThemeOcean;
+		}
+		else if (EqualsIgnoreCase (pValue, "OLIVE"))
+		{
+			pSettings->nOsdTheme = AtariOsdThemeOlive;
+		}
 		else if (EqualsIgnoreCase (pValue, "RANDOM"))
 		{
 			pSettings->nOsdTheme = AtariOsdThemeRandom;
@@ -746,6 +778,14 @@ boolean Settings_Save (const CAtariStorage &Storage, const char *pPath,
 		    : Settings.nOsdTheme == AtariOsdThemePurple ? "PURPLE"
 		    : Settings.nOsdTheme == AtariOsdThemeTeal ? "TEAL"
 		    : Settings.nOsdTheme == AtariOsdThemeMagenta ? "MAGENTA"
+		    : Settings.nOsdTheme == AtariOsdThemeLagoon ? "LAGOON"
+		    : Settings.nOsdTheme == AtariOsdThemeSunset ? "SUNSET"
+		    : Settings.nOsdTheme == AtariOsdThemeMeadow ? "MEADOW"
+		    : Settings.nOsdTheme == AtariOsdThemeLilac ? "LILAC"
+		    : Settings.nOsdTheme == AtariOsdThemeCranberry ? "CRANBERRY"
+		    : Settings.nOsdTheme == AtariOsdThemeCocoa ? "COCOA"
+		    : Settings.nOsdTheme == AtariOsdThemeOcean ? "OCEAN"
+		    : Settings.nOsdTheme == AtariOsdThemeOlive ? "OLIVE"
 		    : Settings.nOsdTheme == AtariOsdThemeRandom ? "RANDOM"
 		    : "BLUE");
 	AppendLine (Buffer, sizeof Buffer, &nUsed, "SCANLINES=%d\n",

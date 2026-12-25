@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 25 December 2026, at version **1.2.1** following `211fa0d`.
+**Last updated:** 25 December 2026, at version **1.2.2** following `211fa0d`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -432,6 +432,12 @@ current state:
   Right, Backspace and Delete through its existing key-repeat timer.
   Backspace's release is now delivered to the OSD (its press is a printable
   character) so the repeat stops when the key is released.
+- **Version 1.2.2 change**: added eight OSD themes: Lagoon, Sunset, Meadow,
+  Lilac, Cranberry, Cocoa, Ocean and Olive. Each keeps at least 4.5:1 contrast
+  for white header/selected text against its light colour and for the yellow
+  title/message colour against its dark colour after RGB565 quantization; the
+  dark shades also keep the secondary grey labels at or above 4.5:1. They
+  appear in the OSD theme cycle, `OSD_THEME` names and the Random theme pool.
 
 ---
 

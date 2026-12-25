@@ -15,7 +15,7 @@ operation is never interrupted by the automatic close.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.2.1                                               │
+│ BM800XL v1.2.2                                               │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -226,9 +226,17 @@ OSD theme pairs, used for the light bars/cursor and dark panel/tint:
 | Purple | `#7040C0` | `#1A1030` |
 | Teal | `#008080` | `#002A2A` |
 | Magenta | `#B03080` | `#300818` |
+| Lagoon | `#087C80` | `#001820` |
+| Sunset | `#B04828` | `#281008` |
+| Meadow | `#286C30` | `#081C08` |
+| Lilac | `#605098` | `#181430` |
+| Cranberry | `#982C60` | `#280818` |
+| Cocoa | `#985420` | `#201000` |
+| Ocean | `#086490` | `#001420` |
+| Olive | `#787000` | `#181400` |
 
 **Random** is a mode, not another colour: each time the OSD opens it picks one
-of the eight themes above. The choice is kept for that OSD session; returning
+of the sixteen themes above. The choice is kept for that OSD session; returning
 from a submenu does not re-randomise it, and the next opening picks again. No
 new colours are generated.
 
@@ -891,7 +899,7 @@ SYSTEM_DIR=SD:/ATARI
 | `CONTINUE_ON_BRK` | 0 or 1 — 1 (the default) runs BRK as the machine does; 0 stops the frame and logs it |
 | `STATIC_OSD` | 0 or 1 — 1 (the default) draws the menu over a frozen picture on an opaque panel; 0 repaints and tints the picture behind it, which costs noticeably more |
 | `PAUSE_ON_OSD` | 0 or 1 — 1 (the default) stops the emulated machine while the menu is open and resumes it on close; 0 keeps it running behind the menu |
-| `OSD_THEME` | `BLUE` (default), `RED`, `GREEN`, `BLACK`, `ORANGE`, `PURPLE`, `TEAL`, `MAGENTA` or `RANDOM` — colour of the OSD bars, cursor and panel; `RANDOM` chooses one of the eight fixed themes each time the OSD opens; the same setting as Other options → OSD theme |
+| `OSD_THEME` | `BLUE` (default), `RED`, `GREEN`, `BLACK`, `ORANGE`, `PURPLE`, `TEAL`, `MAGENTA`, `LAGOON`, `SUNSET`, `MEADOW`, `LILAC`, `CRANBERRY`, `COCOA`, `OCEAN`, `OLIVE` or `RANDOM` — colour of the OSD bars, cursor and panel; `RANDOM` chooses one of the sixteen fixed themes each time the OSD opens; the same setting as Other options → OSD theme |
 | `JOY_INTERFACE` | `USB`, `GPIO` or `KEYBOARD` — which interface feeds the two joystick ports; the same setting as the menu's Joysticks → Interface, and it takes effect the next time the Pi is switched off and on |
 | `JOY_SWAP` | 0 or 1 — 1 exchanges the two joystick ports, and takes effect immediately |
 | `CRASH_ACTION` | `COLOURS_RESTART` (default), `RESTART` or `HALT` — what happens after a CPU crash; the same setting as Other options → CPU crash |

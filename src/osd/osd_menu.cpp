@@ -139,6 +139,38 @@ static TOsdTheme ThemeFor (int nTheme)
 		return { ATARI_COLOR_RGB (0xb0, 0x30, 0x80),
 			 ATARI_COLOR_RGB (0x30, 0x08, 0x18) };
 
+	case AtariOsdThemeLagoon:
+		return { ATARI_COLOR_RGB (0x08, 0x7c, 0x80),
+			 ATARI_COLOR_RGB (0x00, 0x18, 0x20) };
+
+	case AtariOsdThemeSunset:
+		return { ATARI_COLOR_RGB (0xb0, 0x48, 0x28),
+			 ATARI_COLOR_RGB (0x28, 0x10, 0x08) };
+
+	case AtariOsdThemeMeadow:
+		return { ATARI_COLOR_RGB (0x28, 0x6c, 0x30),
+			 ATARI_COLOR_RGB (0x08, 0x1c, 0x08) };
+
+	case AtariOsdThemeLilac:
+		return { ATARI_COLOR_RGB (0x60, 0x50, 0x98),
+			 ATARI_COLOR_RGB (0x18, 0x14, 0x30) };
+
+	case AtariOsdThemeCranberry:
+		return { ATARI_COLOR_RGB (0x98, 0x2c, 0x60),
+			 ATARI_COLOR_RGB (0x28, 0x08, 0x18) };
+
+	case AtariOsdThemeCocoa:
+		return { ATARI_COLOR_RGB (0x98, 0x54, 0x20),
+			 ATARI_COLOR_RGB (0x20, 0x10, 0x00) };
+
+	case AtariOsdThemeOcean:
+		return { ATARI_COLOR_RGB (0x08, 0x64, 0x90),
+			 ATARI_COLOR_RGB (0x00, 0x14, 0x20) };
+
+	case AtariOsdThemeOlive:
+		return { ATARI_COLOR_RGB (0x78, 0x70, 0x00),
+			 ATARI_COLOR_RGB (0x18, 0x14, 0x00) };
+
 	case AtariOsdThemeBlue:
 	default:
 		return { ATARI_COLOR_RGB (0x00, 0x60, 0xc0),
@@ -157,8 +189,17 @@ int CAtariMenu::PickRandomOsdTheme (void)
 		AtariOsdThemeOrange,
 		AtariOsdThemePurple,
 		AtariOsdThemeTeal,
-		AtariOsdThemeMagenta
+		AtariOsdThemeMagenta,
+		AtariOsdThemeLagoon,
+		AtariOsdThemeSunset,
+		AtariOsdThemeMeadow,
+		AtariOsdThemeLilac,
+		AtariOsdThemeCranberry,
+		AtariOsdThemeCocoa,
+		AtariOsdThemeOcean,
+		AtariOsdThemeOlive
 	};
+	const unsigned nCount = sizeof Themes / sizeof Themes[0];
 
 	if (m_nRandomState == 0)
 	{
@@ -168,7 +209,7 @@ int CAtariMenu::PickRandomOsdTheme (void)
 
 	m_nRandomState = m_nRandomState * 1664525u + 1013904223u;
 
-	unsigned nIndex = m_nRandomState % 8;
+	unsigned nIndex = m_nRandomState % nCount;
 	int nTheme = Themes[nIndex];
 
 	/*
@@ -177,7 +218,7 @@ int CAtariMenu::PickRandomOsdTheme (void)
 	 */
 	if (nTheme == m_nActiveOsdTheme)
 	{
-		nTheme = Themes[(nIndex + 1) % 8];
+		nTheme = Themes[(nIndex + 1) % nCount];
 	}
 
 	return nTheme;
@@ -1316,6 +1357,14 @@ const char *CAtariMenu::GetItemValue (unsigned nIndex) const
 			case AtariOsdThemePurple:	return "Purple";
 			case AtariOsdThemeTeal:		return "Teal";
 			case AtariOsdThemeMagenta:	return "Magenta";
+			case AtariOsdThemeLagoon:	return "Lagoon";
+			case AtariOsdThemeSunset:	return "Sunset";
+			case AtariOsdThemeMeadow:	return "Meadow";
+			case AtariOsdThemeLilac:		return "Lilac";
+			case AtariOsdThemeCranberry:	return "Cranberry";
+			case AtariOsdThemeCocoa:	return "Cocoa";
+			case AtariOsdThemeOcean:	return "Ocean";
+			case AtariOsdThemeOlive:	return "Olive";
 			case AtariOsdThemeRandom:	return "Random";
 			case AtariOsdThemeBlue:
 			default:			return "Blue";
@@ -1873,6 +1922,14 @@ void CAtariMenu::AdjustSetting (int nDelta)
 					AtariOsdThemePurple,
 					AtariOsdThemeTeal,
 					AtariOsdThemeMagenta,
+					AtariOsdThemeLagoon,
+					AtariOsdThemeSunset,
+					AtariOsdThemeMeadow,
+					AtariOsdThemeLilac,
+					AtariOsdThemeCranberry,
+					AtariOsdThemeCocoa,
+					AtariOsdThemeOcean,
+					AtariOsdThemeOlive,
 					AtariOsdThemeRandom
 				};
 				const int nCount = (int) (sizeof Themes / sizeof Themes[0]);
