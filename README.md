@@ -93,7 +93,7 @@ Nothing has to be built to run the emulator. The
 
 ### 1. Write the image (the short way)
 
-Unpack `BM800XL-sd.img.zip` to get `BM800XL-sd.img`, a 128 MB image, and write it
+Unpack `BM800XL-sd.img.zip` to get `BM800XL-sd.img`, a 256 MB image, and write it
 to the card:
 
 - **Raspberry Pi Imager**: *Choose OS → Use custom* → pick the `.img`. It also
@@ -103,7 +103,7 @@ to the card:
 
 **There is nothing to format first**, and no FAT32 caveat in this path: the image
 brings its own partition table and FAT32 filesystem, and writing it replaces
-whatever was on the card. Any card of 128 MB or more will do, and everything below
+whatever was on the card. Any card of 256 MB or more will do, and everything below
 that size is left unallocated — which is fine, because the emulator keeps its own
 media in `USERDATA/` and needs nothing else. If you want that space back for disk
 images later, extend the partition with a partition tool afterwards.

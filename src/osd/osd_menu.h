@@ -586,6 +586,8 @@ private:
 	int m_nRepeatKey;
 	unsigned m_nRepeatAtTicks;
 	unsigned m_nRepeatIntervalMs;
+	boolean m_bRepeatDispatch;
+	boolean m_bSavePending;
 
 	// Automatic close after five minutes without user interaction.
 	unsigned m_nIdleDeadlineSeconds;

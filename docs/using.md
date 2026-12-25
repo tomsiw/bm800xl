@@ -15,7 +15,7 @@ operation is never interrupted by the automatic close.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.2.2                                               │
+│ BM800XL v1.2.4                                               │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -168,7 +168,9 @@ other way round: it is satisfied by that same *Power cycle* item.
 
 **Sound** — On or off, volume in 5% steps, stereo (two POKEYs), and the output
 route: HDMI, the 3.5 mm audio jack, or both. Changing the output route takes
-effect after a Pi restart.
+effect after a Pi restart. Hold Left or Right on **Volume** to repeat the 5%
+steps; the live volume follows each step and the settings file is written when
+the key is released.
 
 **Save states** — Save, load or erase a machine snapshot. Warm reset, cold reset and
 power cycle are separate items on the main screen.

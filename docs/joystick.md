@@ -24,7 +24,7 @@ rather than a fault.
 
 | Row | Values | Effect |
 |---|---|---|
-| Interface | `USB gamepads` / `9-pin GPIO ports` / `ATARI keyboard keys` | which controller feeds the two ports |
+| Interface | `USB gamepads` / `9-pin GPIO ports` / `keyboard keys` | which controller feeds the two ports |
 | Swap ports | `Off` / `On` | exchanges the two |
 
 **Swapping applies immediately.** It is only a question of which controller the
@@ -66,7 +66,7 @@ is open.
 
 ## The keyboard as a joystick
 
-Choose `ATARI keyboard keys` as the interface and the two Atari joysticks are driven
+Choose `keyboard keys` as the interface and the two Atari joysticks are driven
 by keys on the USB keyboard, bound in `usbkeys.cfg`:
 
 ```ini

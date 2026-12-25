@@ -290,6 +290,8 @@ CAtariMenu::CAtariMenu (void)
 	m_nRepeatKey (ATARI_KEY_NONE),
 	m_nRepeatAtTicks (0),
 	m_nRepeatIntervalMs (MENU_REPEAT_INTERVAL_MS),
+	m_bRepeatDispatch (FALSE),
+	m_bSavePending (FALSE),
 	m_nIdleDeadlineSeconds (0),
 	m_BrowseTarget (BrowseNone),
 	m_nBrowseSearchLength (0),
@@ -591,6 +593,11 @@ boolean CAtariMenu::ConsumeCancelRequest (void)
 void CAtariMenu::Close (void)
 {
 	boolean bWasOpen = m_bOpen;
+
+	if (m_bSavePending)
+	{
+		SaveSettings ();
+	}
 
 	m_bOpen = FALSE;
 #if RASPPI == 5
@@ -1070,7 +1077,7 @@ const char *CAtariMenu::JoystickInterfaceName (int nInterface)
 	{
 	case AtariJoystickInterfaceUSB:  return "USB gamepads";
 	case AtariJoystickInterfaceGPIO: return "9-pin GPIO ports";
-	case AtariJoystickInterfaceKeyboard: return "ATARI keyboard keys";
+	case AtariJoystickInterfaceKeyboard: return "keyboard keys";
 	default:                         return "?";
 	}
 }
@@ -2042,7 +2049,20 @@ void CAtariMenu::AdjustSetting (int nDelta)
 				  m_pHost->GetLastError ());
 			m_nMessageFrames = MESSAGE_FRAMES;
 		}
-		SaveSettings ();
+		/*
+		 * A held volume key updates the live volume on every repeat, but
+		 * writing the settings file on each step would turn a repeat into a
+		 * stream of SD writes.  Save once when the repeat ends or the menu
+		 * closes instead.
+		 */
+		if (m_bRepeatDispatch)
+		{
+			m_bSavePending = TRUE;
+		}
+		else
+		{
+			SaveSettings ();
+		}
 	}
 }
 
@@ -4020,6 +4040,8 @@ void CAtariMenu::BrowserErase (void)
 
 void CAtariMenu::SaveSettings (void)
 {
+	m_bSavePending = FALSE;
+
 	if (m_pStorage == 0 || m_pSettings == 0 || m_SettingsPath[0] == '\0')
 	{
 		return;
@@ -4144,24 +4166,37 @@ boolean CAtariMenu::HandleKeyEvent (int nKey, boolean bPressed, boolean bShift,
 		if (nKey == m_nRepeatKey)
 		{
 			m_nRepeatKey = ATARI_KEY_NONE;
+			if (m_bSavePending)
+			{
+				SaveSettings ();
+			}
 		}
 
 		return TRUE;
 	}
 
+	if (m_bSavePending && nKey != m_nRepeatKey)
+	{
+		SaveSettings ();
+	}
+
 	/*
 	 * Up and Down move the selection.  In the browser, Left and Right page
-	 * through the listing and are safe to repeat.  In a submenu they change
-	 * and save a setting, so holding one must not turn into a stream of
-	 * writes.
+	 * through the listing and are safe to repeat.  A submenu's Left/Right
+	 * normally changes and saves a setting, so it is not repeatable there.
+	 * Volume is the exception: its repeats update the live volume, while the
+	 * resulting settings write is deferred until the key is released.
 	 */
 	boolean bPageKey = m_Screen == ScreenBrowse
 			&& (nKey == ATARI_KEY_LEFT || nKey == ATARI_KEY_RIGHT);
 	boolean bLogKey = m_Screen == ScreenRuntimeLog
 			&& (nKey == ATARI_KEY_UP || nKey == ATARI_KEY_DOWN
 			    || nKey == ATARI_KEY_LEFT || nKey == ATARI_KEY_RIGHT);
+	boolean bVolumeKey = m_Screen == ScreenSound
+			&& m_nSelected == 1 && !m_bBackSelected
+			&& (nKey == ATARI_KEY_LEFT || nKey == ATARI_KEY_RIGHT);
 	boolean bRepeatable = nKey == ATARI_KEY_UP || nKey == ATARI_KEY_DOWN
-			   || bPageKey || bLogKey;
+			   || bPageKey || bLogKey || bVolumeKey;
 
 	if (bRepeatable)
 	{
@@ -4226,7 +4261,9 @@ boolean CAtariMenu::Tick (void)
 		int nKey = m_nRepeatKey;
 		m_nRepeatAtTicks = nNow + MSEC2HZ (m_nRepeatIntervalMs);
 
+		m_bRepeatDispatch = TRUE;
 		(void) HandleKey (nKey, FALSE, FALSE);
+		m_bRepeatDispatch = FALSE;
 		bChanged = TRUE;
 		NoteActivity ();
 	}
