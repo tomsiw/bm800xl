@@ -15,7 +15,7 @@ operation is never interrupted by the automatic close.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.3.4                                               │
+│ BM800XL v1.3.16                                              │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -146,8 +146,15 @@ Pi switched off and on, because the controllers are created before the emulator
 starts, and the menu says so when you change it.
 
 **Machine and memory** — The machine type (XL, XE, XE GS), the RAM size,
-the video standard, and a "restore defaults" item that resets the machine
+the **Monitor**, and a "restore defaults" item that resets the machine
 settings without losing your mounted media.
+
+**Monitor** opens the built-in 6502 console and assembler. It pauses the
+machine while open, shows the CPU registers and command console, and provides
+memory examine/deposit, disassembly, breakpoints, single-step, PC and register
+editing, 128-command history, and a MAC/65-syntax source editor that assembles
+directly into emulated memory. See [The 6502 Monitor](monitor.md) for the
+commands, source syntax and write rules.
 
 **Screen** — PAL or NTSC, the artifacting mode, the output resolution, the aspect
 ratio, and the scanline effect with its strength
@@ -817,7 +824,7 @@ Snapshots are larger than you might expect — roughly 440 KB for a 320 kB
 machine, 710 KB for 576 kB and 1.2 MB for 1088 kB, because the whole of the
 emulated RAM is stored uncompressed. That is
 why the emulator raises the core's snapshot buffer size; see
-[Atari800 integration](atari800-integration.md#the-one-change-to-upstream).
+[Atari800 integration](atari800-integration.md#changes-to-upstream).
 
 ---
 

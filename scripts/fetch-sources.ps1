@@ -161,35 +161,42 @@ legitimately moved, update external/SOURCES.txt deliberately and re-run.
     Remove-Item -LiteralPath $temp -Recurse -Force
     Write-Ok "extracted to external/$name"
 
-    # --- patch ------------------------------------------------------------
+    # --- patches -----------------------------------------------------------
+    # A source may need more than one independent change.  The fifth field is
+    # therefore a comma-separated list (or '-'), applied in the order written.
     if ($patch -ne '-' -and $patch -ne '') {
-        $patchPath = Join-Path $root $patch
-        if (-not (Test-Path -LiteralPath $patchPath)) {
-            throw "Patch file not found: $patchPath"
-        }
-        if (-not $gitExe) {
-            throw "Applying $patch needs Git for Windows (git apply), which was not found."
-        }
-
-        Write-Host "    applying $patch" -ForegroundColor DarkGray
         $relativeTarget = $target.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')
-        # git writes its progress to stderr; with $ErrorActionPreference = 'Stop'
-        # PowerShell 5.1 turns those lines into terminating errors even when the
-        # patch applies.  Let git finish, then decide from its exit code.
-        $previousErrorAction = $ErrorActionPreference
-        $ErrorActionPreference = 'Continue'
-        try {
-            & $gitExe -C $root apply --verbose "--directory=$relativeTarget" $patchPath 2>&1 | ForEach-Object {
-                Write-Host "      $_" -ForegroundColor DarkGray
+        foreach ($onePatch in ($patch -split ',')) {
+            $onePatch = $onePatch.Trim()
+            if ($onePatch -eq '') { continue }
+
+            $patchPath = Join-Path $root $onePatch
+            if (-not (Test-Path -LiteralPath $patchPath)) {
+                throw "Patch file not found: $patchPath"
             }
+            if (-not $gitExe) {
+                throw "Applying $onePatch needs Git for Windows (git apply), which was not found."
+            }
+
+            Write-Host "    applying $onePatch" -ForegroundColor DarkGray
+            # git writes its progress to stderr; with $ErrorActionPreference = 'Stop'
+            # PowerShell 5.1 turns those lines into terminating errors even when the
+            # patch applies.  Let git finish, then decide from its exit code.
+            $previousErrorAction = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+                & $gitExe -C $root apply --verbose "--directory=$relativeTarget" $patchPath 2>&1 | ForEach-Object {
+                    Write-Host "      $_" -ForegroundColor DarkGray
+                }
+            }
+            finally {
+                $ErrorActionPreference = $previousErrorAction
+            }
+            if ($LASTEXITCODE -ne 0) {
+                throw "Applying $onePatch to external/$name failed"
+            }
+            Write-Ok "patch applied"
         }
-        finally {
-            $ErrorActionPreference = $previousErrorAction
-        }
-        if ($LASTEXITCODE -ne 0) {
-            throw "Applying $patch to external/$name failed"
-        }
-        Write-Ok "patch applied"
     }
 }
 

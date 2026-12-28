@@ -2487,6 +2487,18 @@ void CPU_GO(int limit)
 	UPDATE_GLOBAL_REGS;
 }
 
+#include "cpu_debug.h"
+
+#ifndef FALCON_CPUASM
+/*
+ * The Monitor's instruction-stepping CPU loop.  It is compiled from a copy of
+ * the ordinary emulation routine with boundary checks around each instruction;
+ * that routine itself stays check-free and is switched in by debugger.c only
+ * while a breakpoint or a step is armed.
+ */
+#include "cpu_go_debug.inc"
+#endif
+
 void CPU_Reset(void)
 {
 #ifdef MONITOR_PROFILE

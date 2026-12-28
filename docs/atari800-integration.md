@@ -6,10 +6,12 @@ exact changes made to the upstream sources.
 **Revision used:** Atari800 **7.3.1** (`ATARI800_7_3_1`), pinned in
 `external/SOURCES.txt`.
 
-**Changes to upstream:** one, in `src/libatari800/libatari800.h`, described at
-the end of this document and stored as
-`patches/atari800-statesav-size.patch`. Nothing else is modified. No call site in
-the emulation core was edited.
+**Changes to upstream:** two. `src/libatari800/libatari800.h` makes the
+save-state buffer size overridable, and `src/cpu.c` plus the new
+`src/cpu_go_debug.inc` add the Monitor's separately compiled debug CPU loop.
+They are stored as `patches/atari800-statesav-size.patch` and
+`patches/atari800-monitor-core.patch`. The normal CPU instruction loop is not
+instrumented.
 
 ---
 
@@ -62,7 +64,7 @@ the tree.
 | `INTERPOLATE_SOUND` | yes | smoother POKEY output |
 | `HAVE_SETJMP` | yes | **essential.** See "Crash containment" below |
 | `EMUOS_ALTIRRA` | yes | AltirraOS, a free replacement OS, compiled in as a fallback |
-| `USE_UI`, `MONITOR`, `SCREENSHOTS` | no | replaced by this project's OSD menu |
+| `USE_UI`, `MONITOR`, `SCREENSHOTS` | no | replaced by this project's OSD menu and its own 6502 Monitor |
 | `PAGED_ATTRIBUTES` | no | upstream's non-default per-byte attribute array; `NEW_CYCLE_EXACT` gives correct colour timing without the extra 92 KB array |
 | `WORDS_UNALIGNED_OK` | no | ARM can do unaligned word access, but Circle configures the MMU such that some paths trap, so the fast paths are not built |
 | `HAVE_UNISTD_H`, `HAVE_DIRENT_H`, `HAVE_SIGNAL_H`, `HAVE_SYS_*` | no | these headers do not exist on bare metal. Claiming them would pull in OS calls |
@@ -165,7 +167,9 @@ unchanged; the menu they implement is never reached, because
 
 ---
 
-## The one change to upstream
+## Changes to upstream
+
+### Save-state buffer size
 
 `src/libatari800/libatari800.h`, making the save-state buffer size overridable:
 
@@ -192,10 +196,39 @@ machine with more than 64 kB of RAM is silently truncated. The arithmetic:
 machine with room to spare. The state buffer itself is allocated on the heap on
 first snapshot; it does not occupy the kernel's static 2 MB region.
 
-This is the **only** modification to the Atari800 sources. It is stored as a
-patch and applied by `scripts/fetch-sources.ps1`, so it survives re-fetching and
-is visible to anyone reviewing the tree. The wrapper is written so that
-upstream's value remains the default for every other user of the header.
+This change is stored as `patches/atari800-statesav-size.patch` and applied by
+`scripts/fetch-sources.ps1`, so it survives re-fetching and is visible to anyone
+reviewing the tree. The wrapper is written so that upstream's value remains the
+default for every other user of the header.
+
+### Debug CPU variant
+
+`src/cpu.c` runs the unmodified instruction loop and has no Monitor check in
+`CPU_GO()`. On AArch64, when the Monitor arms a breakpoint or single-step,
+`src/port/debugger.c` replaces the first instruction of `CPU_GO()` with a branch
+to `CPU_GO_Debug()` and calls Circle's `SyncDataAndInstructionCache()`; disarming
+restores the saved instruction. Both functions are in the kernel's writable
+executable text and well inside the branch's ±128 MB range. The change happens
+only at arm/disarm, never in the ordinary execution path. When armed, calls run
+`CPU_GO_Debug()`, which is compiled from the separate
+`src/cpu_go_debug.inc` copy of the CPU loop. The copy shares the core's CPU
+registers and flag state, and has small checks at instruction boundaries:
+
+- before an instruction, it asks whether execution should stop there;
+- if so, it synchronises the CPU globals, runs the Monitor synchronously at
+  that boundary, and reloads whatever the user changed (PC, A, X, Y, SP, P);
+- after an instruction it updates the step count and the one-instruction
+  breakpoint skip.
+
+Breakpoints do not patch memory, so they work in ROM as well as RAM. The debug
+copy is about 21 KiB of code plus its label table; it is code and read-only
+data, not a BSS buffer. `src/port/debugger.c` owns the small breakpoint/step
+state and uses 76 bytes of BSS. With no breakpoint enabled, `ArmGo` leaves the
+debug flag false and execution uses the ordinary CPU loop.
+
+The upstream changes are stored in
+`patches/atari800-monitor-core.patch`; both Atari800 patches are listed in
+`external/SOURCES.txt` and applied in order by `scripts/fetch-sources.ps1`.
 
 ---
 

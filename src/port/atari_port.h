@@ -502,6 +502,64 @@ typedef struct {
  */
 int ATARI_TakeStateSnapshot(atari_state_snapshot_t *snapshot);
 
+/* ---------------------------------------------------------------------------
+ * Monitor access to the emulated machine
+ *
+ * These calls are for the 6502 Monitor and assembler.  Reads use the core's
+ * side-effect-free CPU-visible mapping.  Writes use the ordinary CPU write
+ * mapping, so RAM changes, read-only ROM/registers ignore the write, and
+ * hardware registers receive the write with all of its usual consequences.
+ * ------------------------------------------------------------------------- */
+
+typedef struct {
+	unsigned	pc;
+	unsigned char	a;
+	unsigned char	x;
+	unsigned char	y;
+	unsigned char	s;
+	unsigned char	p;
+	unsigned char	irq;
+} atari_cpu_state_t;
+
+/* Current 6502 state at the pause/stop boundary. */
+void ATARI_MonitorGetCPU(atari_cpu_state_t *state);
+
+/*
+ * Replaces the whole CPU register set.  The caller must be stopped at a frame
+ * or instruction boundary.  PC is masked to sixteen bits and the status byte
+ * is synchronised with the core's internal flags.
+ */
+void ATARI_MonitorSetCPU(const atari_cpu_state_t *state);
+
+/* A side-effect-free read through the current Atari memory map. */
+unsigned char ATARI_MonitorPeek(unsigned address);
+
+/* A CPU-equivalent write through the current Atari write map. */
+void ATARI_MonitorPoke(unsigned address, unsigned char value);
+
+/*
+ * Execution control for the 6502 Monitor.  The breakpoint table is checked
+ * only by the debugger execution path; arming and disarming are done while the
+ * machine is stopped.  ArmGo disables the debug path again when no breakpoint
+ * is enabled, so an ordinary run pays nothing for the Monitor.
+ */
+typedef enum {
+	ATARI_DEBUG_STOP_NONE = 0,
+	ATARI_DEBUG_STOP_BREAKPOINT = 1,
+	ATARI_DEBUG_STOP_STEP = 2,
+	ATARI_DEBUG_STOP_BRK = 3,
+	ATARI_DEBUG_STOP_FAULT = 4
+} atari_debug_stop_t;
+
+typedef void (*atari_debug_trap_fn)(void *context, int reason, unsigned address);
+
+void ATARI_MonitorSetTrapCallback(atari_debug_trap_fn callback, void *context);
+void ATARI_MonitorSetBreakpoints(const unsigned short *addresses,
+				 const unsigned char *enabled, unsigned count);
+void ATARI_MonitorArmGo(unsigned pc);
+void ATARI_MonitorArmStep(unsigned pc, unsigned count);
+void ATARI_MonitorDisarm(void);
+
 /*
  * Whether the last frame error was a CPU crash.
  *

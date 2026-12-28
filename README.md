@@ -73,6 +73,12 @@ Atari joystick.*
 **Other**
 - OSD menu (F12, or Shift+Help on an Atari keyboard), drawn in the Atari
   character set, with a power cycle for the cases a reset cannot fix
+- **6502 Monitor** under **Machine and memory → Monitor**: registers, memory
+  examine/deposit through the Atari's own map, disassembly, breakpoints,
+  single-step, direct PC control and 128-command history
+- **MAC/65-compatible assembler** in the Monitor: a plain-text source editor
+  with automatic display line numbers, macros, conditionals and data
+  directives; code is assembled directly into emulated memory
 - **Static OSD** on by default (the right setting for a slow board): the menu is
   drawn over the frame already on screen instead of repainting the picture under it
 - Adaptive fill: if a frame cannot be drawn within its deadline, the picture is
@@ -218,8 +224,9 @@ pwsh -ExecutionPolicy Bypass -File scripts\build.ps1 -Profile kernel64-pi4
 pwsh -ExecutionPolicy Bypass -File scripts\verify.ps1
 ```
 
-All three build to about 925–955 KiB, comfortably inside Circle's **2 MiB**
-kernel limit. Then follow [Building](docs/building.md), or jump straight to
+All three build to roughly 1 MiB each (the Pi 3 profile is about 1.03 MiB),
+comfortably inside Circle's **2 MiB** kernel limit. Then follow
+[Building](docs/building.md), or jump straight to
 [docs/sd-card-setup.md](docs/sd-card-setup.md) if you already have the images.
 
 ---
@@ -282,11 +289,12 @@ second set of build products to cover no model that the 64-bit one does not.
 | [Building](docs/building.md) | Toolchain, commands, what each build step produces, how to verify an image |
 | [SD card setup](docs/sd-card-setup.md) | Exactly which files go where, and the `config.txt` needed |
 | [Using the emulator](docs/using.md) | OSD menu, settings file, snapshots, disk and cassette handling |
+| [The 6502 Monitor](docs/monitor.md) | Monitor commands, breakpoints, memory rules, assembler syntax and source editor |
 | [Keyboard: USB](docs/keyboard-usb.md) | Complete USB key to Atari key mapping |
 | [Keyboard: a real Atari keyboard](docs/keyboard-atari.md) | Pico USB adapter wiring and build |
 | [Joysticks](docs/joystick.md) | USB gamepads, and 9-pin Atari joysticks on GPIO |
 | [Architecture](docs/architecture.md) | How the pieces fit together, for anyone modifying it |
-| [Atari800 integration](docs/atari800-integration.md) | How the core is configured and the one change made to it |
+| [Atari800 integration](docs/atari800-integration.md) | How the core is configured and the changes made to it |
 | [Troubleshooting](docs/troubleshooting.md) | What to do when there is no picture, no sound, or no disk |
 | [Progress](docs/progress.md) | The working ledger: what was changed and why, measured results, known limitations, what has been tested |
 | [Backlog](docs/backlog.md) | Planned work that is waiting on hardware or a decision |
@@ -318,12 +326,21 @@ scripts/
   build-diagnostic.ps1
                      Builds a kernel that reports stage colours on screen
   bootlog_test.c     Stand-alone test of the boot log's ring buffer
+  asm6502_test.cpp   Host test of the Monitor assembler and disassembler
+  monitor_command_test.cpp
+                     Host test of Monitor command-line splitting
+  monitor_history_test.cpp
+                     Host test of Monitor command history
+  monitor_debug_test.c
+                     Host test of Monitor breakpoint/single-step state
   fetch-firmware.ps1 Downloads the Raspberry Pi boot firmware for the SD card
   verify.ps1         Checks each image's AArch64 type, entry point, name and size
-  fetch-sources.ps1  Fetches the pinned upstream revisions and applies the patch
+  fetch-sources.ps1  Fetches the pinned upstream revisions and applies the patches
 patches/
   atari800-statesav-size.patch
-                     The one change made to the Atari800 sources, with the reason
+                    Save-state buffer size override, with the reason
+  atari800-monitor-core.patch
+                    Monitor debug CPU loop and its upstream hooks
 probe/               Bring-up kernels: USB keyboard, gamepad, display, timing
 docs/                The manual and the reference notes listed above
 key-pico-controller/ Pico USB HID adapter for a real Atari keyboard
@@ -347,9 +364,10 @@ src/
   storage/           SD card and USB file access
   config/            Settings persistence
   osd/               The on-screen menu and its font
+  monitor/           The 6502 Monitor, its assembler and disassembler
 external/
   circle/            Circle, unmodified (revision recorded in SOURCES.txt)
-  atari800/          Atari800, one documented one-line change
+  atari800/          Atari800, with the documented integration changes
   SOURCES.txt        Pinned upstream revisions and their SHA-256 checksums
 ROMS/                The OS ROM images to copy onto the SD card (not in git)
 ```
@@ -363,7 +381,7 @@ This matters, so it is stated plainly rather than buried.
 **Verified in this repository (build-time):**
 
 - All kernel images build cleanly and link as AArch64
-  (`aarch64-none-elf`), about 925–955 KiB each.
+  (`aarch64-none-elf`); the Pi 3 profile is about 1.03 MiB.
 - `scripts/verify.ps1` confirms each image is ELF64/AArch64, has its entry point
   at 0x80000, contains `_start`, carries the filename the firmware looks for on
   that board, and that its `.bss` ends before Circle's 2 MiB kernel region.
@@ -371,6 +389,13 @@ This matters, so it is stated plainly rather than buried.
   (`-nostdinc++`, `-fno-exceptions`, `-fno-rtti`, `-std=c++17`).
 - The `audio_sink_t` contract, the keyboard interface and the VTAB/VFS redirection
   were each checked against the real upstream headers.
+
+The Monitor's assembler/disassembler has been exercised by a host-side test
+harness, and its debugger state transitions have been host-tested. The OSD
+walkthrough has been exercised on hardware; the 1.3.6 layout, command and editor
+fixes from that pass plus the 1.3.7-1.3.16 debugger, logging, help, command
+parsing, listing, deposit, history and assembler-error changes await a second
+confirmation.
 
 **Verified on hardware (Raspberry Pi 400, 720p, HDMI):**
 

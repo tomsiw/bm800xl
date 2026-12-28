@@ -1618,6 +1618,53 @@ int ATARI_LastErrorIsCpuCrash(void)
 	return s_last_error_is_cpu_crash;
 }
 
+/*
+ * The Monitor's view of the 6502.  Reading the status byte through
+ * CPU_GetStatus() first is essential: N, V, Z and C live in the CPU core's
+ * private variables between calls and CPU_regP is only a cached copy.
+ */
+void ATARI_MonitorGetCPU(atari_cpu_state_t *state)
+{
+	if (state == 0) {
+		return;
+	}
+
+	CPU_GetStatus();
+	state->pc = (unsigned) CPU_regPC;
+	state->a = (unsigned char) CPU_regA;
+	state->x = (unsigned char) CPU_regX;
+	state->y = (unsigned char) CPU_regY;
+	state->s = (unsigned char) CPU_regS;
+	state->p = (unsigned char) CPU_regP;
+	state->irq = (unsigned char) CPU_IRQ;
+}
+
+void ATARI_MonitorSetCPU(const atari_cpu_state_t *state)
+{
+	if (state == 0) {
+		return;
+	}
+
+	CPU_regPC = (UWORD) (state->pc & 0xffffu);
+	CPU_regA = (UBYTE) state->a;
+	CPU_regX = (UBYTE) state->x;
+	CPU_regY = (UBYTE) state->y;
+	CPU_regS = (UBYTE) state->s;
+	CPU_regP = (UBYTE) state->p;
+	CPU_IRQ = (UBYTE) state->irq;
+	CPU_PutStatus();
+}
+
+unsigned char ATARI_MonitorPeek(unsigned address)
+{
+	return (unsigned char) MEMORY_SafeGetByte((UWORD) (address & 0xffffu));
+}
+
+void ATARI_MonitorPoke(unsigned address, unsigned char value)
+{
+	MEMORY_PutByte((UWORD) (address & 0xffffu), (UBYTE) value);
+}
+
 /* ===========================================================================
  * Runtime log
  * ======================================================================== */

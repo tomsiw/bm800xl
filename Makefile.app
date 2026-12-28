@@ -87,6 +87,10 @@ MODULE_SRCS := \
 	src/osd/osd_menu.cpp \
 	src/osd/osd_chrome.cpp \
 	src/osd/file_manager.cpp \
+	src/monitor/monitor.cpp \
+	src/monitor/asm6502.cpp \
+	src/monitor/command_line.cpp \
+	src/monitor/command_history.cpp \
 	src/storage/atr_disk.cpp \
 	src/storage/atr_create.cpp \
 	src/osd/atari_font.cpp

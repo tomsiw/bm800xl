@@ -46,7 +46,7 @@ dependency it has is satisfied by this project.** Circle is used unmodified.
       └─────────────────────────────┬───────────────────────────────────┘
                                     │
       ┌─────────────────────────────▼───────────────────────────────────┐
-      │ Atari800 emulation core (external/atari800, unmodified + 1 line) │
+      │ Atari800 emulation core (external/atari800, + two small patches) │
       │   compiled with src/core/config.h instead of autoconf's          │
       └─────────────────────────────────────────────────────────────────┘
 ```
@@ -111,9 +111,9 @@ implements completely:
 **The file functions.** The core accesses files only through `fopen`, `fclose`,
 `fread`, `fwrite`, `fseek`, `ftell`, `rewind`, `feof`, `fflush`, `ferror` and
 `opendir`/`readdir`/`closedir`. `src/core/config.h` redirects those names onto
-`ATARI_VFS_*`, which is a small implementation over FatFs. **No call site in the
-emulation core was edited** — the redirection is complete, so the core compiles
-verbatim.
+`ATARI_VFS_*`, which is a small implementation over FatFs. **No file call site
+in the emulation core was edited for the redirection** — it is complete, so the
+VFS path compiles verbatim.
 
 One subtlety is worth recording, because it is the kind of thing that wastes an
 afternoon: the VFS hands out its handles *as* `FILE *`. The core declares its
@@ -218,7 +218,8 @@ stays in step with a real one over long runs.
 `Atari800_Initialise()` calls `UI_Initialise()` unconditionally, and the core's
 own UI (`ui.c` plus `ui_basic.c`) is a complete on-screen menu with its own file
 browser. This project replaces all of that with its own OSD menu, so the
-upstream UI is not compiled in.
+upstream UI is not compiled in. The 6502 Monitor in `src/monitor/` is likewise
+this project's own UI, not upstream's `monitor.c`.
 
 What remains is `src/port/ui_stub.c`: a few dozen lines that supply
 `UI_driver`, the UI entry points, and the handful of globals the core expects
@@ -234,7 +235,7 @@ system dependency rather than saving space:
 | Not compiled | Because |
 |---|---|
 | `videomode.c` | display geometry for upstream's SDL/X11 front ends; only reachable with `SUPPORTS_CHANGE_VIDEOMODE`, which this project does not use. Its configuration-file output also needs stdio this project redirects |
-| `monitor.c` | the debugger. One `MONITOR_Exit()` call remains in the core's shutdown path; a two-line stub in `ui_stub.c` satisfies it |
+| `monitor.c` | upstream's terminal debugger. This project's native 6502 Monitor lives in `src/monitor/` and uses its own debug CPU variant. One `MONITOR_Exit()` call remains in the core's shutdown path; a two-line stub in `ui_stub.c` satisfies it |
 | `sound_oss.c`, `sdl/sound.c` | native sound backends; `PLATFORM_Sound*` is this project's |
 | `atari_x11.c`, `atari_curses.c`, `atari_rpi.c`, `atari_ps2.c` | upstream's front ends for other hosts |
 | `file_export.c`, `pokeyrec.c` | video and audio recording |

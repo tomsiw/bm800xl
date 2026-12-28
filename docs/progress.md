@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 28 December 2026, at version **1.3.4** following `211fa0d`.
+**Last updated:** 28 December 2026, at version **1.3.16** following `5a55395`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -20,7 +20,9 @@ The emulator runs on Pi Zero 2 W, Pi 3, Pi 4/400, Pi 5 and Pi 500. It has
 four disk drives over ATR/XFD (read/write) and ATX/VAPI (read-only), XEX loading from the Disk drives screen, CAR
 and ROM cartridges, CAS cassettes with standard/turbo detection and a rewind
 prompt, a two-panel file manager, snapshots, USB/Pico keyboard input, USB,
-GPIO and keyboard joystick modes, and selectable HDMI/jack/both audio output.
+GPIO and keyboard joystick modes, selectable HDMI/jack/both audio output, and a
+native 6502 Monitor with disassembler, breakpoints, stepping and a MAC/65-syntax
+assembler.
 RAM configurations are 64, 128, 192, 320 (RAMBO XL or Compy Shop), 576 and
 1088 kB; the last two are ordinary XE memory expansions, not Ultimate 1MB.
 The build and verification scripts refuse a kernel that does not fit in Circle's
@@ -52,6 +54,7 @@ See the record below for the older measurements and the corrections they need.
 | Keyboard | USB verified direct; `usbkeys.cfg` remapping verified; Pico ATARI-keyboard adapter; keyboard joystick mode; hub unsupported on Zero 2 W |
 | Snapshots | save, save-as-new, load and erase **verified on hardware** |
 | OSD menu | opens, navigates, applies settings; 16x16/24x24/32x32 Atari-character font variants selected by display size; scaled layout; warm reset, cold reset and power cycle; no flicker; stable backgrounds skip idle redraws |
+| 6502 Monitor | OSD console with mapped-memory examine/deposit, CPU registers, disassembly, eight breakpoints, single-step, direct PC control and 128-command history; MAC/65-syntax source editor/assembler with plain-text includes. Build and host logic tests pass; first hardware walkthrough done, 1.3.6-1.3.16 changes awaiting confirmation |
 | Activity LED | lit while the machine runs, dark while a file is read or written, 1 Hz blink after a failure; replaces the SD driver's per-transfer blinking |
 | Pixel scaling | 4:3 aspect fit, or exact 2x/3x in a border, chosen in the menu and applied live; 2x costs under half the fill, 3x at 1080p costs what 720p 4:3 used to; 4x (1344x960) is offered only where it fits, i.e. 1080p |
 | Scanlines | off/on and the 85/90/95 % factor, both applied live; the dim band repeats once per upscaled Atari line; at 1080p 4:3 the fill is 7.4 ms off and 7.8 ms on, so the effect is nearly free; also free at 2x and 720p |
@@ -480,6 +483,77 @@ current state:
   of the framebuffer. The notice reuses the existing keyboard-joystick change
   notification and 100 Hz timer, adds no buffer, and is suppressed if the OSD
   opens during its display time.
+- **Version 1.3.5 feature**: added **Machine and memory → Monitor**, a native
+  OSD 6502 console and assembler. It exposes CPU registers, memory examine and
+  deposit through the current Atari map, disassembly, breakpoints, single-step
+  and direct PC control. `D` and assembled bytes use the ordinary write map, so
+  hardware writes have their real effect while ROM and read-only registers
+  ignore the write. The source editor is a panel screen with automatic gutter
+  line numbers that are not part of the source. Its MAC/65-compatible
+  6502 assembler supports labels, expressions, data directives, macros,
+  conditionals, local labels and plain-text `.INCLUDE`.
+  The normal instruction loop has no Monitor check: stepping and breakpoints
+  use a separate debug CPU loop compiled from a copy of the CPU routine and
+  selected only while armed. The core change is in
+  `patches/atari800-monitor-core.patch`, applied by `scripts/fetch-sources.ps1`
+  along with the existing save-state patch. Monitor/assembler objects have no
+  BSS, debugger state is 64 bytes, and the image has about 185 KiB of static
+  headroom left. Build-time verification and host tests of the assembler
+  (1,354 checks, including the disassembler) and debugger state pass. The first
+  hardware OSD walkthrough followed and is recorded under 1.3.6.
+- **Version 1.3.6 Monitor polish**, from the first hardware walkthrough:
+  console output now wraps and is clipped to the OSD panel, fixing the help
+  overflow; `* addr` sets PC and the Monitor pointer without executing, so
+  `D` can follow immediately; a completed `I` step automatically disassembles
+  the next instructions; `CLS` clears the console; and the source editor now
+  supports Caps Lock, held Space/Backspace repeat and Enter auto-indent.
+- **Version 1.3.7 debugger polish**: Esc now disarms through the same path as
+  `Q`, fixing a trap-session exit that could leave the debug CPU selected. The
+  per-slice `ATARI_DebugActive()` test was removed from `CPU_GO()`: on AArch64,
+  arming replaces the first instruction of `CPU_GO()` with a branch to the
+  debug loop and disarming restores it, with Circle cache maintenance. Ordinary
+  emulation therefore runs the unchanged instruction loop.
+- **Version 1.3.8 Monitor logging**: the runtime log now records deliberate
+  Monitor actions: `Monitor: opened` on selection from Machine and memory,
+  `Monitor: continue at PC 0x....` on `G`, and `Monitor: closed` on `Q`/`Esc`
+  or F12. The trap Monitor's internal OSD open/close transitions and leaving a
+  manually opened Monitor to execute are no longer logged as OSD sessions, so
+  `I` and automatic breakpoint returns no longer produce log entries. The
+  suppression does not change OSD logging for the ordinary menu.
+- **Version 1.3.9 Monitor help alignment**: the `B n,` help row was one space
+  short of the common description column. Every help row now starts its
+  description at column 16.
+- **Version 1.3.10 optional command spacing**: the space between a
+  single-letter command and its argument is optional (`G5000` equals `G 5000`).
+  The same applies to the `E`, `L`/`U`, `D`, `I`/`T`, `R`, `B`, `S` and `*`
+  commands. `GO` is accepted as a synonym for `G`, including `GO5000`.
+  Command-line splitting moved to `src/monitor/command_line.*` with a host test
+  (`30 checks`).
+- **Version 1.3.11 command spelling correction**: the `GO` alias added in
+  1.3.10 was a mistake and was removed. The command is `G`/`g` only, so `g5000`
+  and `G5000` work and equal `g 5000`. The command-line host test now has
+  `27 checks`.
+- **Version 1.3.12 longer default listings**: `E` now shows 128 bytes by
+  default instead of 64 (the 256-byte cap is unchanged), and `L` disassembles
+  16 instructions by default instead of 8 (the 64-instruction cap is
+  unchanged).
+- **Version 1.3.13 deposit syntax**: `D` now takes its own address:
+  `D addr, value1 value2 ...`. The comma after the address is required, up to
+  six bytes are accepted, and the Monitor pointer is left at the following
+  address. `D` and the assembler still use the ordinary Atari write map.
+- **Version 1.3.14 E listing**: `E` now shows eight rows of eight bytes
+  (64 bytes) by default, and the default range wraps at `$FFFF` so it is
+  always eight rows. `L` keeps its 16-instruction default.
+- **Version 1.3.15 command history**: Up/Down in the Monitor console now
+  recall the last 128 non-empty commands. The line being edited is kept as a
+  draft until Down returns to it. History lives in a 16 KiB ring allocated on
+  the heap at the first stored command, survives G and trap sessions, and adds
+  no BSS. A host test covers recall, draft restore, the 128-entry limit and
+  command truncation.
+- **Version 1.3.16 assembler errors in the editor**: F5 now keeps the source
+  editor open when assembly fails, moves the cursor to the first error line in
+  the main source, and shows the error message on a reserved status row below
+  the source. Assembly diagnostics still collect in the console output.
 
 ---
 
@@ -577,9 +651,9 @@ failures. They are listed because they are invisible until they bite.
     own data. The image file is not the kernel: `.bss` is not in it, so its size
     said 816 KB while the kernel was 2.2 MB. `build.ps1` and `verify.ps1` now read
     `_end` from the ELF and refuse an image that does not fit; large buffers
-    belong on the heap. The 1.2.7 kernel64 image leaves about 282 KiB of
-    static headroom — not a lot, so check before
-    adding another buffer.
+    belong on the heap. The 1.2.7 kernel64 image left about 282 KiB of static
+    headroom and the 1.3.16 image leaves about 181 KiB — not a lot, so check
+    before adding another buffer.
 
 15. **The Atari character set is indexed by internal codes, not ASCII, and its
     glyphs start blank.** At `$E000` the ROM holds space at `$00`, digits at

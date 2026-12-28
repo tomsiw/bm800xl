@@ -63,7 +63,7 @@ It downloads through PowerShell's own HTTP stack rather than through Git. That i
 not a preference: Git for Windows uses schannel for TLS, and in some environments
 its credential acquisition fails with `schannel: AcquireCredentialsHandle
 failed`, while the same URL fetches perfectly over `Invoke-WebRequest`. Fetching
-a codeload archive also avoids needing Git at all — except to apply the patch,
+a codeload archive also avoids needing Git at all — except to apply the patches,
 for which the script uses `git apply`.
 
 ## Prepare the SD card
@@ -122,10 +122,10 @@ under the makefile's target name.
 The release version is one line in `src/version.h`:
 
 ```cpp
-#define ATARI_VERSION		"1.3.4"
+#define ATARI_VERSION		"1.3.16"
 ```
 
-It appears in the main OSD header as `BM800XL v1.3.4` and in the first line of
+It appears in the main OSD header as `BM800XL v1.3.16` and in the first line of
 the boot log. Increment `ATARI_VERSION` for every new kernel image produced,
 so an updated image is identifiable. The OSD adds the `v`. The separate
 updater compatibility code in `src/update/updater.h` is not tied to this
@@ -224,15 +224,47 @@ just want a card that works in every model with the stock `config64.txt`, build
 `kernel64`, `kernel64-pi5` and `kernel64-pi4` once and copy all three images plus
 `armstub8-rpi4.bin`; you never have to switch again.
 
+## Host tests
+
+The Monitor's assembler/disassembler, its command-line splitting, its command
+history and its breakpoint/single-step state machine have stand-alone host
+tests. They are not part of the kernel image.
+From the repository root, in the MSYS2 shell:
+
+```sh
+g++ -std=c++17 -O2 -I src/monitor src/monitor/asm6502.cpp \
+    scripts/asm6502_test.cpp -o build/asm6502_test
+./build/asm6502_test
+
+gcc -std=gnu99 -O2 -I src/port -I src/input src/port/debugger.c \
+    scripts/monitor_debug_test.c -o build/monitor_debug_test
+./build/monitor_debug_test
+
+g++ -std=c++17 -O2 -I src/monitor src/monitor/command_line.cpp \
+    scripts/monitor_command_test.cpp -o build/monitor_command_test
+./build/monitor_command_test
+
+g++ -std=c++17 -O2 -I src/monitor src/monitor/command_history.cpp \
+    scripts/monitor_history_test.cpp -o build/monitor_history_test
+./build/monitor_history_test
+```
+
+The assembler, command-line and history suites end in
+`PASSED: N checks, 0 failures`; the debugger test ends in `ALL PASS`. All print
+a non-zero exit status on failure.
+
 ## Pinned revisions
 
-Reproducibility matters for a project that carries only two small patches and
+Reproducibility matters for a project that carries a small set of patches and
 depends on two moving upstreams, so the exact revisions are recorded in
 `external/SOURCES.txt`. Each line is:
 
 ```
-<name> <archive-url> <archive-subdirectory> <sha256-of-archive> <patch-or-->
+<name> <archive-url> <archive-subdirectory> <sha256-of-archive> <patches-or-->
 ```
+
+The patch field is a comma-separated list applied in the order written; `-`
+means no patch.
 
 so, in full:
 
@@ -241,7 +273,7 @@ circle https://codeload.github.com/rsta2/circle/tar.gz/refs/heads/master \
        circle-master 569e5bf8...8723 patches/circle-8bitdo-xbox.patch
 atari800 https://codeload.github.com/atari800/atari800/tar.gz/refs/tags/ATARI800_7_3_1 \
        atari800-ATARI800_7_3_1 23a7884a...104c1a3 \
-       patches/atari800-statesav-size.patch
+       patches/atari800-statesav-size.patch,patches/atari800-monitor-core.patch
 ```
 
 The Circle patch carries three changes: the 8BitDo Pro 2 Wired for Xbox support —
@@ -251,8 +283,9 @@ reports there — a small `GetLastReport()` accessor used to replay the first
 keyboard report after the raw handler is attached, and FatFs's
 `FF_FS_CRTIME=1` option so the updater can preserve file creation times as well
 as modification times. All of the gamepad changes are limited to those IDs, so a
-genuine Xbox pad is unaffected. The Atari800 patch raises `STATESAV_MAX_SIZE`
-(see [Atari800 integration](atari800-integration.md#the-one-change-to-upstream)).
+genuine Xbox pad is unaffected. The Atari800 patches raise `STATESAV_MAX_SIZE`
+and adds the Monitor's separately compiled debug CPU loop (see
+[Atari800 integration](atari800-integration.md#changes-to-upstream)).
 
 The **SHA-256 is the point of the file**. It is checked after the download: a
 mismatch means the server produced something other than the revision that was

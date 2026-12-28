@@ -158,6 +158,7 @@ ROMS_OBJS := $(OBJDIR)/roms/altirraos_xl.o \
 
 # Port sources live under src/port and land in their own object directory.
 PORT_OBJS := $(OBJDIR)/port/platform.o \
+	     $(OBJDIR)/port/debugger.o \
 	     $(OBJDIR)/port/sound_bridge.o \
 	     $(OBJDIR)/port/ui_stub.o \
 	     $(OBJDIR)/port/vfs.o
@@ -209,6 +210,7 @@ all: $(LIBDIR)/libatari800.a
 # STATESAV_MAX_SIZE changes; otherwise the state writer and its caller can
 # disagree about the snapshot capacity.
 $(OBJS): Makefile.core
+$(OBJDIR)/cpu.o: $(SRC)/cpu_go_debug.inc
 
 # Rules for the plain core sources (they live directly in $(SRC)).
 $(OBJDIR)/%.o: %.c

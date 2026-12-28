@@ -198,6 +198,14 @@ private:
 	void ResumeEmulation (void);
 
 	/*
+	 * The debugger calls this from an instruction boundary inside the CPU
+	 * loop.  It runs the OSD Monitor as a nested UI loop until the user
+	 * resumes or leaves the debug session.
+	 */
+	static void DebugTrap (void *pContext, int reason, unsigned address);
+	void EnterDebugMonitor (int reason, unsigned address);
+
+	/*
 	 * Reports a failed start-up on screen and holds it there.
 	 *
 	 * Anything that stops the emulator before it can run must go through this,
@@ -338,6 +346,7 @@ private:
 	boolean			m_bCrashHandled;
 	boolean			m_bCrashHalt;
 	boolean			m_bEmulationPaused;
+	boolean			m_bOpenOsdAfterTrap;
 	char			m_LastFrameError[96];
 
 	/*

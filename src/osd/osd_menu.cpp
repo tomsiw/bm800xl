@@ -18,6 +18,7 @@
 #include "bootlog.h"
 #include "input/usb_keymap.h"
 #include "input/usb_keymap_file.h"
+#include "monitor/monitor.h"
 #include "port/vfs.h"
 
 #include <stdio.h>
@@ -97,7 +98,7 @@ static const unsigned DiskItemCount		= SETTINGS_MAX_DRIVES * 2 + 1;	// insert, e
 static const unsigned CartridgeItemCount	= 2;	// insert, eject
 static const unsigned CassetteItemCount		= 3;	// insert, rewind, eject
 static const unsigned JoystickItemCount		= 2;	// interface, swap ports
-static const unsigned MachineItemCount		= 3;	// machine, RAM, restore defaults
+static const unsigned MachineItemCount		= 4;	// machine, RAM, monitor, restore defaults
 /* Snapshot names: characters taken from each media name, and the whole media part. */
 static const unsigned MAX_SNAPSHOT_NAME_PART	= 8;
 static const unsigned MAX_SNAPSHOT_MEDIA	= 24;
@@ -275,6 +276,8 @@ CAtariMenu::CAtariMenu (void)
 	m_pHost (0),
 	m_pSettings (0),
 	m_bOpen (FALSE),
+	m_bTrapUI (FALSE),
+	m_bSuppressOsdLog (FALSE),
 	m_bTransparentBackgroundPrepared (FALSE),
 	m_nActiveOsdTheme (AtariOsdThemeBlue),
 	m_nRandomState (0),
@@ -332,6 +335,7 @@ CAtariMenu::CAtariMenu (void)
 	m_nLogLeft (0),
 	m_nLogMaxLength (0),
 	m_bLogTruncated (FALSE),
+	m_pMonitor (0),
 	m_Layout ({ { 40, 30, InitialOsdWidth, InitialOsdHeight },
 		    16, 26, 40, 34, 16, 16 }),
 	m_nLabelColumn (450),
@@ -355,6 +359,8 @@ CAtariMenu::~CAtariMenu (void)
 {
 	free (m_pBrowserView);
 	CloseRuntimeLog ();
+	delete m_pMonitor;
+	m_pMonitor = 0;
 }
 
 void CAtariMenu::Initialize (CAtariVideoOut *pVideo, CAtariStorage *pStorage,
@@ -489,6 +495,19 @@ void CAtariMenu::Toggle (void)
 			return;
 		}
 
+		/*
+		 * F12 closes the OSD while the Monitor screen is open, which also
+		 * leaves the Monitor.  A G/I exit is handled below and suppresses
+		 * its OSD close because it is reported as a Monitor continue.
+		 */
+		if (   !m_bSuppressOsdLog
+		    && m_Screen == ScreenMonitor
+		    && !m_bTrapUI
+		    && m_pMonitor != 0)
+		{
+			CBootLog::Get ()->RecordRuntime ("Monitor: closed");
+		}
+
 		ExitMenu (ExitClose);
 		return;
 	}
@@ -520,10 +539,15 @@ void CAtariMenu::Toggle (void)
 	/*
 	 * The OSD's presence changes how the frame is paced -- while it is open the
 	 * picture is redrawn on a reduced cadence, and with STATIC_OSD it is not
-	 * redrawn at all -- so the log says when it opened.  Closing is logged in
-	 * Close(), which every route out of the menu goes through.
+	 * redrawn at all -- so the log says when it opened.  The trap Monitor uses
+	 * the same surface but is not an OSD session; its caller suppresses this
+	 * line.  Closing is logged in Close(), which every route out of the menu
+	 * goes through.
 	 */
-	CBootLog::Get ()->RecordRuntime ("OSD: opened");
+	if (!m_bSuppressOsdLog)
+	{
+		CBootLog::Get ()->RecordRuntime ("OSD: opened");
+	}
 }
 
 void CAtariMenu::ExitMenu (TMenuExit Action)
@@ -617,6 +641,7 @@ void CAtariMenu::Close (void)
 	}
 
 	m_bOpen = FALSE;
+	m_bTrapUI = FALSE;
 #if RASPPI == 5
 	m_bDrawnValid = FALSE;
 	m_bSelectionMoved = FALSE;
@@ -634,6 +659,10 @@ void CAtariMenu::Close (void)
 	CloseRuntimeLog ();
 	ClearPendingErase (FALSE);
 	m_FileManager.Close ();
+	if (m_pMonitor != 0)
+	{
+		m_pMonitor->Close ();
+	}
 	CloseCassetteRewind ();
 
 	if (m_pHost != 0)
@@ -661,10 +690,13 @@ void CAtariMenu::Close (void)
 	 * Logged here rather than in each exit: F12, Escape, Close menu, the three
 	 * reset items and the fallback key path all end up in this one function, so
 	 * this is the only place that can say the OSD closed whichever way it was
-	 * left.  Nothing calls Close() during start-up, so a closed line always has
-	 * its opened line before it.
+	 * left.  Trap Monitor transitions and leaving the Monitor to run a program
+	 * suppress the line: they are reported as Monitor events instead.
 	 */
-	CBootLog::Get ()->RecordRuntime ("OSD: closed");
+	if (bWasOpen && !m_bSuppressOsdLog)
+	{
+		CBootLog::Get ()->RecordRuntime ("OSD: closed");
+	}
 }
 
 void CAtariMenu::SwitchScreen (TMenuScreen Screen)
@@ -684,6 +716,12 @@ void CAtariMenu::SwitchScreen (TMenuScreen Screen)
 		CloseCassetteRewind ();
 	}
 
+	if (m_Screen == ScreenMonitor && Screen != ScreenMonitor
+	    && m_pMonitor != 0)
+	{
+		m_pMonitor->Close ();
+	}
+
 	/*
 	 * Printable-key input belongs to the two screens that use it: the main
 	 * menu for shortcuts, and the browser for filtering.  This is driven by
@@ -694,7 +732,8 @@ void CAtariMenu::SwitchScreen (TMenuScreen Screen)
 		m_pHost->SetTextInputActive (Screen == ScreenMain
 					  || Screen == ScreenBrowse
 					  || Screen == ScreenFileManager
-					  || Screen == ScreenKeyBindings);
+					  || Screen == ScreenKeyBindings
+					  || Screen == ScreenMonitor);
 	}
 
 	if (m_Screen == ScreenKeyBindings && Screen != ScreenKeyBindings)
@@ -709,6 +748,10 @@ void CAtariMenu::SwitchScreen (TMenuScreen Screen)
 	if (Screen == ScreenFileManager)
 	{
 		m_FileManager.Open ();
+	}
+	if (Screen == ScreenMonitor && m_pMonitor != 0)
+	{
+		m_pMonitor->Open ();
 	}
 }
 
@@ -817,7 +860,8 @@ boolean CAtariMenu::HasBackItem (void) const
 	return m_Screen != ScreenMain && m_Screen != ScreenBrowse
 	    && m_Screen != ScreenRuntimeLog
 	    && m_Screen != ScreenFileManager
-	    && m_Screen != ScreenKeyBindings;
+	    && m_Screen != ScreenKeyBindings
+	    && m_Screen != ScreenMonitor;
 }
 
 boolean CAtariMenu::IsItemSelected (unsigned nIndex) const
@@ -984,7 +1028,8 @@ const char *CAtariMenu::GetItemLabel (unsigned nIndex) const
 		{
 		case 0: return "Machine";
 		case 1: return "Memory";
-		case 2: return "Restore defaults";
+		case 2: return "Monitor";
+		case 3: return "Restore defaults";
 		}
 		break;
 
@@ -1340,7 +1385,8 @@ const char *CAtariMenu::GetItemValue (unsigned nIndex) const
 		{
 		case 0: return MachineName (S.nMachine);
 		case 1: return RamName (S.nRamKB);
-		case 2: return "press to reset";
+		case 2: return "press to open";
+		case 3: return "press to reset";
 		}
 		break;
 
@@ -2512,6 +2558,14 @@ void CAtariMenu::ActivateSelection (void)
 
 	case ScreenMachine:
 		if (m_nSelected == 2)
+		{
+			OpenMonitor ();
+			if (m_Screen == ScreenMonitor)
+			{
+				CBootLog::Get ()->RecordRuntime ("Monitor: opened");
+			}
+		}
+		else if (m_nSelected == 3)
 		{
 			// "Restore defaults" only resets the machine settings, not the
 			// user's mounted media, which they would not expect to lose.
@@ -4709,6 +4763,41 @@ boolean CAtariMenu::HandleKeyEvent (int nKey, boolean bPressed, boolean bShift,
 		return FALSE;
 	}
 
+	if (m_Screen == ScreenMonitor)
+	{
+		if (m_pMonitor != 0)
+		{
+			boolean bTrap = m_pMonitor->IsTrapSession ();
+			m_pMonitor->HandleKeyEvent (nKey, bPressed, bShift,
+						    bControl, c);
+
+			/*
+			 * A trap Monitor is driven by the kernel's nested UI loop,
+			 * which owns the transition back to execution.  Only a
+			 * Monitor opened from the OSD closes the OSD here.
+			 */
+			if (bTrap)
+			{
+				return TRUE;
+			}
+
+			if (m_pMonitor->ConsumeGoRequest ())
+			{
+				boolean bSuppressOsdLog = m_bSuppressOsdLog;
+				m_bSuppressOsdLog = TRUE;
+				ExitMenu (ExitClose);
+				m_bSuppressOsdLog = bSuppressOsdLog;
+				return TRUE;
+			}
+			if (m_pMonitor->ConsumeQuitRequest ())
+			{
+				ReturnToParentOrOpen (ScreenMachine);
+				return TRUE;
+			}
+		}
+		return TRUE;
+	}
+
 	if (m_Screen == ScreenFileManager)
 	{
 		boolean bHandled = m_FileManager.HandleKeyEvent (
@@ -4912,6 +5001,13 @@ boolean CAtariMenu::Tick (void)
 			NoteActivity ();
 		}
 	}
+	else if (m_Screen == ScreenMonitor)
+	{
+		if (m_pMonitor != 0)
+		{
+			bChanged = m_pMonitor->Tick ();
+		}
+	}
 	else if (m_nRepeatKey != ATARI_KEY_NONE
 		 && (int) (nNow - m_nRepeatAtTicks) >= 0)
 	{
@@ -4934,7 +5030,7 @@ boolean CAtariMenu::Tick (void)
 	 * An editor session may contain unsaved text.  It is deliberately not
 	 * closed by the idle timer; Escape/F12 own the save-or-discard decision.
 	 */
-	if (m_Screen == ScreenKeyBindings)
+	if (m_Screen == ScreenKeyBindings || m_Screen == ScreenMonitor)
 	{
 		return bChanged;
 	}
@@ -4960,6 +5056,11 @@ boolean CAtariMenu::HandleKey (int nKey, boolean bShift, boolean bControl)
 	if (!m_bOpen)
 	{
 		return FALSE;
+	}
+
+	if (m_Screen == ScreenMonitor)
+	{
+		return TRUE;
 	}
 
 	if (m_Screen == ScreenFileManager)
@@ -5555,6 +5656,109 @@ void CAtariMenu::DrawKeyEditor (void)
 	DrawFooter ("Arrows move  Shift+Up/Down page  Esc done");
 }
 
+void CAtariMenu::OpenMonitor (void)
+{
+	if (m_pMonitor == 0)
+	{
+		m_pMonitor = new CMonitor;
+		if (m_pMonitor == 0)
+		{
+			snprintf (m_Message, sizeof m_Message,
+				  "Monitor: out of memory");
+			m_nMessageFrames = MESSAGE_FRAMES;
+			return;
+		}
+		m_pMonitor->Initialize (m_pVideo, m_pStorage);
+	}
+
+	OpenScreen (ScreenMonitor);
+}
+
+void CAtariMenu::DrawMonitor (void)
+{
+	DrawHeader ("6502 Monitor");
+
+	if (m_pMonitor == 0 || m_pVideo == 0)
+	{
+		return;
+	}
+
+	TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
+	unsigned nTop = m_Layout.Viewport.Y + m_nItemTop;
+	unsigned nBottom = m_Layout.Viewport.Y + m_Layout.Viewport.Height
+			 - m_nStatusOffset;
+
+	m_pMonitor->Draw (m_Layout, nTop, nBottom, ATARI_COLOR_WHITE,
+			  ATARI_COLOR_GREY, Theme.Light);
+	DrawFooter (m_pMonitor->GetFooterHint ());
+}
+
+void CAtariMenu::OpenTrapMonitor (const char *pReason, int nReason)
+{
+	if (!m_bOpen)
+	{
+		boolean bSuppressOsdLog = m_bSuppressOsdLog;
+		m_bSuppressOsdLog = TRUE;
+		Toggle ();
+		m_bSuppressOsdLog = bSuppressOsdLog;
+	}
+	if (!m_bOpen)
+	{
+		return;
+	}
+
+	if (m_pMonitor == 0)
+	{
+		OpenMonitor ();
+	}
+	else if (m_Screen != ScreenMonitor)
+	{
+		OpenScreen (ScreenMonitor);
+	}
+
+	m_bTrapUI = TRUE;
+	if (m_pMonitor != 0)
+	{
+		m_pMonitor->NotifyTrap (pReason, nReason);
+	}
+}
+
+void CAtariMenu::CloseTrapMonitor (void)
+{
+	m_bTrapUI = FALSE;
+	if (m_bOpen)
+	{
+		boolean bSuppressOsdLog = m_bSuppressOsdLog;
+		m_bSuppressOsdLog = TRUE;
+		Close ();
+		m_bSuppressOsdLog = bSuppressOsdLog;
+	}
+}
+
+boolean CAtariMenu::IsMonitorTrapSession (void) const
+{
+	return m_Screen == ScreenMonitor && m_pMonitor != 0
+	    && m_pMonitor->IsTrapSession ();
+}
+
+boolean CAtariMenu::ConsumeMonitorGo (void)
+{
+	return m_pMonitor != 0 && m_pMonitor->ConsumeGoRequest ();
+}
+
+boolean CAtariMenu::ConsumeMonitorQuit (void)
+{
+	return m_pMonitor != 0 && m_pMonitor->ConsumeQuitRequest ();
+}
+
+void CAtariMenu::RequestTrapQuit (void)
+{
+	if (m_pMonitor != 0)
+	{
+		m_pMonitor->RequestQuit ();
+	}
+}
+
 void CAtariMenu::DrawKeyEditorPrompt (void)
 {
 	if (!m_bKeyEditorPrompt || m_pVideo == 0)
@@ -5812,7 +6016,7 @@ void CAtariMenu::Draw (void)
 	 * one: the panel gets an opaque background instead, which is also cheaper --
 	 * a write, rather than a read-modify-write over 0.9 MB.
 	 */
-	if (m_pSettings->bStaticOSD)
+	if (m_pSettings->bStaticOSD || m_bTrapUI)
 	{
 		TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
 
@@ -5843,6 +6047,10 @@ void CAtariMenu::Draw (void)
 	else if (m_Screen == ScreenKeyBindings)
 	{
 		DrawKeyEditor ();
+	}
+	else if (m_Screen == ScreenMonitor)
+	{
+		DrawMonitor ();
 	}
 	else
 	{

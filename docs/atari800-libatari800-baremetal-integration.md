@@ -1,7 +1,7 @@
 # Atari800 core → bare-metal ARM (Raspberry Pi) integration report
 
 **Source tree:** `external/atari800` (atari800/atari800 tag `ATARI800_7_3_1`, `AC_INIT(Atari800, 7.3.1)` — `configure.ac:24`)
-**Method:** static read of the sources with `read`/`grep`/`glob`. This project applies one patch to `src/libatari800/libatari800.h` for the save-state buffer size; the analysis below is against the 7.3.1 tree. Nothing was compiled for this analysis. All "computed" numbers below are derived from the code with the cited expressions; they are marked *(computed, not run)*.
+**Method:** static read of the sources with `read`/`grep`/`glob`. This analysis concerns the save-state patch to `src/libatari800/libatari800.h`; the separate Monitor debug-CPU patch does not affect it. The analysis below is against the 7.3.1 tree. Nothing was compiled for this analysis. All "computed" numbers below are derived from the code with the cited expressions; they are marked *(computed, not run)*.
 **Target configuration assumed throughout:** the upstream `--target=libatari800` build semantics (`configure.ac:488-491`, `configure.ac:831-835`, `configure.ac:1017-1024`), i.e. `LIBATARI800` defined, `SOUND` defined, `SOUND_CALLBACK` **not** defined, no `GUI_SDL`/`BASIC`/`USE_CURSES`.
 
 ---

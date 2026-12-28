@@ -35,6 +35,8 @@
 #include "video_out.h"
 #include "osd_chrome.h"
 
+class CMonitor;
+
 // The menu needs to be able to apply the settings it edits, and to ask for a
 // reset.  The kernel implements this; the menu deliberately knows nothing about
 // how the emulator is built.
@@ -178,6 +180,21 @@ public:
 	/// \return Is the File manager screen currently open?
 	boolean IsFileManagerOpen (void) const	{ return m_Screen == ScreenFileManager; }
 
+	/// \return Is the 6502 Monitor screen currently open?
+	boolean IsMonitorOpen (void) const	{ return m_Screen == ScreenMonitor; }
+
+	/*
+	 * Execution-stopped Monitor.  The emulation core calls back into the
+	 * kernel while it is stopped at an instruction boundary; the kernel uses
+	 * these methods to show the same Monitor and to drive its nested UI loop.
+	 */
+	void OpenTrapMonitor (const char *pReason, int nReason = 0);
+	void CloseTrapMonitor (void);
+	boolean IsMonitorTrapSession (void) const;
+	boolean ConsumeMonitorGo (void);
+	boolean ConsumeMonitorQuit (void);
+	void RequestTrapQuit (void);
+
 	/*
 	 * Blend the live-picture background into the next FillScreen() when the
 	 * OSD is transparent.  The menu suppresses its own TintRect() pass after
@@ -284,6 +301,7 @@ private:
 		ScreenRuntimeLog,
 		ScreenFileManager,
 		ScreenKeyBindings,
+		ScreenMonitor,
 	};
 
 	// A file browser that can be entered from any of the file settings.
@@ -517,6 +535,8 @@ private:
 
 	void OpenKeyEditor (void);
 	void DrawKeyEditor (void);
+	void DrawMonitor (void);
+	void OpenMonitor (void);
 	void DrawKeyEditorPrompt (void);
 	void KeyEditorRequestExit (void);
 	boolean HandleKeyEditorEvent (int nKey, boolean bPressed, boolean bShift,
@@ -610,6 +630,8 @@ private:
 	char m_SnapshotPath[SETTINGS_PATH_MAX];
 
 	boolean m_bOpen;
+	boolean m_bTrapUI;
+	boolean m_bSuppressOsdLog;	/* trap Monitor and run transitions are not OSD sessions */
 	boolean m_bTransparentBackgroundPrepared;
 	int m_nActiveOsdTheme;
 	unsigned m_nRandomState;
@@ -715,6 +737,7 @@ private:
 	boolean m_bLogTruncated;
 
 	CFileManager m_FileManager;
+	CMonitor	*m_pMonitor;
 
 	/*
 	 * Vertical layout, derived from the font in Initialize().

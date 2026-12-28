@@ -416,6 +416,7 @@ CAtariKernel::CAtariKernel (void)
 	m_bCrashHandled (FALSE),
 	m_bCrashHalt (FALSE),
 	m_bEmulationPaused (FALSE),
+	m_bOpenOsdAfterTrap (FALSE),
 	m_bKeyboardSeen (FALSE),
 	m_bKeyboardWarned (FALSE),
 	m_nKeyboardFrames (0)
@@ -939,6 +940,8 @@ boolean CAtariKernel::Initialize (void)
 
 	m_pBootLog->Record ("input: keyboard created");
 
+	ATARI_MonitorSetTrapCallback (DebugTrap, this);
+
 	/*
 	 * Cold-boot recovery: Shift+Control restores defaults and reboots before
 	 * any of the old media is mounted or the emulator starts.  This is a
@@ -1218,6 +1221,153 @@ void CAtariKernel::ResumeEmulation (void)
 	ATARI_ResetFramePacing ();
 	ATARI_AudioReset ();
 	m_bEmulationPaused = FALSE;
+}
+
+void CAtariKernel::DebugTrap (void *pContext, int reason, unsigned address)
+{
+	static_cast<CAtariKernel *> (pContext)->EnterDebugMonitor (reason, address);
+}
+
+/*
+ * Runs the Monitor as a nested UI loop while the emulation core is stopped at
+ * an instruction boundary.  The frame is already partly emulated, so the
+ * normal frame loop cannot be re-entered here: the CPU is waiting in the
+ * debugger callback and this loop services the OSD until the command that
+ * resumes execution has been entered.
+ */
+void CAtariKernel::EnterDebugMonitor (int reason, unsigned address)
+{
+	char Reason[64];
+	switch (reason)
+	{
+	case ATARI_DEBUG_STOP_BREAKPOINT:
+		snprintf (Reason, sizeof Reason, "breakpoint at %04X",
+			  address & 0xffff);
+		break;
+	case ATARI_DEBUG_STOP_STEP:
+		snprintf (Reason, sizeof Reason, "single step complete at %04X",
+			  address & 0xffff);
+		break;
+	case ATARI_DEBUG_STOP_BRK:
+		snprintf (Reason, sizeof Reason, "BRK at %04X", address & 0xffff);
+		break;
+	case ATARI_DEBUG_STOP_FAULT:
+		snprintf (Reason, sizeof Reason, "CPU fault at %04X",
+			  address & 0xffff);
+		break;
+	default:
+		snprintf (Reason, sizeof Reason, "execution stopped at %04X",
+			  address & 0xffff);
+		break;
+	}
+
+	m_Menu.OpenTrapMonitor (Reason, reason);
+	if (!m_Menu.IsMonitorTrapSession () || m_pKeyboard == 0)
+	{
+		ATARI_MonitorDisarm ();
+		return;
+	}
+
+	PauseEmulation ();
+	if (m_pAudioSink != 0)
+	{
+		ATARI_AudioSinkSetMuted (m_pAudioSink, 1);
+	}
+
+	m_pKeyboard->SetMenuActive (TRUE);
+	m_pKeyboard->SetTextInputActive (TRUE);
+
+#if RASPPI == 5
+	m_Video.SetCompositionMode (TRUE);
+#endif
+	m_Video.CopyFrontToBack ();
+	m_Menu.Draw ();
+	m_Video.Present ();
+
+	boolean bResume = FALSE;
+	boolean bQuit = FALSE;
+
+	for (;;)
+	{
+		m_pKeyboard->Update ();
+		boolean bChanged = FALSE;
+
+		for (int nGuard = 0; nGuard < 16; nGuard++)
+		{
+			TMenuKeyEvent Event;
+			if (!m_pKeyboard->ConsumeMenuKeyEvent (&Event))
+			{
+				break;
+			}
+			m_Menu.HandleKeyEvent (Event.nKey, Event.bPressed,
+					       Event.bShift, Event.bControl,
+					       Event.c);
+			if (Event.bPressed)
+			{
+				m_Menu.NoteActivity ();
+				bChanged = TRUE;
+			}
+		}
+
+		if (m_pKeyboard->ConsumeMenuRequest ())
+		{
+			m_Menu.RequestTrapQuit ();
+			bChanged = TRUE;
+		}
+
+		if (m_Menu.Tick ())
+		{
+			bChanged = TRUE;
+		}
+
+		if (m_Menu.ConsumeMonitorGo ())
+		{
+			bResume = TRUE;
+			break;
+		}
+		if (m_Menu.ConsumeMonitorQuit ())
+		{
+			bQuit = TRUE;
+			break;
+		}
+
+		if (bChanged)
+		{
+			m_Menu.Draw ();
+			m_Video.Present ();
+		}
+
+		/* A short yield lets the USB interrupt task fill the key queue. */
+		CTimer::Get ()->MsDelay (2);
+	}
+
+	m_Menu.CloseTrapMonitor ();
+	m_pKeyboard->SetMenuActive (FALSE);
+	m_pKeyboard->SetTextInputActive (FALSE);
+#if RASPPI == 5
+	m_Video.SetCompositionMode (FALSE);
+#endif
+	if (m_pAudioSink != 0)
+	{
+		ATARI_AudioSinkSetMuted (m_pAudioSink, 0);
+	}
+
+	/*
+	 * Drain any releases left over from typing the command that resumed the
+	 * machine, then restore emulated time.  This is the same reset a normal
+	 * OSD pause performs.
+	 */
+	ResumeEmulation ();
+
+	(void) bResume;
+	if (bQuit)
+	{
+		/*
+		 * The current frame is allowed to finish with debugging disarmed.
+		 * RunFrame() opens the ordinary OSD at its first frame boundary.
+		 */
+		m_bOpenOsdAfterTrap = TRUE;
+	}
 }
 
 /*
@@ -1814,7 +1964,8 @@ void CAtariKernel::RunFrame (void)
 	 */
 	boolean bPaused = m_Menu.IsOpen ()
 			  && (m_Settings.bPauseOnOSD
-			      || m_Menu.IsFileManagerOpen ());
+			      || m_Menu.IsFileManagerOpen ()
+			      || m_Menu.IsMonitorOpen ());
 
 	if (bPaused != m_bEmulationPaused)
 	{
@@ -2000,6 +2151,20 @@ void CAtariKernel::RunFrame (void)
 
 				return;
 			}
+		}
+	}
+
+	/*
+	 * The user left an execution-stopped Monitor with Q.  Finish the frame
+	 * with debugging disarmed, then put the normal menu back at this, the
+	 * first frame boundary, exactly as the Monitor promised.
+	 */
+	if (m_bOpenOsdAfterTrap)
+	{
+		m_bOpenOsdAfterTrap = FALSE;
+		if (!m_Menu.IsOpen ())
+		{
+			m_Menu.Toggle ();
 		}
 	}
 

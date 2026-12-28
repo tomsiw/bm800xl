@@ -127,8 +127,7 @@ typedef struct {
  * many bytes have been produced without reporting an error, so a snapshot of a
  * 128/192/320 kB machine is silently truncated.
  *
- * The wrapper is the only change this project makes to the Atari800 sources:
- * it lets the required capacity be selected from the build system
+ * The wrapper lets the required capacity be selected from the build system
  * (Makefile.core passes STATESAV_MAX_SIZE) while leaving upstream's value as
  * the default for every other user of this file.
  */

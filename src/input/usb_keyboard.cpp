@@ -100,12 +100,14 @@ static int NumpadCursorForUsage (unsigned nUsage)
  * Printable character for a HID usage, or 0 when the key is not text.
  * This is the US layout, matching the names in usbkeys.cfg.
  */
-static char TextCharForUsage (unsigned nUsage, boolean bShift)
+static char TextCharForUsage (unsigned nUsage, boolean bShift,
+			      boolean bCapsLock)
 {
 	if (nUsage >= 0x04 && nUsage <= 0x1d)		/* A..Z */
 	{
 		char c = (char) ('a' + (nUsage - 0x04));
-		return bShift ? (char) (c - 'a' + 'A') : c;
+		boolean bUpper = bShift != bCapsLock;
+		return bUpper ? (char) (c - 'a' + 'A') : c;
 	}
 
 	if (nUsage >= 0x1e && nUsage <= 0x26)		/* 1..9 */
@@ -190,6 +192,13 @@ boolean CUSBAtariKeyboard::s_bNumpadAsCursor = FALSE;
 boolean CUSBAtariKeyboard::s_bMenuActive = FALSE;
 
 boolean CUSBAtariKeyboard::s_bTextInputActive = FALSE;
+
+/*
+ * Caps Lock for OSD text entry.  The Atari has no Caps Lock modifier: its Caps
+ * key is the Inverse key.  That meaning is preserved when the OSD is closed;
+ * while a text field is active the PC convention is useful.
+ */
+static boolean s_bTextCapsLock = FALSE;
 
 /*
  * TRUE after the menu has taken the current Reset shortcut for its Warm reset
@@ -944,6 +953,11 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 	boolean bCtrlDown = ((ucModifiers & (LCTRL | RCTRL)) != 0) ? TRUE : FALSE;
 	boolean bAltDown = ((ucModifiers & (ALT | ALTGR)) != 0) ? TRUE : FALSE;
 
+	if (s_bTextInputActive && Newly.IsSet (0x39))		/* Caps Lock */
+	{
+		s_bTextCapsLock = !s_bTextCapsLock;
+	}
+
 	rReport.bShift = bShiftDown;
 	rReport.bControl = bCtrlDown;
 	rReport.bAlt = bAltDown;
@@ -987,7 +1001,8 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 		 */
 		if (s_bTextInputActive && !bCtrlDown)
 		{
-			char c = TextCharForUsage ((unsigned) nUsage, bShiftDown);
+			char c = TextCharForUsage ((unsigned) nUsage, bShiftDown,
+						   s_bTextCapsLock);
 
 			if (c != 0)
 			{

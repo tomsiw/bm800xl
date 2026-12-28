@@ -48,7 +48,7 @@ machine hangs immediately afterwards or the power is cut. **Read it on a PC**;
 that is the point of it. It is plain text:
 
 ```
-[       0 ms] BM800XL v1.3.4 emulator for Raspberry Pi
+[       0 ms] BM800XL v1.3.16 emulator for Raspberry Pi
 [       0 ms] Build: Feb 14 2026 11:02:31
 [       0 ms] --- stage: power-on (Circle started) ---
 [      12 ms] SD card interface started
@@ -732,8 +732,15 @@ distinguishable from a healthy machine:
 - `boot t=30s` / `boot t=60s` after a cold reset — the same idea for a machine
   that is running but never boots, with `PC`, `DMACTL`, the display list address,
   `PORTB` (the RAM bank the OS has selected) and the error count.
-- `OSD: opened` / `OSD: closed` whenever the menu is toggled, whichever way it was
-  toggled — useful for telling a crash while the menu was up from one after it.
+- `OSD: opened` / `OSD: closed` when the ordinary menu is opened or closed,
+  whichever way it was toggled — useful for telling a crash while the menu was
+  up from one after it.
+- `Monitor: opened` when Monitor is selected from Machine and memory,
+  `Monitor: continue at PC 0x....` when `G` resumes execution, and
+  `Monitor: closed` when `Q`/`Esc` leaves the Monitor or `F12` closes it.
+  These describe deliberate Monitor actions. A step (`I`), an automatic
+  breakpoint return, and the Monitor's internal use of the OSD surface add no
+  `OSD: opened` / `OSD: closed` lines.
 
 Both are deliberately sparse: every line is written and flushed to the card, and
 the machine's frame budget is the thing being measured.
