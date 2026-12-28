@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 25 December 2026, at version **1.3.3** following `211fa0d`.
+**Last updated:** 28 December 2026, at version **1.3.4** following `211fa0d`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -474,6 +474,12 @@ current state:
   cold-boot recovery.
 - **Version 1.3.3 fix**: shortened the USB key-binding editor footer to fit the
   OSD width. It now reads `Arrows move  Shift+Up/Down page  Esc done`.
+- **Version 1.3.4 change**: a `Joy_OnOff` toggle in keyboard-joystick mode now
+  shows `Joystick mode On` or `Joystick mode Off` for one second in a centered
+  dark popup with a yellow border and white text, 100 pixels above the bottom
+  of the framebuffer. The notice reuses the existing keyboard-joystick change
+  notification and 100 Hz timer, adds no buffer, and is suppressed if the OSD
+  opens during its display time.
 
 ---
 

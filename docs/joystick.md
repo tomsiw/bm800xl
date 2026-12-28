@@ -123,7 +123,8 @@ U(F11) = A(Joy_OnOff)
 
 Joystick mode is the default at power-on. The toggle takes effect once all keys
 are released, and it is ignored while the OSD is open. The mode is runtime-only
-and resets at power-on.
+and resets at power-on. For one second after a toggle, a white-on-dark popup
+near the bottom of the display reads `Joystick mode On` or `Joystick mode Off`.
 
 ### Modifier keys as buttons
 

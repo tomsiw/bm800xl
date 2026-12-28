@@ -233,6 +233,7 @@ private:
 	 * QuickSave.sav slot.
 	 */
 	void HandleMetaActions (void);
+	void DrawJoystickModeNotice (void);
 	boolean ResolveQuickSnapshotPath (char *pPath, unsigned nSize);
 	void QuickSave (void);
 	void QuickLoad (void);
@@ -317,6 +318,15 @@ private:
 	 * different frame.  See CopyFrontToBack().
 	 */
 	boolean			m_bStaticOSDWasOpen;
+
+	/*
+	 * Transient feedback for a keyboard-joystick mode switch.  The deadline
+	 * uses Circle's 100 Hz tick counter and is consulted only while the notice
+	 * is active.
+	 */
+	boolean			m_bJoystickNotice;
+	boolean			m_bJoystickModeOn;
+	unsigned		m_nJoystickNoticeUntilTicks;
 
 	/*
 	 * Frame errors are reported once per distinct reason rather than every

@@ -409,6 +409,9 @@ CAtariKernel::CAtariKernel (void)
 	m_bUSBReady (FALSE),
 	m_bFirstFrameDrawn (FALSE),
 	m_bStaticOSDWasOpen (FALSE),
+	m_bJoystickNotice (FALSE),
+	m_bJoystickModeOn (FALSE),
+	m_nJoystickNoticeUntilTicks (0),
 	m_bFrameErrorReported (FALSE),
 	m_bCrashHandled (FALSE),
 	m_bCrashHalt (FALSE),
@@ -1234,6 +1237,7 @@ void CAtariKernel::InitializeJoysticks (void)
 	boolean bKeyboard = m_Settings.nJoystickInterface == AtariJoystickInterfaceKeyboard;
 
 	CKeyboardJoystickMode::SetAvailable (bKeyboard);
+	m_bJoystickNotice = FALSE;
 
 	/* No controllers are handed to the menu until the loop below has built them. */
 	m_MenuJoystick.SetHandles (0, 0, FALSE);
@@ -2116,7 +2120,19 @@ void CAtariKernel::RunFrame (void)
 		 * a machine that is keeping up.  With the menu open the OSD is what has
 		 * to keep up, and STATIC_OSD is the answer there.
 		 */
-		boolean bStaticOSD = bMenuOpen && m_Settings.bStaticOSD;
+		/*
+		 * A keyboard-joystick notice may be baked into the frozen picture.
+		 * Cancel it when the menu opens and repaint the picture once so it
+		 * cannot remain visible behind the OSD with STATIC_OSD enabled.
+		 */
+		boolean bEraseJoystickNotice = bMenuOpen && m_bJoystickNotice;
+		if (bEraseJoystickNotice)
+		{
+			m_bJoystickNotice = FALSE;
+		}
+
+		boolean bStaticOSD = bMenuOpen && m_Settings.bStaticOSD
+				     && !bEraseJoystickNotice;
 		boolean bOverran = ATARI_LastFrameOverran () ? TRUE : FALSE;
 		boolean bSkipped = !bMenuOpen && bOverran;
 
@@ -2159,6 +2175,20 @@ void CAtariKernel::RunFrame (void)
 		else
 		{
 			m_nFillUs = 0;
+		}
+
+		/*
+		 * The keyboard-joystick mode notice belongs to the picture, not the
+		 * OSD.  Draw it after FillScreen and before Present; an inactive
+		 * notice costs only this boolean check.
+		 */
+		if (!bMenuOpen && !bSkipped && m_bJoystickNotice)
+		{
+			unsigned long long nNoticeStart =
+				CTimer::Get ()->GetClockTicks64 ();
+			DrawJoystickModeNotice ();
+			m_nFillUs += (unsigned) (CTimer::Get ()->GetClockTicks64 ()
+						 - nNoticeStart);
 		}
 
 		m_bStaticOSDWasOpen = bStaticOSD;
@@ -3050,7 +3080,62 @@ void CAtariKernel::HandleMetaActions (void)
 	{
 		CBootLog::Get ()->RecordRuntimef ("keyboard joystick: %s",
 						  bJoystickMode ? "on" : "off");
+		m_bJoystickModeOn = bJoystickMode;
+		m_bJoystickNotice = TRUE;
+		m_nJoystickNoticeUntilTicks = CTimer::Get ()->GetTicks () + HZ;
 	}
+}
+
+void CAtariKernel::DrawJoystickModeNotice (void)
+{
+	if (!m_bJoystickNotice)
+	{
+		return;
+	}
+
+	if ((int) (CTimer::Get ()->GetTicks ()
+		   - m_nJoystickNoticeUntilTicks) >= 0)
+	{
+		m_bJoystickNotice = FALSE;
+		return;
+	}
+
+	static const char TextOn[] = "Joystick mode On";
+	static const char TextOff[] = "Joystick mode Off";
+	const char *pText = m_bJoystickModeOn ? TextOn : TextOff;
+
+	unsigned nTextHeight = m_Video.GetTextHeight ();
+	unsigned nTextWidth = m_Video.GetTextWidth (pText);
+	unsigned nWidth = m_Video.GetTextWidth (TextOff) + 8;
+	unsigned nHeight = nTextHeight + 8;
+	unsigned nScreenWidth = m_Video.GetWidth ();
+	unsigned nScreenHeight = m_Video.GetHeight ();
+
+	if (nWidth > nScreenWidth)
+	{
+		nWidth = nScreenWidth;
+	}
+	if (nHeight > nScreenHeight)
+	{
+		nHeight = nScreenHeight;
+	}
+
+	unsigned nX = (nScreenWidth - nWidth) / 2;
+	unsigned nBottom = nScreenHeight > 100 ? nScreenHeight - 100 : 0;
+	unsigned nY = nBottom > nHeight ? nBottom - nHeight : 0;
+	unsigned nTextX = nX + (nWidth > nTextWidth
+			      ? (nWidth - nTextWidth) / 2 : 0);
+	unsigned nTextY = nY + (nHeight > nTextHeight
+			      ? (nHeight - nTextHeight) / 2 : 0);
+
+	m_Video.DrawRectOutline (nX, nY, nWidth, nHeight,
+				 ATARI_COLOR_TITLE);
+	if (nWidth > 2 && nHeight > 2)
+	{
+		m_Video.DrawRect (nX + 1, nY + 1, nWidth - 2, nHeight - 2,
+				  ATARI_COLOR_DARK);
+	}
+	m_Video.DrawText (nTextX, nTextY, ATARI_COLOR_WHITE, pText);
 }
 
 void CAtariKernel::ColdReset (void)
