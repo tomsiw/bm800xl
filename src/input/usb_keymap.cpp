@@ -147,6 +147,9 @@ static const TUsbName s_UsbNames[] =
 	{ "CTRL",	USB_KEYMAP_KEY_CTRL },
 	{ "SHIFT",	USB_KEYMAP_KEY_SHIFT },
 	{ "ALT",	USB_KEYMAP_KEY_ALT },
+	{ "LWIN",	USB_KEYMAP_KEY_LWIN },
+	{ "RWIN",	USB_KEYMAP_KEY_RWIN },
+	{ "WIN",	USB_KEYMAP_KEY_WIN },
 
 	/* The keypad. */
 	{ "NUM_0",	0x62 },
@@ -648,8 +651,57 @@ boolean CUSBKeyMap::ResolveTable (const TMapView &rView,
 				  unsigned nUsage, unsigned nMods,
 				  TUsbKeyResult *pResult)
 {
-	if (pResult == 0 || nUsage > 255 || nMods > 3)
+	if (   pResult == 0 || nUsage > 255
+	    || nMods > (USB_KEYMAP_SHIFT | USB_KEYMAP_CTRL | USB_KEYMAP_WIN))
 	{
+		return FALSE;
+	}
+
+	/*
+	 * Windows combinations are not in the four-entry Shift/Ctrl lookup.
+	 * They are rare, so scanning the small binding table while a Windows key
+	 * is held avoids doubling the lookup tables.  The precedence matches
+	 * BuildLookup: exact binding, plain-key fallback, removed stroke.
+	 */
+	if ((nMods & USB_KEYMAP_WIN) != 0)
+	{
+		if (nMods > (USB_KEYMAP_SHIFT | USB_KEYMAP_CTRL | USB_KEYMAP_WIN))
+		{
+			return FALSE;
+		}
+		for (unsigned i = 0; i < rView.nBindings; i++)
+		{
+			if (   rView.Binding[i].Usage == nUsage
+			    && rView.Binding[i].Mods == nMods)
+			{
+				pResult->Action = rView.Binding[i].Action;
+				pResult->Code = rView.Binding[i].Code;
+				pResult->bExact = TRUE;
+				return TRUE;
+			}
+		}
+		for (unsigned i = 0; i < rView.nBindings; i++)
+		{
+			if (   rView.Binding[i].Usage == nUsage
+			    && rView.Binding[i].Mods == 0)
+			{
+				pResult->Action = rView.Binding[i].Action;
+				pResult->Code = rView.Binding[i].Code;
+				pResult->bExact = FALSE;
+				return TRUE;
+			}
+		}
+		for (unsigned i = 0; i < rView.nRemoved; i++)
+		{
+			if (   rView.Removed[i].Usage == nUsage
+			    && rView.Removed[i].Mods == nMods)
+			{
+				pResult->Action = UsbKeyActionNone;
+				pResult->Code = 0;
+				pResult->bExact = TRUE;
+				return TRUE;
+			}
+		}
 		return FALSE;
 	}
 
@@ -690,9 +742,10 @@ static boolean FormatShortcut (char *pName, unsigned nSize,
 		return FALSE;
 	}
 
-	snprintf (pName, nSize, "%s%s%s",
+	snprintf (pName, nSize, "%s%s%s%s",
 		  (nMods & USB_KEYMAP_SHIFT) != 0 ? "Shift+" : "",
 		  (nMods & USB_KEYMAP_CTRL) != 0 ? "Ctrl+" : "",
+		  (nMods & USB_KEYMAP_WIN) != 0 ? "Win+" : "",
 		  pKey);
 
 	return TRUE;
@@ -1011,6 +1064,17 @@ boolean CUSBKeyMap::ParseLine (TMapBase &rMap, char *pLine, unsigned nLine,
 		{
 			KeyMapError (pError, nLine,
 				     "Alt is not a combination modifier");
+			return FALSE;
+		}
+		else if (EqualsIgnoreCase (pToken, "WIN"))
+		{
+			nBit = USB_KEYMAP_WIN;
+		}
+		else if (   EqualsIgnoreCase (pToken, "LWIN")
+			 || EqualsIgnoreCase (pToken, "RWIN"))
+		{
+			KeyMapError (pError, nLine,
+				     "use Win for a Windows combination modifier");
 			return FALSE;
 		}
 		else

@@ -32,16 +32,21 @@
 /* The modifier bits of a stroke. */
 #define USB_KEYMAP_SHIFT	0x01
 #define USB_KEYMAP_CTRL		0x02
+#define USB_KEYMAP_WIN		0x04
 
 /*
  * Pseudo usage codes for the keys that arrive in the HID modifier byte rather
- * than in the six-key array.  They are above every real HID usage, so they can
- * never collide, and the modifier strokes are resolved through the same table
- * as ordinary keys -- that is what lets U(Shift) = A(A) and A(Shift) work.
+ * than in the six-key array.  They are above every real key-array usage, so
+ * they can never collide, and the modifier strokes are resolved through the
+ * same table as ordinary keys -- that is what lets U(Shift) = A(A) and
+ * A(Shift) work.  WIN means either Windows key; LWIN and RWIN select one.
  */
 #define USB_KEYMAP_KEY_CTRL	0xE0
 #define USB_KEYMAP_KEY_SHIFT	0xE1
 #define USB_KEYMAP_KEY_ALT	0xE2
+#define USB_KEYMAP_KEY_LWIN	0xE3
+#define USB_KEYMAP_KEY_RWIN	0xE4
+#define USB_KEYMAP_KEY_WIN	0xE5
 
 /* What a stroke produces. */
 enum TUsbKeyAction
@@ -142,7 +147,7 @@ public:
 	 * Resolves one stroke.
 	 *
 	 * \param nUsage HID usage code, or one of the USB_KEYMAP_KEY_* pseudo
-	 *		 codes for Shift, Control and Alt.
+	 *		 codes for Shift, Control, Alt and the Windows keys.
 	 * \param nMods  USB_KEYMAP_SHIFT / USB_KEYMAP_CTRL bits held.
 	 * \param pResult Filled in when the answer is TRUE.
 	 * \return TRUE if the map decided this stroke -- including "produces

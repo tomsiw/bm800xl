@@ -726,6 +726,16 @@ boolean CUSBAtariKeyboard::ResolveKey (unsigned nUsage, unsigned nMods,
 	}
 
 	/*
+	 * Windows and the Shift/Ctrl/Alt pseudo-keys are plain strokes, never
+	 * the right-hand side of a Shift or Ctrl combination.  Ignore modifiers
+	 * held beside them, as the modifier loop has always done for Alt.
+	 */
+	if (nUsage >= USB_KEYMAP_KEY_CTRL)
+	{
+		nMods = 0;
+	}
+
+	/*
 	 * The full map is used while joystick mode is active, so Joy1/Joy2
 	 * bindings are visible and the keyboard driver can ignore them.  Outside
 	 * that mode the keyboard-only view omits both joystick and Joy_OnOff
@@ -918,6 +928,27 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 	Now.Clear ();
 	Now.AddReportKeys (RawKeys);
 
+	/*
+	 * The modifier bits.  They are both the state of the Atari's Shift and
+	 * Control lines and the modifier mask of a stroke, which is what lets
+	 * usbkeys.cfg name a combination.
+	 */
+	boolean bShiftDown = ((ucModifiers & (LSHIFT | RSHIFT)) != 0) ? TRUE : FALSE;
+	boolean bCtrlDown = ((ucModifiers & (LCTRL | RCTRL)) != 0) ? TRUE : FALSE;
+	boolean bAltDown = ((ucModifiers & (ALT | ALTGR)) != 0) ? TRUE : FALSE;
+	boolean bLWinDown = (ucModifiers & LWIN) != 0 ? TRUE : FALSE;
+	boolean bRWinDown = (ucModifiers & RWIN) != 0 ? TRUE : FALSE;
+
+	/*
+	 * The Windows keys also live in the modifier byte.  Put their pseudo
+	 * usages into the same down set as ordinary HID keys so the normal
+	 * mapping, edge and action paths handle them exactly like any other
+	 * assignable stroke.
+	 */
+	if (bLWinDown) Now.Set (USB_KEYMAP_KEY_LWIN);
+	if (bRWinDown) Now.Set (USB_KEYMAP_KEY_RWIN);
+	if (bLWinDown || bRWinDown) Now.Set (USB_KEYMAP_KEY_WIN);
+
 	/* Keys that are down now but were not in the previous report. */
 	TBitmap Newly;
 	Newly.Clear ();
@@ -944,15 +975,6 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 	 */
 	rReport.Held = Now;
 
-	/*
-	 * The modifier bits.  They are both the state of the Atari's Shift and
-	 * Control lines and the modifier mask of a stroke, which is what lets
-	 * usbkeys.cfg name a combination.
-	 */
-	boolean bShiftDown = ((ucModifiers & (LSHIFT | RSHIFT)) != 0) ? TRUE : FALSE;
-	boolean bCtrlDown = ((ucModifiers & (LCTRL | RCTRL)) != 0) ? TRUE : FALSE;
-	boolean bAltDown = ((ucModifiers & (ALT | ALTGR)) != 0) ? TRUE : FALSE;
-
 	if (s_bTextInputActive && Newly.IsSet (0x39))		/* Caps Lock */
 	{
 		s_bTextCapsLock = !s_bTextCapsLock;
@@ -963,7 +985,8 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 	rReport.bAlt = bAltDown;
 
 	unsigned nMods = (bShiftDown ? USB_KEYMAP_SHIFT : 0)
-		       | (bCtrlDown ? USB_KEYMAP_CTRL : 0);
+		       | (bCtrlDown ? USB_KEYMAP_CTRL : 0)
+		       | ((bLWinDown || bRWinDown) ? USB_KEYMAP_WIN : 0);
 
 	/*
 	 * F12 is edge triggered.  A keyboard repeats its whole report while a

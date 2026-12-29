@@ -171,10 +171,10 @@ The keypad has its own names; see [the numpad](#the-numpad) below.
 > so on are Shift+digit on a US keyboard and are named by the digit key.
 
 Several keys have no name and therefore no way to be mapped: the `#` key of
-non-US layouts, the keypad `=`, the media keys and the Windows keys. Others have
-a name but no default action — `Home`, `End`, `PageUp`, `PageDown`,
-`PrintScreen`, `Pause`, `Menu`, `ScrollLock`, `Alt`, `F1`–`F4` and `F11` — so
-they do nothing until a line gives them something to do.
+non-US layouts, the keypad `=`, and the media and international keys. Others
+have a name but no default action — `Home`, `End`, `PageUp`, `PageDown`,
+`PrintScreen`, `Pause`, `Menu`, `ScrollLock`, `Alt`, the Windows keys, and
+`F1`–`F4`, `F11` — so they do nothing until a line gives them something to do.
 
 ### The numpad
 
@@ -214,19 +214,22 @@ by default. The `NUM_` form always means the keypad; without it, the main block.
 | `U(Shift)` | Shift, either one |
 | `U(Ctrl)` | Control, either one |
 | `U(Alt)` | Alt, either one |
+| `U(Win)` | Windows key, either one |
+| `U(LWin)` `U(RWin)` | left and right Windows key |
 | `U(PrintScreen)` `U(Pause)` `U(Menu)` | as named |
 
 ### Modifier combinations
 
-A stroke may name **Shift** and **Ctrl** before the key, joined with `+`:
+A stroke may name **Shift**, **Ctrl** and **Win** before the key, joined with `+`:
 
 ```
-U(Shift+A)        U(Ctrl+1)        U(Shift+Ctrl+A)        U(Ctrl+Right)
+U(Shift+A)        U(Ctrl+1)        U(Win+F4)              U(Shift+Ctrl+A)
 ```
 
 - The order does not matter: `U(Ctrl+Shift+A)` is the same stroke.
-- Only Shift and Control may appear here. `Alt`, the GUI keys and the media keys
-  have no Atari lines and are not combination modifiers.
+- Only Shift, Control and Win may appear here. `Alt` is not a combination
+  modifier. `Win` means either Windows key; `LWin` and `RWin` are standalone
+  names only.
 - A `+` is never a key name on its own — the keypad plus is `NUM_PLUS` — so the
   separator is unambiguous: `U(Shift+=)` is Shift and the `=` key, `U(Ctrl+-)`
   is Control and the minus key.
@@ -250,6 +253,12 @@ mean more than an ordinary key: while held they are the Atari Shift and Control
 
 `U(Alt)` is only a key: the Atari has no Alt line, so on its own it does nothing,
 and it is useful only as a spare key to assign a function to.
+
+`U(Win)` is the either-side name for the Windows keys; `U(LWin)` and `U(RWin)`
+select one side. Like Alt these are spare keys: the Atari has no Windows line,
+so on their own they do nothing, and they can be assigned a function. `U(Win)`
+can also be a combination modifier, for example `U(Win+F4)`; `U(LWin)` and
+`U(RWin)` are standalone strokes only.
 
 ---
 
@@ -406,9 +415,9 @@ A keyboard with limited rollover can drop Fire on some three-key combinations;
 that is a keyboard matrix limitation, not a limit in the emulator. See
 [Keyboard rollover and ghosting](joystick.md#keyboard-rollover-and-ghosting).
 
-Shift, Control and Alt can themselves be joystick buttons. They arrive in the
-report's modifier byte rather than in one of its six key slots, and are resolved
-as plain strokes:
+Shift, Control, Alt and the Windows keys can themselves be joystick buttons.
+They arrive in the report's modifier byte rather than in one of its six key
+slots, and are resolved as plain strokes:
 
 ```ini
 U(Shift) = A(Joy2_Fire)
@@ -416,6 +425,8 @@ U(Ctrl)  = A(Joy1_Fire)
 ```
 
 Both left and right Shift, Control and Alt are represented by the single name.
+The Windows keys have the same either-side name, `U(Win)`, with `U(LWin)` and
+`U(RWin)` for the individual keys.
 In joystick mode a modifier bound this way is consumed as joystick input and is
 not also the Atari Shift or Control line; keyboard mode restores its normal
 meaning. It still acts as the modifier of another key's stroke: if
@@ -874,12 +885,13 @@ U(ScrollLock) = A(None)
 ## 12. Limits
 
 - **Read at start-up only.** There is no reload command; restart the Pi.
-- **One function per stroke.** A stroke can mean one thing, and only Shift and
-  Control can be part of it. There is no `U(Alt+A)`.
+- **One function per stroke.** A stroke can mean one thing, and only Shift,
+  Control and Win can be part of it. There is no `U(Alt+A)`. Use `Win` for a
+  Windows combination; `U(LWin+A)` and `U(RWin+A)` are rejected.
 - **F12 belongs to the emulator** and cannot be mapped.
 - **The menu's keys are not affected** while the menu is open.
-- **Keys not listed in section 4 cannot be named.** The media keys, the Windows
-  keys, the keypad `=` and the international keys have no names and no default
-  action.
+- **Keys not listed in section 4 cannot be named.** The media keys, the keypad
+  `=` and the international keys have no names and no default action. The
+  Windows keys have names but no default action.
 - **A letter is a key; everything else is a function.** There is no name for the
   capital `A` on its own, so a letter moves with both its cases.

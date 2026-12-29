@@ -65,6 +65,8 @@ Atari joystick.*
 - *Mode 2:* a real Atari keyboard through the **Pico USB adapter**, selected as
   **ATARI keyboard** under **Other options → Keyboard**, with the adapter
   presenting itself as a standard **ATARI keyboard**
+- USB remapping through `usbkeys.cfg`, including the left, right and either-side
+  Windows keys (`U(LWin)`, `U(RWin)`, `U(Win)`) and `U(Win+...)` combinations
 - Two joystick ports, fed by **two USB gamepads**, by **two real 9-pin joysticks**
   on the GPIO header, or by **keys on the USB keyboard** bound in `usbkeys.cfg` —
   one interface at a time, chosen in the menu, and the two ports can be swapped
@@ -81,8 +83,6 @@ Atari joystick.*
 - **MAC/65-compatible assembler** in the Monitor: a plain-text source editor
   with automatic display line numbers, macros, conditionals and data
   directives; code is assembled directly into emulated memory
-- **Static OSD** on by default (the right setting for a slow board): the menu is
-  drawn over the frame already on screen instead of repainting the picture under it
 - Adaptive fill: if a frame cannot be drawn within its deadline, the picture is
   skipped rather than the emulation, and the skip is reported in the log
 - Machine snapshots: save, save as new, load and erase
@@ -395,9 +395,9 @@ This matters, so it is stated plainly rather than buried.
 The Monitor's assembler/disassembler has been exercised by a host-side test
 harness, and its debugger state transitions have been host-tested. The OSD
 walkthrough has been exercised on hardware; the 1.3.6 layout, command and editor
-fixes from that pass plus the 1.3.7-1.3.17 debugger, logging, help, command
-parsing, listing, deposit, history, assembler-error and machine-label changes
-await a second confirmation.
+fixes from that pass plus the 1.3.7-1.3.19 debugger, logging, help, command
+parsing, listing, deposit, history, assembler-error, machine-label and
+Windows-key changes await a second confirmation.
 
 **Verified on hardware (Raspberry Pi 400, 720p, HDMI):**
 

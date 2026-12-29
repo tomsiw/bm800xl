@@ -189,6 +189,10 @@ void CKeyboardAtariJoystick::ReportListener (void *pContext, unsigned nSlot,
 	{
 		nMods |= USB_KEYMAP_CTRL;
 	}
+	if ((ucModifiers & (LWIN | RWIN)) != 0)
+	{
+		nMods |= USB_KEYMAP_WIN;
+	}
 
 	unsigned nBits = 0;
 
@@ -219,11 +223,11 @@ void CKeyboardAtariJoystick::ReportListener (void *pContext, unsigned nSlot,
 	}
 
 	/*
-	 * A modifier key itself can be a button.  Shift, Control and Alt arrive in
-	 * the report's modifier byte rather than in its six key slots, and the
-	 * loop above therefore never sees them.  A plain binding on one of these
-	 * strokes (U(Shift) = A(Joy2_Fire), for example) is resolved as a stroke of
-	 * its own here.
+	 * A modifier key itself can be a button.  Shift, Control, Alt and the
+	 * Windows keys arrive in the report's modifier byte rather than in its six
+	 * key slots, and the loop above therefore never sees them.  A plain
+	 * binding on one of these strokes (U(Shift) = A(Joy2_Fire), for example) is
+	 * resolved as a stroke of its own here.
 	 */
 	const struct
 	{
@@ -233,7 +237,10 @@ void CKeyboardAtariJoystick::ReportListener (void *pContext, unsigned nSlot,
 	{
 		{ USB_KEYMAP_KEY_SHIFT, (ucModifiers & (LSHIFT | RSHIFT)) != 0 },
 		{ USB_KEYMAP_KEY_CTRL,	(ucModifiers & (LCTRL | RCTRL)) != 0 },
-		{ USB_KEYMAP_KEY_ALT,	(ucModifiers & (ALT | ALTGR)) != 0 }
+		{ USB_KEYMAP_KEY_ALT,	(ucModifiers & (ALT | ALTGR)) != 0 },
+		{ USB_KEYMAP_KEY_LWIN,	(ucModifiers & LWIN) != 0 },
+		{ USB_KEYMAP_KEY_RWIN,	(ucModifiers & RWIN) != 0 },
+		{ USB_KEYMAP_KEY_WIN,	(ucModifiers & (LWIN | RWIN)) != 0 }
 	};
 
 	for (unsigned i = 0; i < sizeof Modifier / sizeof Modifier[0]; i++)

@@ -118,10 +118,12 @@ keys.
 
 ## Keys with no Atari equivalent
 
-These USB keys are ignored, and report as nothing rather than as a wrong key:
-`` ` `` and `~`, F11, Print Screen, Scroll Lock, Pause, Home, Page Up, End,
-Page Down, keypad `=`, the Windows/Apps keys, Power, F13 – F24, and the media
-and international keys.
+These USB keys are ignored by default, and report as nothing rather than as a
+wrong key: `` ` `` and `~`, F11, Print Screen, Scroll Lock, Pause, Home, Page Up,
+End, Page Down, keypad `=`, the Windows/Apps keys, Power, F13 – F24, and the
+media and international keys. The Windows keys and the Applications key
+(`U(Menu)`) can be assigned in `usbkeys.cfg` as `U(Win)`, `U(LWin)`, `U(RWin)`
+and `U(Menu)`.
 
 ## Caps key
 
