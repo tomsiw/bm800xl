@@ -76,6 +76,8 @@ Atari joystick.*
 - **6502 Monitor** under **Machine and memory → Monitor**: registers, memory
   examine/deposit through the Atari's own map, disassembly, breakpoints,
   single-step, direct PC control and 128-command history
+- **Machine-aware OSD brand**: the main header is `BM800XL` for Atari XL and
+  `BM130XE` for Atari XE
 - **MAC/65-compatible assembler** in the Monitor: a plain-text source editor
   with automatic display line numbers, macros, conditionals and data
   directives; code is assembled directly into emulated memory
@@ -393,9 +395,9 @@ This matters, so it is stated plainly rather than buried.
 The Monitor's assembler/disassembler has been exercised by a host-side test
 harness, and its debugger state transitions have been host-tested. The OSD
 walkthrough has been exercised on hardware; the 1.3.6 layout, command and editor
-fixes from that pass plus the 1.3.7-1.3.16 debugger, logging, help, command
-parsing, listing, deposit, history and assembler-error changes await a second
-confirmation.
+fixes from that pass plus the 1.3.7-1.3.17 debugger, logging, help, command
+parsing, listing, deposit, history, assembler-error and machine-label changes
+await a second confirmation.
 
 **Verified on hardware (Raspberry Pi 400, 720p, HDMI):**
 

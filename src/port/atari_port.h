@@ -71,8 +71,7 @@ typedef enum {
  * and the keyboard LEDs of a 1200XL. */
 typedef enum {
 	ATARI_MACHINE_XL = 0,		/* 600XL / 800XL */
-	ATARI_MACHINE_XE,		/* 65XE / 130XE */
-	ATARI_MACHINE_XEGS		/* XE Game System */
+	ATARI_MACHINE_XE		/* 65XE / 130XE */
 } atari_machine_t;
 
 typedef enum {

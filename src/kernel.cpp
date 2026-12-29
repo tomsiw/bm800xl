@@ -569,7 +569,8 @@ boolean CAtariKernel::Initialize (void)
 	 * comes later.  Until then the screen shows whatever the firmware left, which
 	 * is preferable to a text console appearing and being replaced.
 	 */
-	m_pBootLog->Recordf ("%s emulator for Raspberry Pi", ATARI_OSD_TITLE);
+	/* The fixed build identity; the OSD brand follows the selected machine. */
+	m_pBootLog->Recordf ("%s emulator for Raspberry Pi", ATARI_OSD_TITLE_XL);
 	m_pBootLog->Recordf ("Build: %s %s", __DATE__, __TIME__);
 
 	boolean bOK = TRUE;
@@ -2546,7 +2547,6 @@ static const char *MachineName (int nMachine)
 	switch (nMachine)
 	{
 	case ATARI_MACHINE_XE:	return "XE";
-	case ATARI_MACHINE_XEGS:	return "XEGS";
 	default:		return "XL";
 	}
 }

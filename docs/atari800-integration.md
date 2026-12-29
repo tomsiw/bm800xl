@@ -262,7 +262,7 @@ table is the reference for anyone extending the menu.
 
 | Setting | How it is changed | Needs a machine rebuild? |
 |---|---|---|
-| Machine type (XL / XE / XEGS) | `Atari800_SetMachineType()`, then `Atari800_InitialiseMachine()`, then `Atari800_Coldstart()` | yes |
+| Machine type (XL / XE) | `Atari800_SetMachineType()`, then `Atari800_InitialiseMachine()`, then `Atari800_Coldstart()` | yes |
 | RAM size | `MEMORY_ram_size`, then `Atari800_InitialiseMachine()`, then `Atari800_Coldstart()` | yes |
 | PAL / NTSC | `Atari800_SetTVMode()` | no |
 | Artifacting | `ARTIFACT_Set()` | no |

@@ -305,9 +305,20 @@ static void ApplySetting (TAtariSettings *pSettings, const char *pKey, char *pVa
 
 	if (strcmp (pKey, "MACHINE") == 0)
 	{
-		if (ParseInt (pValue, &nValue) && nValue >= 0 && nValue < 3)
+		/*
+		 * Two values remain: XL and XE.  Value 2 was XE GS in older
+		 * settings files; it is retired and interpreted as XE.
+		 */
+		if (ParseInt (pValue, &nValue))
 		{
-			pSettings->nMachine = nValue;
+			if (nValue == 2)
+			{
+				nValue = ATARI_MACHINE_XE;
+			}
+			if (nValue >= ATARI_MACHINE_XL && nValue <= ATARI_MACHINE_XE)
+			{
+				pSettings->nMachine = nValue;
+			}
 		}
 	}
 	else if (strcmp (pKey, "RAM_KB") == 0)

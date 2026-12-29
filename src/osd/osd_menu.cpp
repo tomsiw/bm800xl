@@ -1096,7 +1096,6 @@ const char *CAtariMenu::MachineName (int nMachine)
 	{
 	case ATARI_MACHINE_XL:   return "Atari XL";
 	case ATARI_MACHINE_XE:   return "Atari XE";
-	case ATARI_MACHINE_XEGS: return "Atari XE GS";
 	default:                 return "?";
 	}
 }
@@ -1588,8 +1587,8 @@ void CAtariMenu::AdjustSetting (int nDelta)
 		if (m_nSelected == 0)
 		{
 			int nValue = S.nMachine + nDelta;
-			if (nValue < 0) nValue = 2;
-			if (nValue > 2) nValue = 0;
+			if (nValue < ATARI_MACHINE_XL) nValue = ATARI_MACHINE_XE;
+			if (nValue > ATARI_MACHINE_XE) nValue = ATARI_MACHINE_XL;
 			S.nMachine = nValue;
 		}
 		else if (m_nSelected == 1)
@@ -5510,7 +5509,9 @@ void CAtariMenu::DrawStatusLine (void)
 
 void CAtariMenu::DrawMainScreen (void)
 {
-	DrawHeader (ATARI_OSD_TITLE);
+	DrawHeader (AtariOsdTitleForMachine (m_pSettings != 0
+					    ? m_pSettings->nMachine
+					    : ATARI_MACHINE_XL));
 
 	unsigned nY = m_Layout.Viewport.Y + m_nItemTop;
 	unsigned nCount = GetItemCount ();
@@ -5542,7 +5543,9 @@ void CAtariMenu::DrawMainScreen (void)
 
 void CAtariMenu::DrawKeyEditor (void)
 {
-	DrawHeader (ATARI_OSD_TITLE);
+	DrawHeader (AtariOsdTitleForMachine (m_pSettings != 0
+					    ? m_pSettings->nMachine
+					    : ATARI_MACHINE_XL));
 
 	if (m_pVideo == 0)
 	{
@@ -5994,6 +5997,10 @@ void CAtariMenu::Draw (void)
 	if (m_Screen == ScreenFileManager)
 	{
 		TOsdTheme Theme = ThemeFor (m_nActiveOsdTheme);
+		m_FileManager.SetOsdTitle (
+			AtariOsdTitleForMachine (m_pSettings != 0
+						 ? m_pSettings->nMachine
+						 : ATARI_MACHINE_XL));
 		m_FileManager.SetTheme (Theme);
 		m_FileManager.Draw ();
 #if RASPPI == 5

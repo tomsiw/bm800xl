@@ -991,7 +991,7 @@ static int CoreRamSize(atari_ram_kb_t ram_kb)
 
 static int CoreMachineType(atari_machine_t machine)
 {
-	/* The XL, XE and XEGS are all the same hardware family to the core. */
+	/* The XL and XE are the same hardware family to the core. */
 	(void)machine;
 	return Atari800_MACHINE_XLXE;
 }
@@ -1023,7 +1023,7 @@ static int CoreArtifact(atari_video_standard_t video, atari_artifact_t artifact)
 	}
 }
 
-/* Applies the machine personality that XE/XEGS machines add on top of an XL. */
+/* Applies the machine personality that XE machines add on top of an XL. */
 static void ApplyMachinePersonality(atari_machine_t machine)
 {
 	/*
@@ -1064,10 +1064,6 @@ static void ApplyMachinePersonality(atari_machine_t machine)
 	switch (machine) {
 	case ATARI_MACHINE_XE:
 		Atari800_keyboard_leds = TRUE;
-		break;
-	case ATARI_MACHINE_XEGS:
-		Atari800_keyboard_leds = TRUE;
-		Atari800_builtin_game = TRUE;
 		break;
 	case ATARI_MACHINE_XL:
 	default:

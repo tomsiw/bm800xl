@@ -122,14 +122,15 @@ under the makefile's target name.
 The release version is one line in `src/version.h`:
 
 ```cpp
-#define ATARI_VERSION		"1.3.16"
+#define ATARI_VERSION		"1.3.17"
 ```
 
-It appears in the main OSD header as `BM800XL v1.3.16` and in the first line of
-the boot log. Increment `ATARI_VERSION` for every new kernel image produced,
-so an updated image is identifiable. The OSD adds the `v`. The separate
-updater compatibility code in `src/update/updater.h` is not tied to this
-number.
+It appears in the main OSD header as `BM800XL v1.3.17` for Atari XL or
+`BM130XE v1.3.17` for Atari XE, and as `BM800XL v1.3.17` in the first line of
+the boot log (written before settings are loaded). Increment `ATARI_VERSION`
+for every new kernel image produced, so an updated image is identifiable. The
+OSD adds the `v`. The separate updater compatibility code in
+`src/update/updater.h` is not tied to this number.
 
 ### `build.ps1` options
 

@@ -136,6 +136,7 @@ CFileManager::CFileManager (void)
 :	m_pVideo (0),
 	m_pStorage (0),
 	m_pHost (0),
+	m_pOsdTitle (0),
 	m_bOpen (FALSE),
 	m_Theme ({ ATARI_COLOR_WHITE, ATARI_COLOR_DARK }),
 	m_Layout ({ { 0, 0, 0, 0 }, 16, 20, 34, 28, 20, 16 }),
@@ -250,6 +251,11 @@ void CFileManager::SetViewport (const TOsdRect &Viewport)
 void CFileManager::SetTheme (const TOsdTheme &Theme)
 {
 	m_Theme = Theme;
+}
+
+void CFileManager::SetOsdTitle (const char *pTitle)
+{
+	m_pOsdTitle = pTitle;
 }
 
 void CFileManager::Open (void)
@@ -3764,7 +3770,8 @@ void CFileManager::DrawHeader (void)
 		  m_Layout.Viewport.Width, m_Layout.nHeaderHeight },
 		m_Layout.nHeaderInset, m_Theme.Light, ATARI_COLOR_WHITE
 	};
-	const char *pTitle = ATARI_OSD_TITLE;
+	const char *pTitle = m_pOsdTitle != 0
+			   ? m_pOsdTitle : ATARI_OSD_TITLE_XL;
 	OsdDrawBand (m_pVideo, Band, &pTitle, 1);
 }
 

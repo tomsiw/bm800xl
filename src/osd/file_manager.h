@@ -43,6 +43,7 @@ public:
 			 CFileManagerHost *pHost);
 	void SetViewport (const TOsdRect &Viewport);
 	void SetTheme (const TOsdTheme &Theme);
+	void SetOsdTitle (const char *pTitle);
 
 	void Open (void);
 	void Close (void);
@@ -216,6 +217,7 @@ private:
 	CAtariVideoOut	*m_pVideo;
 	CAtariStorage	*m_pStorage;
 	CFileManagerHost *m_pHost;
+	const char	*m_pOsdTitle;
 
 	boolean		m_bOpen;
 	TPanel		m_Panels[2];

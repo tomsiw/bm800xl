@@ -15,7 +15,7 @@ operation is never interrupted by the automatic close.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.3.16                                              │
+│ BM800XL v1.3.17                                              │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -145,9 +145,10 @@ the two 9-pin ports. Swapping applies at once; changing the interface needs the
 Pi switched off and on, because the controllers are created before the emulator
 starts, and the menu says so when you change it.
 
-**Machine and memory** — The machine type (XL, XE, XE GS), the RAM size,
-the **Monitor**, and a "restore defaults" item that resets the machine
-settings without losing your mounted media.
+**Machine and memory** — The machine type (Atari XL or Atari XE), the RAM
+size, the **Monitor**, and a "restore defaults" item that resets the machine
+settings without losing your mounted media. The main OSD header names the
+selected machine: `BM800XL` for Atari XL and `BM130XE` for Atari XE.
 
 **Monitor** opens the built-in 6502 console and assembler. It pauses the
 machine while open, shows the CPU registers and command console, and provides
@@ -908,7 +909,7 @@ SYSTEM_DIR=SD:/ATARI
 
 | Key | Values |
 |---|---|
-| `MACHINE` | 0 = XL, 1 = XE, 2 = XEGS |
+| `MACHINE` | 0 = XL, 1 = XE. An old value of 2 (XE GS) is loaded as XE. |
 | `RAM_KB` | 64, 128, 192, 320 (RAMBO), 321 (Compy Shop), 576, 1088 |
 | `VIDEO` | 0 = PAL, 1 = NTSC |
 | `ARTIFACT` | 0 = off (default), 1 = NTSC old, 2 = NTSC new, 3 = PAL simple, 4 = PAL accurate |
