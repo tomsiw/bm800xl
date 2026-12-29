@@ -462,20 +462,30 @@ the joystick itself.
 If any other joystick interface is selected, the `Joy1_*` / `Joy2_*` and
 `Joy_OnOff` lines are ignored as if they were not present.
 
-### 5.6 `A(Meta_QuickSave)` and `A(Meta_QuickLoad)`
+### 5.6 Emulator meta actions
 
-Two names are emulator actions rather than Atari functions:
+The `Meta_*` names are emulator actions rather than Atari functions:
 
 | Name | Effect |
 |---|---|
 | `A(Meta_QuickSave)` | save a snapshot to the quick target |
 | `A(Meta_QuickLoad)` | load that snapshot |
+| `A(Meta_VolumeUp)` | raise the sound volume by 5%, up to 100% |
+| `A(Meta_VolumeDown)` | lower the sound volume by 5%, down to 0% |
+| `A(Meta_Monitor)` | open the OSD on the 6502 Monitor |
+| `A(Meta_FileManager)` | open the OSD on the File manager |
+| `A(Meta_ViewLog)` | open the OSD on the Runtime log |
 
 They have **no default key binding**, and F1–F4 are also unassigned by default:
 
 ```ini
 U(F2) = A(Meta_QuickSave)
 U(F3) = A(Meta_QuickLoad)
+U(Win+Up)   = A(Meta_VolumeUp)
+U(Win+Down) = A(Meta_VolumeDown)
+U(Win+M)    = A(Meta_Monitor)
+U(Win+F)    = A(Meta_FileManager)
+U(Win+L)    = A(Meta_ViewLog)
 ```
 
 To use the 1200XL function codes, bind them explicitly:
@@ -495,9 +505,21 @@ The quick target is chosen when the key is pressed:
 So after saving or loading a named snapshot in the OSD, quick save updates that
 snapshot. With no current snapshot, it uses the dedicated quick slot.
 
-The actions work only while the OSD is closed. The file is read at start-up, so
-editing `usbkeys.cfg` requires a restart. A bound meta key types nothing on the
-emulated machine. See [Saving and loading](using.md#snapshots) for the OSD side.
+The volume actions move the same setting as **Sound → Volume**, in 5% steps.
+They update live audio immediately and save the setting; a press at 0% or 100%
+does not rewrite the settings file. The resulting level is shown for about a
+second in the same popup used for Joystick mode, for example `Volume 80%`.
+
+The screen actions open the ordinary OSD directly on that screen, with no
+popup of their own. Escape from a screen opened this way closes both the
+feature and the OSD and returns to emulation; `Q` does the same in the Monitor.
+The same screens opened from the menu keep their usual Escape-to-parent
+behavior.
+
+All of these actions work only while the OSD is closed. The file is read at
+start-up, so editing `usbkeys.cfg` requires a restart. A bound meta key types
+nothing on the emulated machine. See [Saving and loading](using.md#snapshots)
+for the OSD side.
 
 ### 5.7 `A(None)`
 

@@ -184,6 +184,15 @@ public:
 	boolean IsMonitorOpen (void) const	{ return m_Screen == ScreenMonitor; }
 
 	/*
+	 * Open a feature directly from a keyboard meta action.  These open the
+	 * ordinary OSD when it is closed and remember that this session was
+	 * entered by shortcut, so Escape closes the OSD as well as the feature.
+	 */
+	void OpenMonitorFromShortcut (void);
+	void OpenFileManagerFromShortcut (void);
+	void OpenRuntimeLogFromShortcut (void);
+
+	/*
 	 * Execution-stopped Monitor.  The emulation core calls back into the
 	 * kernel while it is stopped at an instruction boundary; the kernel uses
 	 * these methods to show the same Monitor and to drive its nested UI loop.
@@ -632,6 +641,7 @@ private:
 	boolean m_bOpen;
 	boolean m_bTrapUI;
 	boolean m_bSuppressOsdLog;	/* trap Monitor and run transitions are not OSD sessions */
+	boolean m_bShortcutSession;	/* Escape from the target closes the OSD too */
 	boolean m_bTransparentBackgroundPrepared;
 	int m_nActiveOsdTheme;
 	unsigned m_nRandomState;

@@ -66,7 +66,12 @@ enum TAtariMetaAction
 {
 	AtariMetaNone = 0,
 	AtariMetaQuickSave,
-	AtariMetaQuickLoad
+	AtariMetaQuickLoad,
+	AtariMetaVolumeUp,
+	AtariMetaVolumeDown,
+	AtariMetaMonitor,
+	AtariMetaFileManager,
+	AtariMetaViewLog
 };
 
 /*

@@ -295,6 +295,11 @@ static const TFunctionName s_AtariNames[] =
 	 */
 	{ "META_QUICKSAVE", UsbKeyActionQuickSave, 0,		0,    0 },
 	{ "META_QUICKLOAD", UsbKeyActionQuickLoad, 0,		0,    0 },
+	{ "META_VOLUMEUP", UsbKeyActionVolumeUp, 0,		0,    0 },
+	{ "META_VOLUMEDOWN", UsbKeyActionVolumeDown, 0,		0,    0 },
+	{ "META_MONITOR", UsbKeyActionMonitor, 0,		0,    0 },
+	{ "META_FILEMANAGER", UsbKeyActionFileManager, 0,	0,    0 },
+	{ "META_VIEWLOG", UsbKeyActionViewLog, 0,		0,    0 },
 
 	/*
 	 * The joystick actions.

@@ -15,7 +15,7 @@ operation is never interrupted by the automatic close.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.3.19                                              │
+│ BM800XL v1.3.20                                              │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -826,6 +826,24 @@ machine, 710 KB for 576 kB and 1.2 MB for 1088 kB, because the whole of the
 emulated RAM is stored uncompressed. That is
 why the emulator raises the core's snapshot buffer size; see
 [Atari800 integration](atari800-integration.md#changes-to-upstream).
+
+### Volume and screen shortcuts
+
+The other meta actions also have no default bindings; bind them the same way:
+
+```ini
+U(Win+Up)   = A(Meta_VolumeUp)
+U(Win+Down) = A(Meta_VolumeDown)
+U(Win+M)    = A(Meta_Monitor)
+U(Win+F)    = A(Meta_FileManager)
+U(Win+L)    = A(Meta_ViewLog)
+```
+
+The volume keys move the Sound volume in 5% steps and show the new level for
+about a second, including when the volume is already at 0% or 100%. The screen
+keys open the Monitor, File manager or Runtime log directly. Escape (or `Q` in
+the Monitor) from a screen opened that way closes the whole OSD and returns to
+the machine; `F12` does the same.
 
 ---
 

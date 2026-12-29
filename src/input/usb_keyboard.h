@@ -301,9 +301,9 @@ private:
 	static unsigned		s_nMenuTail[USB_KEYBOARD_MAX_DEVICES];
 
 	/*
-	 * Pending meta actions, as a bit mask.  There are only two, and two
-	 * actions pressed in the same report are equivalent to either order, so
-	 * a bit per action is enough.  Protected by s_SpinLock.
+	 * Pending meta actions, as a bit mask.  Each action has its own bit, so
+	 * several pressed in the same report are kept; the kernel consumes them
+	 * in a fixed order.  Protected by s_SpinLock.
 	 */
 	static void QueueMetaAction (TAtariMetaAction Action);
 	static unsigned		s_nMetaPending;

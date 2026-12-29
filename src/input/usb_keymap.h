@@ -76,7 +76,12 @@ enum TUsbKeyAction
 	UsbKeyActionJoyOnOff,
 	/* Emulator actions, not Atari key codes.  See CAtariKeyboard. */
 	UsbKeyActionQuickSave,
-	UsbKeyActionQuickLoad
+	UsbKeyActionQuickLoad,
+	UsbKeyActionVolumeUp,
+	UsbKeyActionVolumeDown,
+	UsbKeyActionMonitor,
+	UsbKeyActionFileManager,
+	UsbKeyActionViewLog
 };
 
 /* One bit per direction, plus fire, and a byte for which port it belongs to. */

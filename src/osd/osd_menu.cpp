@@ -278,6 +278,7 @@ CAtariMenu::CAtariMenu (void)
 	m_bOpen (FALSE),
 	m_bTrapUI (FALSE),
 	m_bSuppressOsdLog (FALSE),
+	m_bShortcutSession (FALSE),
 	m_bTransparentBackgroundPrepared (FALSE),
 	m_nActiveOsdTheme (AtariOsdThemeBlue),
 	m_nRandomState (0),
@@ -513,6 +514,7 @@ void CAtariMenu::Toggle (void)
 	}
 
 	m_bOpen = TRUE;
+	m_bShortcutSession = FALSE;
 	NoteActivity ();
 #if RASPPI == 5
 	m_bDrawnValid = FALSE;
@@ -547,6 +549,61 @@ void CAtariMenu::Toggle (void)
 	if (!m_bSuppressOsdLog)
 	{
 		CBootLog::Get ()->RecordRuntime ("OSD: opened");
+	}
+}
+
+void CAtariMenu::OpenMonitorFromShortcut (void)
+{
+	if (!m_bOpen)
+	{
+		Toggle ();
+	}
+	if (!m_bOpen)
+	{
+		return;
+	}
+
+	OpenMonitor ();
+	if (m_Screen == ScreenMonitor)
+	{
+		m_bShortcutSession = TRUE;
+		CBootLog::Get ()->RecordRuntime ("Monitor: opened");
+	}
+}
+
+void CAtariMenu::OpenFileManagerFromShortcut (void)
+{
+	if (!m_bOpen)
+	{
+		Toggle ();
+	}
+	if (!m_bOpen)
+	{
+		return;
+	}
+
+	OpenScreen (ScreenFileManager);
+	if (m_Screen == ScreenFileManager)
+	{
+		m_bShortcutSession = TRUE;
+	}
+}
+
+void CAtariMenu::OpenRuntimeLogFromShortcut (void)
+{
+	if (!m_bOpen)
+	{
+		Toggle ();
+	}
+	if (!m_bOpen)
+	{
+		return;
+	}
+
+	OpenRuntimeLog ();
+	if (m_Screen == ScreenRuntimeLog)
+	{
+		m_bShortcutSession = TRUE;
 	}
 }
 
@@ -642,6 +699,7 @@ void CAtariMenu::Close (void)
 
 	m_bOpen = FALSE;
 	m_bTrapUI = FALSE;
+	m_bShortcutSession = FALSE;
 #if RASPPI == 5
 	m_bDrawnValid = FALSE;
 	m_bSelectionMoved = FALSE;
@@ -4790,7 +4848,14 @@ boolean CAtariMenu::HandleKeyEvent (int nKey, boolean bPressed, boolean bShift,
 			}
 			if (m_pMonitor->ConsumeQuitRequest ())
 			{
-				ReturnToParentOrOpen (ScreenMachine);
+				if (m_bShortcutSession)
+				{
+					ExitMenu (ExitClose);
+				}
+				else
+				{
+					ReturnToParentOrOpen (ScreenMachine);
+				}
 				return TRUE;
 			}
 		}
@@ -4803,7 +4868,14 @@ boolean CAtariMenu::HandleKeyEvent (int nKey, boolean bPressed, boolean bShift,
 			nKey, bPressed, bShift, bControl, c);
 		if (!m_FileManager.IsOpen ())
 		{
-			ReturnToParentOrOpen (ScreenOther);
+			if (m_bShortcutSession)
+			{
+				ExitMenu (ExitClose);
+			}
+			else
+			{
+				ReturnToParentOrOpen (ScreenOther);
+			}
 		}
 		return bHandled;
 	}
@@ -5068,7 +5140,14 @@ boolean CAtariMenu::HandleKey (int nKey, boolean bShift, boolean bControl)
 			nKey, TRUE, bShift, bControl, 0);
 		if (!m_FileManager.IsOpen ())
 		{
-			ReturnToParentOrOpen (ScreenOther);
+			if (m_bShortcutSession)
+			{
+				ExitMenu (ExitClose);
+			}
+			else
+			{
+				ReturnToParentOrOpen (ScreenOther);
+			}
 		}
 		return bHandled;
 	}
@@ -5116,6 +5195,12 @@ boolean CAtariMenu::HandleKey (int nKey, boolean bShift, boolean bControl)
 
 		case ATARI_KEY_ESCAPE:
 			CloseRuntimeLog ();
+			if (m_bShortcutSession)
+			{
+				m_nRepeatKey = ATARI_KEY_NONE;
+				ExitMenu (ExitClose);
+				return TRUE;
+			}
 			if (!ReturnToParentOrOpen (ScreenOther))
 			{
 				m_nSelected = 9;

@@ -67,6 +67,9 @@ Atari joystick.*
   presenting itself as a standard **ATARI keyboard**
 - USB remapping through `usbkeys.cfg`, including the left, right and either-side
   Windows keys (`U(LWin)`, `U(RWin)`, `U(Win)`) and `U(Win+...)` combinations
+- Emulator meta actions in `usbkeys.cfg`: quick save/load, volume up/down with
+  an on-screen level popup, and direct opening of the Monitor, File Manager
+  and Runtime Log (Escape from a shortcut-opened screen closes the OSD too)
 - Two joystick ports, fed by **two USB gamepads**, by **two real 9-pin joysticks**
   on the GPIO header, or by **keys on the USB keyboard** bound in `usbkeys.cfg` —
   one interface at a time, chosen in the menu, and the two ports can be swapped
@@ -395,9 +398,9 @@ This matters, so it is stated plainly rather than buried.
 The Monitor's assembler/disassembler has been exercised by a host-side test
 harness, and its debugger state transitions have been host-tested. The OSD
 walkthrough has been exercised on hardware; the 1.3.6 layout, command and editor
-fixes from that pass plus the 1.3.7-1.3.19 debugger, logging, help, command
+fixes from that pass plus the 1.3.7-1.3.20 debugger, logging, help, command
 parsing, listing, deposit, history, assembler-error, machine-label and
-Windows-key changes await a second confirmation.
+Windows-key and meta-action changes await a second confirmation.
 
 **Verified on hardware (Raspberry Pi 400, 720p, HDMI):**
 

@@ -236,12 +236,15 @@ private:
 	void RunFrame (void);
 
 	/*
-	 * Executes quick-save/load requests queued by the keyboard.  The target is
+	 * Executes emulator actions queued by the keyboard.  Quick save/load use
 	 * the OSD's current snapshot when it still exists, otherwise the dedicated
-	 * QuickSave.sav slot.
+	 * QuickSave.sav slot.  Screen actions are latched for the next frame
+	 * boundary, where the OSD can be opened with the frame state in step.
 	 */
 	void HandleMetaActions (void);
-	void DrawJoystickModeNotice (void);
+	void ShowNotice (const char *pFormat, ...);
+	void DrawNotice (void);
+	void AdjustVolume (int nDelta);
 	boolean ResolveQuickSnapshotPath (char *pPath, unsigned nSize);
 	void QuickSave (void);
 	void QuickLoad (void);
@@ -328,13 +331,19 @@ private:
 	boolean			m_bStaticOSDWasOpen;
 
 	/*
-	 * Transient feedback for a keyboard-joystick mode switch.  The deadline
-	 * uses Circle's 100 Hz tick counter and is consulted only while the notice
-	 * is active.
+	 * Transient on-screen feedback, used by the Joystick mode and volume
+	 * actions.  The deadline uses Circle's 100 Hz tick counter and is consulted
+	 * only while the notice is active.
 	 */
-	boolean			m_bJoystickNotice;
-	boolean			m_bJoystickModeOn;
-	unsigned		m_nJoystickNoticeUntilTicks;
+	boolean			m_bNotice;
+	unsigned		m_nNoticeUntilTicks;
+	char			m_NoticeText[32];
+
+	/*
+	 * A screen-open request is latched when its meta action is consumed and
+	 * serviced at the next frame boundary.  At most one request is kept.
+	 */
+	TAtariMetaAction	m_nPendingOsdAction;
 
 	/*
 	 * Frame errors are reported once per distinct reason rather than every

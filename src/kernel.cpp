@@ -33,6 +33,7 @@
 #include "version.h"
 
 #include <errno.h>
+#include <stdarg.h>
 
 /*
  * NOTE: routing newlib's reentrant allocator (_malloc_r and friends) directly
@@ -409,9 +410,9 @@ CAtariKernel::CAtariKernel (void)
 	m_bUSBReady (FALSE),
 	m_bFirstFrameDrawn (FALSE),
 	m_bStaticOSDWasOpen (FALSE),
-	m_bJoystickNotice (FALSE),
-	m_bJoystickModeOn (FALSE),
-	m_nJoystickNoticeUntilTicks (0),
+	m_bNotice (FALSE),
+	m_nNoticeUntilTicks (0),
+	m_nPendingOsdAction (AtariMetaNone),
 	m_bFrameErrorReported (FALSE),
 	m_bCrashHandled (FALSE),
 	m_bCrashHalt (FALSE),
@@ -424,6 +425,7 @@ CAtariKernel::CAtariKernel (void)
 	m_SettingsPath[0] = '\0';
 	m_XexPath[0] = '\0';
 	m_LastFrameError[0] = '\0';
+	m_NoticeText[0] = '\0';
 	memset (&m_EmulatorConfig, 0, sizeof m_EmulatorConfig);
 
 	s_pKernelForClock = this;
@@ -1388,7 +1390,7 @@ void CAtariKernel::InitializeJoysticks (void)
 	boolean bKeyboard = m_Settings.nJoystickInterface == AtariJoystickInterfaceKeyboard;
 
 	CKeyboardJoystickMode::SetAvailable (bKeyboard);
-	m_bJoystickNotice = FALSE;
+	m_bNotice = FALSE;
 
 	/* No controllers are handed to the menu until the loop below has built them. */
 	m_MenuJoystick.SetHandles (0, 0, FALSE);
@@ -1894,6 +1896,38 @@ void CAtariKernel::RunFrame (void)
 		bMenuKeyHandled = TRUE;
 	}
 
+	/*
+	 * A shortcut to a screen was queued while the OSD was closed.  Service it
+	 * at this frame boundary, so the pause, keyboard and audio state below all
+	 * see the OSD as open.  The first request wins if two arrived before the
+	 * boundary.
+	 */
+	if (m_nPendingOsdAction != AtariMetaNone)
+	{
+		TAtariMetaAction Action = m_nPendingOsdAction;
+		m_nPendingOsdAction = AtariMetaNone;
+
+		switch (Action)
+		{
+		case AtariMetaMonitor:
+			m_Menu.OpenMonitorFromShortcut ();
+			break;
+
+		case AtariMetaFileManager:
+			m_Menu.OpenFileManagerFromShortcut ();
+			break;
+
+		case AtariMetaViewLog:
+			m_Menu.OpenRuntimeLogFromShortcut ();
+			break;
+
+		default:
+			break;
+		}
+
+		bMenuKeyHandled = TRUE;
+	}
+
 	if (m_Menu.IsOpen () && m_pKeyboard != 0)
 	{
 		// Drain the menu's own key queue.
@@ -2060,9 +2094,10 @@ void CAtariKernel::RunFrame (void)
 	}
 
 	/*
-	 * Quick save/load keys are emulator actions, not Atari keystrokes.  Run them
-	 * at this frame boundary, with the menu closed, so a snapshot never races
-	 * the frame that is being emulated or the OSD's key handling.
+	 * Meta actions are emulator actions, not Atari keystrokes.  Consume them at
+	 * this frame boundary, with the menu closed, so a snapshot or volume change
+	 * never races the frame being emulated.  A screen request is latched here
+	 * and serviced at the next frame boundary.
 	 */
 	if (!bPaused)
 	{
@@ -2291,14 +2326,14 @@ void CAtariKernel::RunFrame (void)
 		 * Cancel it when the menu opens and repaint the picture once so it
 		 * cannot remain visible behind the OSD with STATIC_OSD enabled.
 		 */
-		boolean bEraseJoystickNotice = bMenuOpen && m_bJoystickNotice;
-		if (bEraseJoystickNotice)
+		boolean bEraseNotice = bMenuOpen && m_bNotice;
+		if (bEraseNotice)
 		{
-			m_bJoystickNotice = FALSE;
+			m_bNotice = FALSE;
 		}
 
 		boolean bStaticOSD = bMenuOpen && m_Settings.bStaticOSD
-				     && !bEraseJoystickNotice;
+				     && !bEraseNotice;
 		boolean bOverran = ATARI_LastFrameOverran () ? TRUE : FALSE;
 		boolean bSkipped = !bMenuOpen && bOverran;
 
@@ -2344,15 +2379,15 @@ void CAtariKernel::RunFrame (void)
 		}
 
 		/*
-		 * The keyboard-joystick mode notice belongs to the picture, not the
-		 * OSD.  Draw it after FillScreen and before Present; an inactive
-		 * notice costs only this boolean check.
+		 * The transient notice (Joystick mode, volume) belongs to the picture,
+		 * not the OSD.  Draw it after FillScreen and before Present; an
+		 * inactive notice costs only this boolean check.
 		 */
-		if (!bMenuOpen && !bSkipped && m_bJoystickNotice)
+		if (!bMenuOpen && !bSkipped && m_bNotice)
 		{
 			unsigned long long nNoticeStart =
 				CTimer::Get ()->GetClockTicks64 ();
-			DrawJoystickModeNotice ();
+			DrawNotice ();
 			m_nFillUs += (unsigned) (CTimer::Get ()->GetClockTicks64 ()
 						 - nNoticeStart);
 		}
@@ -3216,7 +3251,7 @@ void CAtariKernel::HandleMetaActions (void)
 		return;
 	}
 
-	for (int nGuard = 0; nGuard < 4; nGuard++)
+	for (int nGuard = 0; nGuard < 8; nGuard++)
 	{
 		TAtariMetaAction Action = AtariMetaNone;
 
@@ -3235,6 +3270,27 @@ void CAtariKernel::HandleMetaActions (void)
 			QuickLoad ();
 			break;
 
+		case AtariMetaVolumeUp:
+			AdjustVolume (5);
+			break;
+
+		case AtariMetaVolumeDown:
+			AdjustVolume (-5);
+			break;
+
+		case AtariMetaMonitor:
+		case AtariMetaFileManager:
+		case AtariMetaViewLog:
+			/*
+			 * The OSD may only be opened at a frame boundary.  Keep the
+			 * first request if more than one arrived in the same frame.
+			 */
+			if (m_nPendingOsdAction == AtariMetaNone)
+			{
+				m_nPendingOsdAction = Action;
+			}
+			break;
+
 		default:
 			break;
 		}
@@ -3245,29 +3301,63 @@ void CAtariKernel::HandleMetaActions (void)
 	{
 		CBootLog::Get ()->RecordRuntimef ("keyboard joystick: %s",
 						  bJoystickMode ? "on" : "off");
-		m_bJoystickModeOn = bJoystickMode;
-		m_bJoystickNotice = TRUE;
-		m_nJoystickNoticeUntilTicks = CTimer::Get ()->GetTicks () + HZ;
+		ShowNotice ("Joystick mode %s", bJoystickMode ? "On" : "Off");
 	}
 }
 
-void CAtariKernel::DrawJoystickModeNotice (void)
+void CAtariKernel::ShowNotice (const char *pFormat, ...)
 {
-	if (!m_bJoystickNotice)
+	va_list Args;
+	va_start (Args, pFormat);
+	vsnprintf (m_NoticeText, sizeof m_NoticeText, pFormat, Args);
+	va_end (Args);
+
+	m_NoticeText[sizeof m_NoticeText - 1] = '\0';
+	m_bNotice = TRUE;
+	m_nNoticeUntilTicks = CTimer::Get ()->GetTicks () + HZ;
+}
+
+void CAtariKernel::AdjustVolume (int nDelta)
+{
+	int nVolume = m_Settings.nSoundVolume + nDelta;
+	if (nVolume < 0)
+	{
+		nVolume = 0;
+	}
+	if (nVolume > 100)
+	{
+		nVolume = 100;
+	}
+
+	if (nVolume != m_Settings.nSoundVolume)
+	{
+		TAtariSettings Updated = m_Settings;
+		Updated.nSoundVolume = nVolume;
+		if (ApplySettings (Updated))
+		{
+			Settings_Save (m_Storage, m_SettingsPath, m_Settings);
+		}
+	}
+
+	ShowNotice ("Volume %d%%", m_Settings.nSoundVolume);
+}
+
+void CAtariKernel::DrawNotice (void)
+{
+	if (!m_bNotice)
 	{
 		return;
 	}
 
 	if ((int) (CTimer::Get ()->GetTicks ()
-		   - m_nJoystickNoticeUntilTicks) >= 0)
+		   - m_nNoticeUntilTicks) >= 0)
 	{
-		m_bJoystickNotice = FALSE;
+		m_bNotice = FALSE;
 		return;
 	}
 
-	static const char TextOn[] = "Joystick mode On";
 	static const char TextOff[] = "Joystick mode Off";
-	const char *pText = m_bJoystickModeOn ? TextOn : TextOff;
+	const char *pText = m_NoticeText;
 
 	unsigned nTextHeight = m_Video.GetTextHeight ();
 	unsigned nTextWidth = m_Video.GetTextWidth (pText);

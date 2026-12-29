@@ -1050,6 +1050,26 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 			{
 				QueueMetaAction (AtariMetaQuickLoad);
 			}
+			else if (Bound.Action == UsbKeyActionVolumeUp)
+			{
+				QueueMetaAction (AtariMetaVolumeUp);
+			}
+			else if (Bound.Action == UsbKeyActionVolumeDown)
+			{
+				QueueMetaAction (AtariMetaVolumeDown);
+			}
+			else if (Bound.Action == UsbKeyActionMonitor)
+			{
+				QueueMetaAction (AtariMetaMonitor);
+			}
+			else if (Bound.Action == UsbKeyActionFileManager)
+			{
+				QueueMetaAction (AtariMetaFileManager);
+			}
+			else if (Bound.Action == UsbKeyActionViewLog)
+			{
+				QueueMetaAction (AtariMetaViewLog);
+			}
 
 			continue;		/* bound: the file decides */
 		}
@@ -1873,6 +1893,26 @@ void CUSBAtariKeyboard::QueueMetaAction (TAtariMetaAction Action)
 		s_nMetaPending |= 0x02;
 		break;
 
+	case AtariMetaVolumeUp:
+		s_nMetaPending |= 0x04;
+		break;
+
+	case AtariMetaVolumeDown:
+		s_nMetaPending |= 0x08;
+		break;
+
+	case AtariMetaMonitor:
+		s_nMetaPending |= 0x10;
+		break;
+
+	case AtariMetaFileManager:
+		s_nMetaPending |= 0x20;
+		break;
+
+	case AtariMetaViewLog:
+		s_nMetaPending |= 0x40;
+		break;
+
 	default:
 		break;
 	}
@@ -1899,6 +1939,36 @@ boolean CUSBAtariKeyboard::ConsumeMetaAction (TAtariMetaAction *pAction)
 	{
 		s_nMetaPending &= ~0x02u;
 		*pAction = AtariMetaQuickLoad;
+		bHaveAction = TRUE;
+	}
+	else if ((s_nMetaPending & 0x04) != 0)
+	{
+		s_nMetaPending &= ~0x04u;
+		*pAction = AtariMetaVolumeUp;
+		bHaveAction = TRUE;
+	}
+	else if ((s_nMetaPending & 0x08) != 0)
+	{
+		s_nMetaPending &= ~0x08u;
+		*pAction = AtariMetaVolumeDown;
+		bHaveAction = TRUE;
+	}
+	else if ((s_nMetaPending & 0x10) != 0)
+	{
+		s_nMetaPending &= ~0x10u;
+		*pAction = AtariMetaMonitor;
+		bHaveAction = TRUE;
+	}
+	else if ((s_nMetaPending & 0x20) != 0)
+	{
+		s_nMetaPending &= ~0x20u;
+		*pAction = AtariMetaFileManager;
+		bHaveAction = TRUE;
+	}
+	else if ((s_nMetaPending & 0x40) != 0)
+	{
+		s_nMetaPending &= ~0x40u;
+		*pAction = AtariMetaViewLog;
 		bHaveAction = TRUE;
 	}
 
