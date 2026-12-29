@@ -23,8 +23,10 @@ hexadecimal. The current address pointer starts at the stopped PC.
   checking, lets the interrupted frame finish, and then reopens the ordinary
   OSD at the first frame boundary.
 
-Breakpoints and source stay in Monitor memory through **G** and through stops.
-They are not stored in `settings.cfg` or on the SD card.
+Breakpoints and the current source buffer stay in Monitor memory through **G**
+and through stops. The source's file name and modified flag also survive the
+round trip, but nothing is written to the SD card until the editor's Save
+command is used. Breakpoints are not stored in `settings.cfg` or on the SD card.
 
 The runtime log records the deliberate lifecycle actions: `Monitor: opened`
 when the Monitor is selected, `Monitor: continue at PC 0x....` when **G**
@@ -107,8 +109,10 @@ no line numbers to type, and the numbers follow insertions and deletions.
 
 The editor uses the arrow keys, Shift+Up/Down to page, Backspace and Delete.
 Space and Backspace repeat while held. Caps Lock toggles letter case while a
-text field is active, and pressing Enter repeats the current line's leading
-indentation on the new line.
+text field is active, and pressing Enter repeats the leading indentation that is
+before the cursor on the new line. Whitespace after the cursor moves with the
+rest of the line and is not duplicated.
+
 **F5** assembles. On success the editor closes and returns to the console; on
 failure it stays open, the cursor moves to the first error line in the main
 source, and the error message appears on the status row below the source. All
@@ -117,11 +121,64 @@ returns without assembling. `ASM [origin]` does the same from the console. The
 origin defaults to the current Monitor pointer; `*=`/`.ORG` in the source
 changes it.
 
-Source is plain ASCII text and stays in emulator memory for the current power
-session. It is not automatically saved to the SD card. `.INCLUDE` reads
-plain-text files from the active user volume (`SD:/USERDATA` by default, or
-`USB:`); `D:filename` is treated as a file on that volume. Included files are
-not tokenized MAC/65 files.
+### Source files
+
+The reserved row below the source is the file status row. Normally it shows the
+current source file relative to the active user directory, or `(unsaved)`; a
+leading `*` means the buffer has been edited since it was loaded or saved.
+Prompts and file-operation results appear in the same row.
+
+| Key | Action |
+|---|---|
+| `Ctrl+L` | Load a source file |
+| `Ctrl+S` | Save the current source; asks for a name if it has none |
+| `Ctrl+Shift+S` | Save As |
+
+The Monitor has one source buffer; loading replaces it. Included files remain
+read-only. There is no file browser in this screen: type a file name or path in
+the prompt. The directory in use is shown beside it. Relative names resolve
+against the directory of the current source file, or the active user directory
+(`SD:/USERDATA` by default, or `USB:`) when no file is associated. Paths
+beginning with `SD:` or `USB:` are absolute; `D:`/`D1:` retain their `.INCLUDE`
+meaning on the active user volume. Directories are not created by the Monitor,
+and extensions are neither required nor appended. A new Save As suggests
+`SOURCE.ASM`; otherwise the current file name is suggested, and the first typed
+character replaces that suggestion.
+
+- **Load** reads the whole file before replacing the buffer. A failed load
+  leaves the current source, path, cursor and modified flag untouched. A
+  successful load sets the file name, moves the cursor to the top, clears the
+  previous assembly diagnostic and clears the modified mark. A final line with
+  no newline is accepted.
+- **Save** on a named source overwrites it directly. If the source has no name,
+  Ctrl+S opens the Save As prompt. Save As confirms before overwriting a
+  different existing file; choosing `N` returns to the name prompt. A failed
+  write leaves the source marked modified, and **F5** never saves automatically.
+- **Unsaved changes:** Ctrl+L first shows `Unsaved changes: S save, D discard,
+  Esc cancel`. `S` saves and then continues to the Load prompt; if the source is
+  unnamed it asks for a name first. `D` proceeds, but the old buffer is only
+  discarded if the replacement actually loads. Esc cancels without changing
+  anything.
+- **Esc** from the editor still returns to the console without saving. The
+  source, its file name and its modified flag remain in memory for the power
+  session, including across `G`, breakpoint stops and reopening the Monitor.
+  They are lost at power-off unless saved.
+
+Source files are plain text. On load, CRLF and lone CR line endings are converted
+to LF, a leading UTF-8 BOM is ignored, and a file containing a NUL byte is
+rejected as binary. Saving writes the editor buffer with LF endings, no BOM and
+no added final newline. Line numbers remain generated and are never stored. The
+main source buffer is limited to 256 KiB; larger files are refused and editing
+stops at the same limit.
+
+The runtime log records successful loads and saves with the resolved path and
+byte count, and records failures. `.INCLUDE` still reads plain-text,
+non-tokenized files. For a relative include it searches the directory of the
+main source file first, then the active user volume (`D:filename` means the
+user volume, and `SD:`/`USB:` paths are absolute). The assembler's include
+callback does not know which included file asked, so a relative include inside
+an included file uses the same base search rather than that included file's
+directory.
 
 The assembler targets the NMOS 6502 and accepts MAC/65 source syntax without
 line numbers. It supports:
@@ -158,7 +215,11 @@ compiled debug CPU loop. When execution debugging is armed, the debugger
 replaces the first instruction of `CPU_GO` with a branch to that loop and
 restores it when disarmed, so ordinary emulation and an ordinary **G** run the
 original loop without an added test. The Monitor's source, symbols, console and
-output lines are heap allocations created only when used. The assembler has no
-BSS buffers, and the debugger's own state occupies 76 bytes of BSS. Command
+output lines are heap allocations created only when used. The source file name,
+file prompt and message state live inside the same heap-allocated Monitor
+object, adding no BSS. Loading uses one temporary heap buffer of at most 256 KiB
+and frees it after a successful swap; saving writes the editor buffer directly
+and checks every write, flush and close. The assembler has no BSS buffers, and
+the debugger's own state occupies 76 bytes of BSS. Command
 history is a 16 KiB heap buffer allocated on the first stored command; it adds
 no BSS.

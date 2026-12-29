@@ -80,6 +80,18 @@ private:
 	static const unsigned OutputLines	= 96;
 	static const unsigned OutputColumns	= 100;
 	static const unsigned MaxDepositBytes	= 6;
+	static const unsigned SourcePathMax	= 256;
+	static const unsigned SourceMaxBytes	= 262144;
+	static const unsigned FileMessageMax	= 127;
+
+	enum TFilePrompt
+	{
+		FilePromptNone = 0,
+		FilePromptLoad,
+		FilePromptSaveAs,
+		FilePromptOverwrite,
+		FilePromptUnsaved
+	};
 
 	CAtariVideoOut	*m_pVideo;
 	TMode		 m_nMode;
@@ -108,6 +120,19 @@ private:
 	unsigned	 m_nLeftColumn;
 	unsigned	 m_nEditorRows;
 	unsigned	 m_nEditorColumns;
+
+	char		 m_SourcePath[SourcePathMax];
+	char		 m_FilePromptText[SourcePathMax];
+	char		 m_FilePath[SourcePathMax];
+	unsigned	 m_nFilePromptLength;
+	unsigned	 m_nFilePromptCursor;
+	unsigned	 m_nFilePromptLeft;
+	boolean		 m_bFilePromptFresh;
+	TFilePrompt	 m_nFilePrompt;
+	boolean		 m_bFileThenLoad;
+	boolean		 m_bSourceDirty;
+	boolean		 m_bFileMessage;
+	char		 m_FileMessage[FileMessageMax + 1];
 
 	boolean		 m_bGoRequest;
 	boolean		 m_bQuitRequest;
@@ -187,6 +212,25 @@ private:
 	unsigned SourceLineCount (void) const;
 	boolean SourceKey (int nKey, boolean bPressed, boolean bShift,
 			   boolean bControl, char c);
+	boolean SourcePromptKey (int nKey, boolean bPressed, boolean bShift,
+				 boolean bControl, char c);
+	void SourceOpenPrompt (TFilePrompt Prompt, const char *pDefault,
+			       boolean bFresh, boolean bThenLoad);
+	void SourceClosePrompt (void);
+	void SourceSetMessage (const char *pFormat, ...);
+	void SourceStartLoad (void);
+	void SourceStartSave (void);
+	void SourceStartSaveAs (boolean bThenLoad);
+	void SourceSubmitPrompt (void);
+	boolean SourceLoadFile (const char *pPath);
+	boolean SourceSaveFile (const char *pPath);
+	void SourceCommitSave (const char *pPath, boolean bThenLoad);
+	void SourceBaseDirectory (char *pDir, unsigned nSize) const;
+	boolean SourceResolvePath (const char *pInput, char *pPath,
+				   unsigned nSize) const;
+	boolean SourceDisplayPath (const char *pPath, char *pOut,
+				   unsigned nSize) const;
+	const char *SourceVolumeProblem (const char *pPath) const;
 	boolean ConsoleKey (int nKey, boolean bPressed, boolean bShift,
 			    boolean bControl, char c);
 	void EditorRepeat (int nKey);
@@ -197,6 +241,9 @@ private:
 	void DrawSource (unsigned nX, unsigned nY, unsigned nColumns,
 			 unsigned nRows, TAtariColor TextColor,
 			 TAtariColor DimColor, TAtariColor CursorBackground);
+	void DrawSourceStatus (unsigned nX, unsigned nY, unsigned nColumns,
+			       TAtariColor TextColor, TAtariColor DimColor,
+			       TAtariColor CursorBackground);
 	void DrawRegisters (unsigned nY, unsigned nColumns, TAtariColor Color);
 	void PrintRegisters (const atari_cpu_state_t *pState);
 	char Atascii (unsigned char c) const;

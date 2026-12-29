@@ -77,6 +77,165 @@ void CopyText (char *pDst, unsigned nSize, const char *pSrc)
 	pDst[n] = '\0';
 }
 
+boolean SameTextIgnoreCase (const char *pA, const char *pB)
+{
+	if (pA == 0 || pB == 0)
+	{
+		return pA == pB;
+	}
+
+	while (*pA != '\0' && *pB != '\0')
+	{
+		if (Upper (*pA++) != Upper (*pB++))
+		{
+			return FALSE;
+		}
+	}
+
+	return *pA == '\0' && *pB == '\0';
+}
+
+/*
+ * Strips the D:/D1: prefix the assembler uses for the active user volume.
+ * Returns the remaining name and reports whether the alias was present.
+ */
+const char *StripUserDrivePrefix (const char *pName, boolean *pbUserVolume)
+{
+	if (pbUserVolume != 0)
+	{
+		*pbUserVolume = FALSE;
+	}
+	if (pName == 0)
+	{
+		return 0;
+	}
+
+	if (   (pName[0] == 'D' || pName[0] == 'd')
+	    && (pName[1] == ':' || pName[1] == '1'))
+	{
+		if (pName[1] == ':' && pName[2] != '\0')
+		{
+			if (pbUserVolume != 0) *pbUserVolume = TRUE;
+			return pName + 2;
+		}
+		if (pName[1] == '1' && pName[2] == ':')
+		{
+			if (pbUserVolume != 0) *pbUserVolume = TRUE;
+			return pName + 3;
+		}
+	}
+
+	return pName;
+}
+
+/*
+ * Resolves NAME against BASE.  An explicit user-volume alias uses USERBASE
+ * instead of BASE; SD:/USB: names are already absolute.  The caller's output
+ * buffer is left empty when the name is empty or does not fit.
+ */
+boolean ResolveUserPath (const char *pName, const char *pBase,
+			 const char *pUserBase, char *pOut, unsigned nSize)
+{
+	if (pOut == 0 || nSize == 0)
+	{
+		return FALSE;
+	}
+	pOut[0] = '\0';
+	if (pName == 0 || pName[0] == '\0')
+	{
+		return FALSE;
+	}
+
+	boolean bUserVolume = FALSE;
+	const char *pRelative = StripUserDrivePrefix (pName, &bUserVolume);
+	if (pRelative == 0 || pRelative[0] == '\0')
+	{
+		return FALSE;
+	}
+
+	const char *pDirectory = bUserVolume ? pUserBase : pBase;
+	if (pDirectory == 0 || pDirectory[0] == '\0')
+	{
+		if (   !StartsWithIgnoreCase (pRelative, "SD:")
+		    && !StartsWithIgnoreCase (pRelative, "USB:"))
+		{
+			return FALSE;
+		}
+		pDirectory = "";
+	}
+
+	CAtariStorage::MakePath (pOut, nSize, pDirectory, pRelative);
+	return pOut[0] != '\0';
+}
+
+/*
+ * Reads a whole file into a heap buffer and NUL-terminates it.
+ * Returns the buffer and its raw length, or NULL on any failure.
+ */
+char *ReadWholeFile (const char *pPath, unsigned nMaxBytes,
+		     unsigned *pLength, unsigned *pCapacity)
+{
+	if (pLength != 0) *pLength = 0;
+	if (pCapacity != 0) *pCapacity = 0;
+	if (pPath == 0 || pPath[0] == '\0')
+	{
+		return 0;
+	}
+
+	long nSize = CAtariStorage::FileSize (pPath);
+	if (nSize < 0 || (unsigned long) nSize > nMaxBytes)
+	{
+		return 0;
+	}
+
+	char *pData = (char *) malloc ((size_t) nSize + 1);
+	if (pData == 0)
+	{
+		return 0;
+	}
+
+	FILE *pFile = ATARI_VFS_Open (pPath, "rb");
+	if (pFile == 0)
+	{
+		free (pData);
+		return 0;
+	}
+
+	size_t nRead = ATARI_VFS_Read (pData, 1, (size_t) nSize, pFile);
+	int nError = ATARI_VFS_Error (pFile);
+	ATARI_VFS_Close (pFile);
+
+	if (nRead != (size_t) nSize || nError != 0)
+	{
+		free (pData);
+		return 0;
+	}
+
+	pData[nSize] = '\0';
+	if (pLength != 0) *pLength = (unsigned) nSize;
+	if (pCapacity != 0) *pCapacity = (unsigned) nSize + 1;
+	return pData;
+}
+
+void DrawTextClip (CAtariVideoOut *pVideo, unsigned nX, unsigned nY,
+		   unsigned nColumns, TAtariColor Color, const char *pText)
+{
+	if (pVideo == 0 || pText == 0)
+	{
+		return;
+	}
+
+	char Visible[512];
+	unsigned n = 0;
+	while (pText[n] != '\0' && n < nColumns && n + 1 < sizeof Visible)
+	{
+		Visible[n] = pText[n];
+		n++;
+	}
+	Visible[n] = '\0';
+	pVideo->DrawText (nX, nY, Color, Visible);
+}
+
 const unsigned SourceInitialCapacity = 4096;
 
 const unsigned char StatusN = 0x80;
@@ -111,6 +270,14 @@ CMonitor::CMonitor (void)
 	m_nLeftColumn (0),
 	m_nEditorRows (0),
 	m_nEditorColumns (0),
+	m_nFilePromptLength (0),
+	m_nFilePromptCursor (0),
+	m_nFilePromptLeft (0),
+	m_bFilePromptFresh (FALSE),
+	m_nFilePrompt (FilePromptNone),
+	m_bFileThenLoad (FALSE),
+	m_bSourceDirty (FALSE),
+	m_bFileMessage (FALSE),
 	m_bGoRequest (FALSE),
 	m_bQuitRequest (FALSE),
 	m_bTrapSession (FALSE),
@@ -141,6 +308,10 @@ CMonitor::CMonitor (void)
 	memset (m_Breakpoint, 0, sizeof m_Breakpoint);
 	m_Command[0] = '\0';
 	m_AsmErrorText[0] = '\0';
+	m_SourcePath[0] = '\0';
+	m_FilePromptText[0] = '\0';
+	m_FilePath[0] = '\0';
+	m_FileMessage[0] = '\0';
 }
 
 CMonitor::~CMonitor (void)
@@ -165,6 +336,9 @@ void CMonitor::Open (void)
 	m_bEditorAssemble = FALSE;
 	m_nRepeatKey = 0;
 	m_cRepeatChar = 0;
+	m_nFilePrompt = FilePromptNone;
+	m_bFileThenLoad = FALSE;
+	m_bFileMessage = FALSE;
 	m_nMode = ModeConsole;
 	ResetInput ();
 	m_nOutScroll = 0;
@@ -184,6 +358,9 @@ void CMonitor::Close (void)
 	m_nMode = ModeConsole;
 	m_nRepeatKey = 0;
 	m_cRepeatChar = 0;
+	m_nFilePrompt = FilePromptNone;
+	m_bFileThenLoad = FALSE;
+	m_bFileMessage = FALSE;
 	m_bGoRequest = FALSE;
 	m_bQuitRequest = FALSE;
 	m_bTrapSession = FALSE;
@@ -279,7 +456,7 @@ const char *CMonitor::GetFooterHint (void) const
 {
 	if (m_nMode == ModeSource)
 	{
-		return "Arrows move  Shift+Up/Down page  F5 asm  Esc done";
+		return "Ctrl+L/S load/save  F5 asm  Esc done";
 	}
 	return "H help  G go  A asm  Q/Esc exit";
 }
@@ -1392,58 +1569,62 @@ const char *CMonitor::ResolveInclude (const char *pFilespec, unsigned *pLength)
 		return 0;
 	}
 
-	char Path[512];
-	const char *pRelative = pFilespec;
-	if ((pRelative[0] == 'D' || pRelative[0] == 'd')
-	    && (pRelative[1] == ':' || pRelative[1] == '1'))
-	{
-		if (pRelative[1] == ':' && pRelative[2] != '\0')
-		{
-			pRelative += 2;
-		}
-		else if (pRelative[1] == '1' && pRelative[2] == ':')
-		{
-			pRelative += 3;
-		}
-	}
-
-	boolean bHasVolume = StartsWithIgnoreCase (pRelative, "SD:")
-			  || StartsWithIgnoreCase (pRelative, "USB:");
-	if (m_pStorage != 0 && !bHasVolume)
-	{
-		CAtariStorage::MakePath (Path, sizeof Path,
-					 m_pStorage->GetUserBase (), pRelative);
-	}
-	else
-	{
-		CopyText (Path, sizeof Path, pRelative);
-	}
-
-	long nSize = CAtariStorage::FileSize (Path);
-	if (nSize < 0 || nSize > 262144)
+	char Path[SourcePathMax];
+	boolean bUserVolume = FALSE;
+	const char *pRelative = StripUserDrivePrefix (pFilespec, &bUserVolume);
+	if (pRelative == 0 || pRelative[0] == '\0')
 	{
 		return 0;
 	}
 
-	char *pData = (char *) malloc ((size_t) nSize + 1);
+	const char *pUserBase = m_pStorage != 0
+			      ? m_pStorage->GetUserBase () : 0;
+	boolean bHasVolume = StartsWithIgnoreCase (pRelative, "SD:")
+			  || StartsWithIgnoreCase (pRelative, "USB:");
+
+	char Directory[SourcePathMax];
+	SourceBaseDirectory (Directory, sizeof Directory);
+
+	unsigned nSize = 0;
+	char *pData = 0;
+
+	if (bHasVolume)
+	{
+		if (ResolveUserPath (pRelative, "", pUserBase, Path, sizeof Path))
+		{
+			pData = ReadWholeFile (Path, SourceMaxBytes, &nSize, 0);
+		}
+	}
+	else if (bUserVolume)
+	{
+		if (ResolveUserPath (pRelative, pUserBase, pUserBase,
+				     Path, sizeof Path))
+		{
+			pData = ReadWholeFile (Path, SourceMaxBytes, &nSize, 0);
+		}
+	}
+	else
+	{
+		if (ResolveUserPath (pRelative, Directory, pUserBase,
+				     Path, sizeof Path))
+		{
+			pData = ReadWholeFile (Path, SourceMaxBytes, &nSize, 0);
+		}
+
+		if (   pData == 0
+		    && pUserBase != 0
+		    && !SameTextIgnoreCase (Directory, pUserBase)
+		    && ResolveUserPath (pRelative, pUserBase, pUserBase,
+					Path, sizeof Path))
+		{
+			pData = ReadWholeFile (Path, SourceMaxBytes, &nSize, 0);
+		}
+	}
+
 	if (pData == 0)
 	{
 		return 0;
 	}
-	FILE *pFile = ATARI_VFS_Open (Path, "rb");
-	if (pFile == 0)
-	{
-		free (pData);
-		return 0;
-	}
-	size_t nRead = fread (pData, 1, (size_t) nSize, pFile);
-	fclose (pFile);
-	if (nRead != (size_t) nSize)
-	{
-		free (pData);
-		return 0;
-	}
-	pData[nSize] = '\0';
 
 	if (m_nIncludeCount == m_nIncludeCapacity)
 	{
@@ -1503,7 +1684,14 @@ boolean CMonitor::OpenSource (void)
 		m_nDesiredColumn = 0;
 		m_nTopLine = 0;
 		m_nLeftColumn = 0;
+		m_SourcePath[0] = '\0';
+		m_bSourceDirty = FALSE;
 	}
+	m_nFilePrompt = FilePromptNone;
+	m_bFileThenLoad = FALSE;
+	m_bFileMessage = FALSE;
+	m_nRepeatKey = 0;
+	m_cRepeatChar = 0;
 	SourceEnsureCursorVisible ();
 	return TRUE;
 }
@@ -1512,6 +1700,11 @@ void CMonitor::CloseSource (void)
 {
 	m_nMode = ModeConsole;
 	m_bEditorError = FALSE;
+	m_nFilePrompt = FilePromptNone;
+	m_bFileThenLoad = FALSE;
+	m_bFileMessage = FALSE;
+	m_nRepeatKey = 0;
+	m_cRepeatChar = 0;
 	ResetInput ();
 }
 
@@ -1523,15 +1716,28 @@ boolean CMonitor::EnsureSourceCapacity (unsigned nExtra)
 		return TRUE;
 	}
 
+	unsigned nMaxCapacity = SourceMaxBytes + 1;
+	if (nNeed > nMaxCapacity)
+	{
+		SourceSetMessage ("Source limit 256 KiB.");
+		return FALSE;
+	}
+
 	unsigned nCapacity = m_nSourceCapacity > 0 ? m_nSourceCapacity : SourceInitialCapacity;
 	while (nCapacity < nNeed)
 	{
+		if (nCapacity > nMaxCapacity / 2)
+		{
+			nCapacity = nMaxCapacity;
+			break;
+		}
 		nCapacity *= 2;
 	}
 	char *pNew = (char *) realloc (m_pSource, nCapacity);
 	if (pNew == 0)
 	{
 		PrintLine ("Editor: out of memory for source.");
+		SourceSetMessage ("Out of memory for source.");
 		return FALSE;
 	}
 	m_pSource = pNew;
@@ -1654,6 +1860,7 @@ void CMonitor::SourceInsert (char c)
 	{
 		return;
 	}
+	m_bSourceDirty = TRUE;
 	memmove (m_pSource + m_nCursor + 1, m_pSource + m_nCursor,
 		 m_nSourceLength - m_nCursor + 1);
 	m_pSource[m_nCursor++] = c;
@@ -1665,13 +1872,17 @@ void CMonitor::SourceInsert (char c)
 void CMonitor::SourceNewline (void)
 {
 	/*
-	 * Repeat the leading whitespace of the line the cursor is on.  The editor
-	 * inserts indentation as spaces (Tab inserts two spaces), so leading tabs
-	 * in imported source are simply carried over as one space per character.
+	 * Repeat only the leading whitespace that is before the cursor.  Any
+	 * whitespace after the cursor moves to the new line; inserting the full
+	 * line's indentation in front of it would duplicate it and make the indent
+	 * grow each time Enter is pressed inside it.  The editor inserts
+	 * indentation as spaces (Tab inserts two spaces), so leading tabs in
+	 * imported source are carried over as one space per character.
 	 */
 	unsigned nLineStart = SourceLineStart (m_nCursor);
 	unsigned nIndent = 0;
-	while (nLineStart + nIndent < m_nSourceLength)
+	while (   nLineStart + nIndent < m_nCursor
+	       && nLineStart + nIndent < m_nSourceLength)
 	{
 		char c = m_pSource[nLineStart + nIndent];
 		if (c != ' ' && c != '\t')
@@ -1694,6 +1905,7 @@ void CMonitor::SourceBackspace (void)
 	{
 		return;
 	}
+	m_bSourceDirty = TRUE;
 	memmove (m_pSource + m_nCursor - 1, m_pSource + m_nCursor,
 		 m_nSourceLength - m_nCursor + 1);
 	m_nCursor--;
@@ -1708,6 +1920,7 @@ void CMonitor::SourceDelete (void)
 	{
 		return;
 	}
+	m_bSourceDirty = TRUE;
 	memmove (m_pSource + m_nCursor, m_pSource + m_nCursor + 1,
 		 m_nSourceLength - m_nCursor);
 	m_nSourceLength--;
@@ -1776,9 +1989,33 @@ boolean CMonitor::SourceKey (int nKey, boolean bPressed, boolean bShift,
 			     boolean bControl, char c)
 {
 	(void) bPressed;
-	(void) bControl;
 	if (m_pSource == 0)
 	{
+		return TRUE;
+	}
+
+	if (m_nFilePrompt != FilePromptNone)
+	{
+		return SourcePromptKey (nKey, bPressed, bShift, bControl, c);
+	}
+
+	m_bFileMessage = FALSE;
+
+	if (bControl && nKey == (int) ATARI_KeyCodeForLetter ('L'))
+	{
+		SourceStartLoad ();
+		return TRUE;
+	}
+	if (bControl && nKey == (int) ATARI_KeyCodeForLetter ('S'))
+	{
+		if (bShift)
+		{
+			SourceStartSaveAs (FALSE);
+		}
+		else
+		{
+			SourceStartSave ();
+		}
 		return TRUE;
 	}
 
@@ -1872,6 +2109,625 @@ boolean CMonitor::SourceKey (int nKey, boolean bPressed, boolean bShift,
 	default:
 		return TRUE;
 	}
+}
+
+void CMonitor::SourceOpenPrompt (TFilePrompt Prompt, const char *pDefault,
+				 boolean bFresh, boolean bThenLoad)
+{
+	m_nFilePrompt = Prompt;
+	m_bFileThenLoad = bThenLoad;
+	m_bFileMessage = FALSE;
+	m_bFilePromptFresh = bFresh;
+	m_nRepeatKey = 0;
+	m_cRepeatChar = 0;
+	m_FilePath[0] = '\0';
+
+	CopyText (m_FilePromptText, sizeof m_FilePromptText,
+		  pDefault != 0 ? pDefault : "");
+	m_nFilePromptLength = (unsigned) strlen (m_FilePromptText);
+	m_nFilePromptCursor = m_nFilePromptLength;
+	m_nFilePromptLeft = 0;
+}
+
+void CMonitor::SourceClosePrompt (void)
+{
+	m_nFilePrompt = FilePromptNone;
+	m_bFileThenLoad = FALSE;
+	m_bFilePromptFresh = FALSE;
+	m_nFilePromptLength = 0;
+	m_nFilePromptCursor = 0;
+	m_nFilePromptLeft = 0;
+	m_FilePromptText[0] = '\0';
+	m_FilePath[0] = '\0';
+	m_nRepeatKey = 0;
+	m_cRepeatChar = 0;
+}
+
+void CMonitor::SourceSetMessage (const char *pFormat, ...)
+{
+	va_list Args;
+	va_start (Args, pFormat);
+	vsnprintf (m_FileMessage, sizeof m_FileMessage, pFormat, Args);
+	va_end (Args);
+
+	m_FileMessage[sizeof m_FileMessage - 1] = '\0';
+	m_bFileMessage = TRUE;
+}
+
+void CMonitor::SourceStartLoad (void)
+{
+	if (m_bSourceDirty)
+	{
+		SourceOpenPrompt (FilePromptUnsaved, 0, FALSE, FALSE);
+	}
+	else
+	{
+		SourceOpenPrompt (FilePromptLoad, "", FALSE, FALSE);
+	}
+}
+
+void CMonitor::SourceStartSave (void)
+{
+	if (m_SourcePath[0] != '\0')
+	{
+		SourceSaveFile (m_SourcePath);
+		return;
+	}
+
+	SourceStartSaveAs (FALSE);
+}
+
+void CMonitor::SourceStartSaveAs (boolean bThenLoad)
+{
+	char Default[SourcePathMax];
+
+	if (m_SourcePath[0] != '\0')
+	{
+		CopyText (Default, sizeof Default,
+			  CAtariStorage::BaseName (m_SourcePath));
+	}
+	else
+	{
+		CopyText (Default, sizeof Default, "SOURCE.ASM");
+	}
+
+	SourceOpenPrompt (FilePromptSaveAs, Default, TRUE, bThenLoad);
+}
+
+boolean CMonitor::SourcePromptKey (int nKey, boolean bPressed, boolean bShift,
+				   boolean bControl, char c)
+{
+	(void) bPressed;
+	(void) bShift;
+	(void) bControl;
+
+	if (m_nFilePrompt == FilePromptUnsaved)
+	{
+		if (c == 's' || c == 'S')
+		{
+			if (m_SourcePath[0] != '\0')
+			{
+				char Path[SourcePathMax];
+				CopyText (Path, sizeof Path, m_SourcePath);
+				SourceClosePrompt ();
+				if (SourceSaveFile (Path))
+				{
+					SourceOpenPrompt (FilePromptLoad, "",
+							  FALSE, FALSE);
+				}
+			}
+			else
+			{
+				SourceStartSaveAs (TRUE);
+			}
+		}
+		else if (c == 'd' || c == 'D')
+		{
+			SourceOpenPrompt (FilePromptLoad, "", FALSE, FALSE);
+		}
+		else if (nKey == ATARI_KEY_ESCAPE)
+		{
+			SourceClosePrompt ();
+		}
+		return TRUE;
+	}
+
+	if (m_nFilePrompt == FilePromptOverwrite)
+	{
+		if (c == 'y' || c == 'Y')
+		{
+			char Path[SourcePathMax];
+			CopyText (Path, sizeof Path, m_FilePath);
+			boolean bThenLoad = m_bFileThenLoad;
+			SourceClosePrompt ();
+			SourceCommitSave (Path, bThenLoad);
+		}
+		else if (c == 'n' || c == 'N')
+		{
+			m_nFilePrompt = FilePromptSaveAs;
+			m_nFilePromptCursor = m_nFilePromptLength;
+			m_nFilePromptLeft = 0;
+			m_bFilePromptFresh = FALSE;
+		}
+		else if (nKey == ATARI_KEY_ESCAPE)
+		{
+			SourceClosePrompt ();
+		}
+		return TRUE;
+	}
+
+	if (m_nFilePrompt == FilePromptLoad || m_nFilePrompt == FilePromptSaveAs)
+	{
+		if (nKey == ATARI_KEY_ESCAPE)
+		{
+			SourceClosePrompt ();
+			return TRUE;
+		}
+
+		if (nKey == ATARI_KEY_RETURN || c == '\r')
+		{
+			SourceSubmitPrompt ();
+			return TRUE;
+		}
+
+		if (c == 8 || c == 127 || nKey == ATARI_KEY_BACKSPACE)
+		{
+			if (m_nFilePromptCursor > 0)
+			{
+				memmove (m_FilePromptText + m_nFilePromptCursor - 1,
+					 m_FilePromptText + m_nFilePromptCursor,
+					 m_nFilePromptLength
+					 - m_nFilePromptCursor + 1);
+				m_nFilePromptCursor--;
+				m_nFilePromptLength--;
+			}
+			m_bFilePromptFresh = FALSE;
+			return TRUE;
+		}
+
+		if (nKey == ATARI_KEY_DELETE_CHAR)
+		{
+			if (m_nFilePromptCursor < m_nFilePromptLength)
+			{
+				memmove (m_FilePromptText + m_nFilePromptCursor,
+					 m_FilePromptText + m_nFilePromptCursor + 1,
+					 m_nFilePromptLength - m_nFilePromptCursor);
+				m_nFilePromptLength--;
+			}
+			m_bFilePromptFresh = FALSE;
+			return TRUE;
+		}
+
+		if (nKey == ATARI_KEY_LEFT)
+		{
+			if (m_nFilePromptCursor > 0)
+			{
+				m_nFilePromptCursor--;
+			}
+			m_bFilePromptFresh = FALSE;
+			return TRUE;
+		}
+
+		if (nKey == ATARI_KEY_RIGHT)
+		{
+			if (m_nFilePromptCursor < m_nFilePromptLength)
+			{
+				m_nFilePromptCursor++;
+			}
+			m_bFilePromptFresh = FALSE;
+			return TRUE;
+		}
+
+		if (c >= 32 && c < 127)
+		{
+			if (m_bFilePromptFresh)
+			{
+				m_FilePromptText[0] = '\0';
+				m_nFilePromptLength = 0;
+				m_nFilePromptCursor = 0;
+				m_nFilePromptLeft = 0;
+				m_bFilePromptFresh = FALSE;
+			}
+
+			if (m_nFilePromptLength < sizeof m_FilePromptText - 1)
+			{
+				memmove (m_FilePromptText + m_nFilePromptCursor + 1,
+					 m_FilePromptText + m_nFilePromptCursor,
+					 m_nFilePromptLength
+					 - m_nFilePromptCursor + 1);
+				m_FilePromptText[m_nFilePromptCursor++] = c;
+				m_nFilePromptLength++;
+			}
+		}
+		return TRUE;
+	}
+
+	return TRUE;
+}
+
+void CMonitor::SourceSubmitPrompt (void)
+{
+	if (   m_nFilePrompt != FilePromptLoad
+	    && m_nFilePrompt != FilePromptSaveAs)
+	{
+		return;
+	}
+
+	if (m_nFilePromptLength == 0)
+	{
+		SourceClosePrompt ();
+		SourceSetMessage ("File name required.");
+		return;
+	}
+
+	char Path[SourcePathMax];
+	if (!SourceResolvePath (m_FilePromptText, Path, sizeof Path))
+	{
+		SourceClosePrompt ();
+		SourceSetMessage ("Invalid source name or path too long.");
+		return;
+	}
+
+	if (m_nFilePrompt == FilePromptLoad)
+	{
+		SourceClosePrompt ();
+		SourceLoadFile (Path);
+		return;
+	}
+
+	if (m_pStorage != 0 && StartsWithIgnoreCase (Path, "USB:"))
+	{
+		m_pStorage->RefreshUserVolume ();
+	}
+	const char *pProblem = SourceVolumeProblem (Path);
+	if (pProblem != 0)
+	{
+		SourceClosePrompt ();
+		SourceSetMessage ("%s", pProblem);
+		ATARI_RuntimeLog ("Monitor: source save failed: %s: %s",
+				  Path, pProblem);
+		return;
+	}
+
+	long nSize = CAtariStorage::FileSize (Path);
+	if (nSize < 0 && CAtariStorage::FileExists (Path))
+	{
+		SourceClosePrompt ();
+		SourceSetMessage ("Cannot save over a directory.");
+		return;
+	}
+
+	boolean bSame = m_SourcePath[0] != '\0'
+		     && SameTextIgnoreCase (m_SourcePath, Path);
+	if (nSize >= 0 && !bSame)
+	{
+		CopyText (m_FilePath, sizeof m_FilePath, Path);
+		m_nFilePrompt = FilePromptOverwrite;
+		m_bFilePromptFresh = FALSE;
+		m_nFilePromptCursor = m_nFilePromptLength;
+		m_nFilePromptLeft = 0;
+		return;
+	}
+
+	boolean bThenLoad = m_bFileThenLoad;
+	SourceClosePrompt ();
+	SourceCommitSave (Path, bThenLoad);
+}
+
+void CMonitor::SourceCommitSave (const char *pPath, boolean bThenLoad)
+{
+	if (SourceSaveFile (pPath) && bThenLoad)
+	{
+		SourceOpenPrompt (FilePromptLoad, "", FALSE, FALSE);
+	}
+}
+
+void CMonitor::SourceBaseDirectory (char *pDir, unsigned nSize) const
+{
+	if (pDir == 0 || nSize == 0)
+	{
+		return;
+	}
+
+	if (m_SourcePath[0] == '\0')
+	{
+		if (m_pStorage != 0)
+		{
+			CopyText (pDir, nSize, m_pStorage->GetUserBase ());
+		}
+		else
+		{
+			CopyText (pDir, nSize, "SD:");
+		}
+		return;
+	}
+
+	const char *pSlash = strrchr (m_SourcePath, '/');
+	if (pSlash == 0)
+	{
+		if (m_pStorage != 0)
+		{
+			CopyText (pDir, nSize, m_pStorage->GetUserBase ());
+		}
+		else
+		{
+			CopyText (pDir, nSize, "SD:");
+		}
+		return;
+	}
+
+	unsigned nLength = (unsigned) (pSlash - m_SourcePath);
+	if (nLength >= nSize)
+	{
+		nLength = nSize - 1;
+	}
+	memcpy (pDir, m_SourcePath, nLength);
+	pDir[nLength] = '\0';
+}
+
+boolean CMonitor::SourceResolvePath (const char *pInput, char *pPath,
+				     unsigned nSize) const
+{
+	char Directory[SourcePathMax];
+	SourceBaseDirectory (Directory, sizeof Directory);
+
+	const char *pUserBase = m_pStorage != 0
+			      ? m_pStorage->GetUserBase () : 0;
+	return ResolveUserPath (pInput, Directory, pUserBase, pPath, nSize);
+}
+
+boolean CMonitor::SourceDisplayPath (const char *pPath, char *pOut,
+				     unsigned nSize) const
+{
+	if (pOut == 0 || nSize == 0)
+	{
+		return FALSE;
+	}
+
+	if (pPath == 0 || pPath[0] == '\0')
+	{
+		CopyText (pOut, nSize, "(unsaved)");
+		return TRUE;
+	}
+
+	if (m_pStorage != 0)
+	{
+		const char *pBase = m_pStorage->GetUserBase ();
+		unsigned nBase = (unsigned) strlen (pBase);
+
+		if (   strlen (pPath) > nBase
+		    && StartsWithIgnoreCase (pPath, pBase)
+		    && pPath[nBase] == '/')
+		{
+			CopyText (pOut, nSize, pPath + nBase + 1);
+			return TRUE;
+		}
+	}
+
+	CopyText (pOut, nSize, pPath);
+	return TRUE;
+}
+
+const char *CMonitor::SourceVolumeProblem (const char *pPath) const
+{
+	if (m_pStorage == 0)
+	{
+		return "Storage is not available.";
+	}
+	if (   StartsWithIgnoreCase (pPath, "USB:")
+	    && !m_pStorage->IsUSBVolumeAvailable ())
+	{
+		return "USB storage is not available.";
+	}
+	if (   StartsWithIgnoreCase (pPath, "SD:")
+	    && !m_pStorage->IsSystemVolumeAvailable ())
+	{
+		return "SD card is not available.";
+	}
+	return 0;
+}
+
+boolean CMonitor::SourceLoadFile (const char *pPath)
+{
+	if (pPath == 0 || pPath[0] == '\0')
+	{
+		SourceSetMessage ("File name required.");
+		return FALSE;
+	}
+
+	if (m_pStorage != 0 && StartsWithIgnoreCase (pPath, "USB:"))
+	{
+		m_pStorage->RefreshUserVolume ();
+	}
+
+	const char *pProblem = SourceVolumeProblem (pPath);
+	if (pProblem != 0)
+	{
+		SourceSetMessage ("%s", pProblem);
+		ATARI_RuntimeLog ("Monitor: source load failed: %s: %s",
+				  pPath, pProblem);
+		return FALSE;
+	}
+
+	const char *pName = CAtariStorage::BaseName (pPath);
+	if (!CAtariStorage::FileExists (pPath))
+	{
+		SourceSetMessage ("File not found: %s", pName);
+		ATARI_RuntimeLog ("Monitor: source load failed: %s not found",
+				  pPath);
+		return FALSE;
+	}
+
+	long nSize = CAtariStorage::FileSize (pPath);
+	if (nSize < 0)
+	{
+		SourceSetMessage ("Not a file: %s", pName);
+		ATARI_RuntimeLog ("Monitor: source load failed: %s is not a file",
+				  pPath);
+		return FALSE;
+	}
+	if ((unsigned long) nSize > SourceMaxBytes)
+	{
+		SourceSetMessage ("Source too large (limit 256 KiB): %s", pName);
+		ATARI_RuntimeLog ("Monitor: source load failed: %s is larger than 256 KiB",
+				  pPath);
+		return FALSE;
+	}
+
+	unsigned nRawLength = 0;
+	unsigned nCapacity = 0;
+	char *pData = ReadWholeFile (pPath, SourceMaxBytes, &nRawLength,
+				     &nCapacity);
+	if (pData == 0)
+	{
+		SourceSetMessage ("Cannot read: %s", pName);
+		ATARI_RuntimeLog ("Monitor: source load failed: %s could not be read",
+				  pPath);
+		return FALSE;
+	}
+
+	unsigned nStart = 0;
+	if (   nRawLength >= 3
+	    && (unsigned char) pData[0] == 0xef
+	    && (unsigned char) pData[1] == 0xbb
+	    && (unsigned char) pData[2] == 0xbf)
+	{
+		nStart = 3;
+	}
+
+	unsigned nOut = 0;
+	boolean bBad = FALSE;
+	for (unsigned i = nStart; i < nRawLength; i++)
+	{
+		unsigned char c = (unsigned char) pData[i];
+		if (c == 0)
+		{
+			bBad = TRUE;
+			break;
+		}
+		if (c == '\r')
+		{
+			if (i + 1 < nRawLength && pData[i + 1] == '\n')
+			{
+				i++;
+			}
+			pData[nOut++] = '\n';
+		}
+		else
+		{
+			pData[nOut++] = (char) c;
+		}
+	}
+
+	if (bBad)
+	{
+		free (pData);
+		SourceSetMessage ("Not a text source file: %s", pName);
+		ATARI_RuntimeLog ("Monitor: source load failed: %s contains a NUL byte",
+				  pPath);
+		return FALSE;
+	}
+	pData[nOut] = '\0';
+
+	free (m_pSource);
+	m_pSource = pData;
+	m_nSourceCapacity = nCapacity;
+	m_nSourceLength = nOut;
+	m_nCursor = 0;
+	m_nDesiredColumn = 0;
+	m_nTopLine = 0;
+	m_nLeftColumn = 0;
+	CopyText (m_SourcePath, sizeof m_SourcePath, pPath);
+	m_bSourceDirty = FALSE;
+	m_bEditorError = FALSE;
+	m_bHaveAsmDiagnostic = FALSE;
+	m_nAsmFirstSourceLine = 0;
+	m_AsmErrorText[0] = '\0';
+	ClearIncludes ();
+	SourceClosePrompt ();
+	SourceSetMessage ("Loaded %s", pName);
+	ATARI_RuntimeLog ("Monitor: loaded source %s (%u bytes)",
+			  pPath, m_nSourceLength);
+	return TRUE;
+}
+
+boolean CMonitor::SourceSaveFile (const char *pPath)
+{
+	if (pPath == 0 || pPath[0] == '\0')
+	{
+		SourceSetMessage ("File name required.");
+		return FALSE;
+	}
+
+	if (m_pStorage != 0 && StartsWithIgnoreCase (pPath, "USB:"))
+	{
+		m_pStorage->RefreshUserVolume ();
+	}
+
+	const char *pProblem = SourceVolumeProblem (pPath);
+	if (pProblem != 0)
+	{
+		SourceSetMessage ("%s", pProblem);
+		ATARI_RuntimeLog ("Monitor: source save failed: %s: %s",
+				  pPath, pProblem);
+		return FALSE;
+	}
+
+	const char *pName = CAtariStorage::BaseName (pPath);
+	if (   CAtariStorage::FileExists (pPath)
+	    && CAtariStorage::FileSize (pPath) < 0)
+	{
+		SourceSetMessage ("Cannot save over a directory: %s", pName);
+		ATARI_RuntimeLog ("Monitor: source save failed: %s is a directory",
+				  pPath);
+		return FALSE;
+	}
+
+	FILE *pFile = ATARI_VFS_Open (pPath, "wb");
+	if (pFile == 0)
+	{
+		SourceSetMessage ("Cannot save: %s", pName);
+		ATARI_RuntimeLog ("Monitor: source save failed: %s could not be opened",
+				  pPath);
+		return FALSE;
+	}
+
+	boolean bOK = TRUE;
+	if (m_nSourceLength > 0)
+	{
+		size_t nWritten = ATARI_VFS_Write (m_pSource, 1, m_nSourceLength,
+						   pFile);
+		if (nWritten != (size_t) m_nSourceLength)
+		{
+			bOK = FALSE;
+		}
+	}
+	if (bOK && ATARI_VFS_Flush (pFile) != 0)
+	{
+		bOK = FALSE;
+	}
+	if (bOK && ATARI_VFS_Error (pFile) != 0)
+	{
+		bOK = FALSE;
+	}
+	if (ATARI_VFS_Close (pFile) != 0)
+	{
+		bOK = FALSE;
+	}
+
+	if (!bOK)
+	{
+		SourceSetMessage ("Save failed: %s", pName);
+		ATARI_RuntimeLog ("Monitor: source save failed: %s", pPath);
+		return FALSE;
+	}
+
+	CopyText (m_SourcePath, sizeof m_SourcePath, pPath);
+	m_bSourceDirty = FALSE;
+	SourceSetMessage ("Saved %s", pName);
+	ATARI_RuntimeLog ("Monitor: saved source %s (%u bytes)",
+			  pPath, m_nSourceLength);
+	return TRUE;
 }
 
 /* ---------------------------------------------------------------------------
@@ -2110,17 +2966,186 @@ void CMonitor::DrawSource (unsigned nX, unsigned nY, unsigned nColumns,
 		nLine++;
 	}
 
-	if (nRows > 1 && m_bEditorError && m_AsmErrorText[0] != '\0')
+	if (nRows > 1)
 	{
-		char Visible[201];
-		unsigned n = 0;
-		while (m_AsmErrorText[n] != '\0' && n < nColumns && n < 200)
-		{
-			Visible[n] = m_AsmErrorText[n];
-			n++;
-		}
-		Visible[n] = '\0';
-		m_pVideo->DrawText (nX, nY + m_nEditorRows * nLineHeight,
-				    TextColor, Visible);
+		DrawSourceStatus (nX, nY + m_nEditorRows * nLineHeight, nColumns,
+				  TextColor, DimColor, CursorBackground);
 	}
+}
+
+void CMonitor::DrawSourceStatus (unsigned nX, unsigned nY, unsigned nColumns,
+				 TAtariColor TextColor, TAtariColor DimColor,
+				 TAtariColor CursorBackground)
+{
+	unsigned nCharWidth = m_pVideo->GetTextWidth ();
+	if (nCharWidth == 0)
+	{
+		nCharWidth = 8;
+	}
+
+	if (   m_nFilePrompt == FilePromptLoad
+	    || m_nFilePrompt == FilePromptSaveAs)
+	{
+		char Directory[SourcePathMax];
+		SourceBaseDirectory (Directory, sizeof Directory);
+
+		const char *pLabel = m_nFilePrompt == FilePromptSaveAs
+				   ? "Save in " : "Load from ";
+		unsigned nLabel = (unsigned) strlen (pLabel);
+		unsigned nSuffix = 2;	/* ": " */
+		unsigned nDir = (unsigned) strlen (Directory);
+
+		unsigned nFieldMin = nColumns > 24 ? 16
+				   : (nColumns > 1 ? nColumns / 2 : 1);
+		unsigned nBudget = nColumns > nFieldMin
+				 ? nColumns - nFieldMin : 1;
+
+		char Prefix[SourcePathMax + 32];
+		if (nLabel + nDir + nSuffix <= nBudget)
+		{
+			snprintf (Prefix, sizeof Prefix, "%s%s: ",
+				  pLabel, Directory);
+		}
+		else if (nBudget > nLabel + 3 + nSuffix + 1)
+		{
+			unsigned nKeep = nBudget - nLabel - 3 - nSuffix;
+			if (nKeep > nDir)
+			{
+				nKeep = nDir;
+			}
+			snprintf (Prefix, sizeof Prefix, "%s...%s: ",
+				  pLabel, Directory + (nDir - nKeep));
+		}
+		else
+		{
+			unsigned nKeep = nBudget > nSuffix
+				       ? nBudget - nSuffix : 0;
+			if (nKeep > nDir)
+			{
+				nKeep = nDir;
+			}
+			snprintf (Prefix, sizeof Prefix, "%s: ",
+				  Directory + (nDir - nKeep));
+		}
+
+		unsigned nPrefix = (unsigned) strlen (Prefix);
+		if (nPrefix > nColumns)
+		{
+			nPrefix = nColumns;
+			Prefix[nPrefix] = '\0';
+		}
+		m_pVideo->DrawText (nX, nY, DimColor, Prefix);
+
+		unsigned nFieldCols = nColumns > nPrefix
+				    ? nColumns - nPrefix : 0;
+		if (nFieldCols > SourcePathMax)
+		{
+			nFieldCols = SourcePathMax;
+		}
+		if (nFieldCols == 0)
+		{
+			return;
+		}
+
+		if (m_nFilePromptCursor < m_nFilePromptLeft)
+		{
+			m_nFilePromptLeft = m_nFilePromptCursor;
+		}
+		if (m_nFilePromptCursor >= m_nFilePromptLeft + nFieldCols)
+		{
+			m_nFilePromptLeft = m_nFilePromptCursor - nFieldCols + 1;
+		}
+		if (m_nFilePromptLeft > m_nFilePromptLength)
+		{
+			m_nFilePromptLeft = m_nFilePromptLength;
+		}
+
+		char Text[SourcePathMax + 1];
+		unsigned n = 0;
+		for (unsigned i = 0; i < nFieldCols; i++)
+		{
+			unsigned nPos = m_nFilePromptLeft + i;
+			Text[n++] = nPos < m_nFilePromptLength
+				  ? m_FilePromptText[nPos] : ' ';
+		}
+		Text[n] = '\0';
+
+		unsigned nFieldX = nX + nPrefix * nCharWidth;
+		m_pVideo->DrawText (nFieldX, nY, TextColor, Text);
+
+		unsigned nCursorCol = m_nFilePromptCursor - m_nFilePromptLeft;
+		if (nCursorCol < nFieldCols)
+		{
+			char cCursor = nCursorCol
+				     < m_nFilePromptLength - m_nFilePromptLeft
+				     ? m_FilePromptText[m_nFilePromptCursor] : ' ';
+			m_pVideo->DrawInverseChar (nFieldX + nCursorCol * nCharWidth,
+						   nY, TextColor,
+						   CursorBackground, cCursor);
+		}
+		return;
+	}
+
+	if (m_nFilePrompt == FilePromptOverwrite)
+	{
+		const char *pBase = CAtariStorage::BaseName (m_FilePath);
+		const char *pTail = "? Y/N";
+		unsigned nFixed = (unsigned) strlen ("Overwrite ")
+				+ (unsigned) strlen (pTail);
+		unsigned nRoom = nColumns > nFixed ? nColumns - nFixed : 1;
+
+		char Text[SourcePathMax + 32];
+		snprintf (Text, sizeof Text, "Overwrite %.*s? Y/N",
+			  (int) nRoom, pBase);
+		DrawTextClip (m_pVideo, nX, nY, nColumns, TextColor, Text);
+		return;
+	}
+
+	if (m_nFilePrompt == FilePromptUnsaved)
+	{
+		DrawTextClip (m_pVideo, nX, nY, nColumns, TextColor,
+			      "Unsaved changes: S save, D discard, Esc cancel");
+		return;
+	}
+
+	if (m_bFileMessage)
+	{
+		DrawTextClip (m_pVideo, nX, nY, nColumns, TextColor,
+			      m_FileMessage);
+		return;
+	}
+
+	if (m_bEditorError && m_AsmErrorText[0] != '\0')
+	{
+		DrawTextClip (m_pVideo, nX, nY, nColumns, TextColor,
+			      m_AsmErrorText);
+		return;
+	}
+
+	char Path[SourcePathMax];
+	SourceDisplayPath (m_SourcePath, Path, sizeof Path);
+
+	char Text[SourcePathMax + 8];
+	snprintf (Text, sizeof Text, "%s%s",
+		  m_bSourceDirty ? "* " : "", Path);
+
+	if (strlen (Text) <= nColumns)
+	{
+		DrawTextClip (m_pVideo, nX, nY, nColumns, TextColor, Text);
+		return;
+	}
+
+	unsigned nKeep = nColumns > 3 ? nColumns - 3 : nColumns;
+	char Truncated[SourcePathMax + 8];
+	if (nColumns > 3)
+	{
+		snprintf (Truncated, sizeof Truncated, "...%s",
+			  Text + strlen (Text) - nKeep);
+	}
+	else
+	{
+		CopyText (Truncated, sizeof Truncated,
+			  Text + strlen (Text) - nKeep);
+	}
+	DrawTextClip (m_pVideo, nX, nY, nColumns, TextColor, Truncated);
 }

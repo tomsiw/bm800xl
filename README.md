@@ -84,8 +84,9 @@ Atari joystick.*
 - **Machine-aware OSD brand**: the main header is `BM800XL` for Atari XL and
   `BM130XE` for Atari XE
 - **MAC/65-compatible assembler** in the Monitor: a plain-text source editor
-  with automatic display line numbers, macros, conditionals and data
-  directives; code is assembled directly into emulated memory
+  that loads and saves source files from the active user volume, with automatic
+  display line numbers, macros, conditionals and data directives; code is
+  assembled directly into emulated memory
 - Adaptive fill: if a frame cannot be drawn within its deadline, the picture is
   skipped rather than the emulation, and the skip is reported in the log
 - Machine snapshots: save, save as new, load and erase
@@ -229,7 +230,7 @@ pwsh -ExecutionPolicy Bypass -File scripts\build.ps1 -Profile kernel64-pi4
 pwsh -ExecutionPolicy Bypass -File scripts\verify.ps1
 ```
 
-All three build to roughly 1 MiB each (the Pi 3 profile is about 1.03 MiB),
+All three build to roughly 1 MiB each (the Pi 3 profile is about 1.05 MiB),
 comfortably inside Circle's **2 MiB** kernel limit. Then follow
 [Building](docs/building.md), or jump straight to
 [docs/sd-card-setup.md](docs/sd-card-setup.md) if you already have the images.
@@ -386,7 +387,7 @@ This matters, so it is stated plainly rather than buried.
 **Verified in this repository (build-time):**
 
 - All kernel images build cleanly and link as AArch64
-  (`aarch64-none-elf`); the Pi 3 profile is about 1.03 MiB.
+  (`aarch64-none-elf`); the Pi 3 profile is about 1.05 MiB.
 - `scripts/verify.ps1` confirms each image is ELF64/AArch64, has its entry point
   at 0x80000, contains `_start`, carries the filename the firmware looks for on
   that board, and that its `.bss` ends before Circle's 2 MiB kernel region.
@@ -398,9 +399,9 @@ This matters, so it is stated plainly rather than buried.
 The Monitor's assembler/disassembler has been exercised by a host-side test
 harness, and its debugger state transitions have been host-tested. The OSD
 walkthrough has been exercised on hardware; the 1.3.6 layout, command and editor
-fixes from that pass plus the 1.3.7-1.3.20 debugger, logging, help, command
+fixes from that pass plus the 1.3.7-1.3.21 debugger, logging, help, command
 parsing, listing, deposit, history, assembler-error, machine-label and
-Windows-key and meta-action changes await a second confirmation.
+Windows-key, meta-action and source-file changes await a second confirmation.
 
 **Verified on hardware (Raspberry Pi 400, 720p, HDMI):**
 

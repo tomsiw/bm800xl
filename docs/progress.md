@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 29 December 2026, at version **1.3.20** following `860e0a8`.
+**Last updated:** 29 December 2026, at version **1.3.21** following `17e61fb`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -54,7 +54,7 @@ See the record below for the older measurements and the corrections they need.
 | Keyboard | USB verified direct; `usbkeys.cfg` remapping verified; Pico ATARI-keyboard adapter; keyboard joystick mode; hub unsupported on Zero 2 W |
 | Snapshots | save, save-as-new, load and erase **verified on hardware** |
 | OSD menu | opens, navigates, applies settings; 16x16/24x24/32x32 Atari-character font variants selected by display size; scaled layout; warm reset, cold reset and power cycle; no flicker; stable backgrounds skip idle redraws |
-| 6502 Monitor | OSD console with mapped-memory examine/deposit, CPU registers, disassembly, eight breakpoints, single-step, direct PC control and 128-command history; MAC/65-syntax source editor/assembler with plain-text includes. Build and host logic tests pass; first hardware walkthrough done, 1.3.6-1.3.20 changes awaiting confirmation |
+| 6502 Monitor | OSD console with mapped-memory examine/deposit, CPU registers, disassembly, eight breakpoints, single-step, direct PC control and 128-command history; MAC/65-syntax source editor/assembler with plain-text includes and 256 KiB source-file load/save. Build and host logic tests pass; first hardware walkthrough done, 1.3.6-1.3.21 changes awaiting confirmation |
 | Activity LED | lit while the machine runs, dark while a file is read or written, 1 Hz blink after a failure; replaces the SD driver's per-transfer blinking |
 | Pixel scaling | 4:3 aspect fit, or exact 2x/3x in a border, chosen in the menu and applied live; 2x costs under half the fill, 3x at 1080p costs what 720p 4:3 used to; 4x (1344x960) is offered only where it fits, i.e. 1080p |
 | Scanlines | off/on and the 85/90/95 % factor, both applied live; the dim band repeats once per upscaled Atari line; at 1080p 4:3 the fill is 7.4 ms off and 7.8 ms on, so the effect is nearly free; also free at 2x and 720p |
@@ -579,6 +579,20 @@ current state:
   feature and the whole OSD, returning to emulation; screens opened from the
   menu keep Escape-to-parent, and the Monitor's `Q` command follows the
   shortcut rule.
+- **Version 1.3.21 Monitor source files**: the ASM editor now loads and saves
+  plain-text source files. `Ctrl+L` loads, `Ctrl+S` saves (asking for a name
+  when unnamed), and `Ctrl+Shift+S` saves under another name. The reserved
+  status row shows the file path or `(unsaved)` and a `*` when modified; the
+  one-line prompt shows the directory in use. Loading is transactional,
+  normalises CRLF and lone CR to LF, ignores a leading UTF-8 BOM and rejects
+  NUL as binary. Save As confirms before overwriting another existing file, and
+  loading a modified source asks whether to save or discard. The main source
+  is capped at 256 KiB. Relative `.INCLUDE` paths now search the main source's
+  directory first and the active user volume second, and the include reader
+  uses the VFS calls directly. The path and prompt state live in the
+  heap-allocated Monitor object, adding no BSS. The source editor's Enter
+  auto-indent now counts only whitespace before the cursor, so pressing Enter
+  inside an indentation no longer adds more spaces each time.
 
 ---
 
@@ -677,7 +691,7 @@ failures. They are listed because they are invisible until they bite.
     said 816 KB while the kernel was 2.2 MB. `build.ps1` and `verify.ps1` now read
     `_end` from the ELF and refuse an image that does not fit; large buffers
     belong on the heap. The 1.2.7 kernel64 image left about 282 KiB of static
-    headroom and the 1.3.20 image leaves about 176 KiB — not a lot, so check
+    headroom and the 1.3.21 image leaves about 168 KiB — not a lot, so check
     before adding another buffer.
 
 15. **The Atari character set is indexed by internal codes, not ASCII, and its

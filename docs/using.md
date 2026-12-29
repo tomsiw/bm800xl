@@ -15,7 +15,7 @@ operation is never interrupted by the automatic close.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.3.20                                              │
+│ BM800XL v1.3.21                                              │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -153,9 +153,9 @@ selected machine: `BM800XL` for Atari XL and `BM130XE` for Atari XE.
 **Monitor** opens the built-in 6502 console and assembler. It pauses the
 machine while open, shows the CPU registers and command console, and provides
 memory examine/deposit, disassembly, breakpoints, single-step, PC and register
-editing, 128-command history, and a MAC/65-syntax source editor that assembles
-directly into emulated memory. See [The 6502 Monitor](monitor.md) for the
-commands, source syntax and write rules.
+editing, 128-command history, and a MAC/65-syntax source editor that loads and
+saves plain-text source files and assembles directly into emulated memory. See
+[The 6502 Monitor](monitor.md) for the commands, source syntax and write rules.
 
 **Screen** — PAL or NTSC, the artifacting mode, the output resolution, the aspect
 ratio, and the scanline effect with its strength
