@@ -15,7 +15,7 @@ operation is never interrupted by the automatic close.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.3.21                                              │
+│ BM800XL v1.3.22                                              │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -189,12 +189,12 @@ power cycle are separate items on the main screen.
 |---|---|---|
 | Static OSD | On / Off | Draw the menu over a frozen picture instead of repainting a dimmed live one |
 | OSD theme | Blue / Red / Green / Black / Orange / Purple / Teal / Magenta / Random | Colour of the OSD bars, cursor and central panel |
-| Continue on BRK | On / Off | 1 runs BRK as the machine does; 0 stops the frame and logs it |
+| Continue on BRK | On / Off | 1 runs BRK as the machine does; 0 treats BRK as a diagnostic stop (the Monitor when CPU crash is Monitor, otherwise a reported frame error) |
 | NumPad as cursor | On / Off | Keypad arrows act as cursor keys |
 | Keyboard | USB keyboard / ATARI keyboard | Chooses the keyboard source; takes effect on the next start. **ATARI keyboard** is the real Atari keyboard through the Pico adapter, which still appears to the Pi as a USB keyboard. |
 | Edit USB key bindings | — | Edit `usbkeys.cfg` inside the OSD; changes take effect after a restart |
 | User directory | `SD:` (default) / `USB:` | Which volume the media browser starts from |
-| CPU crash | Colours+Restart / Restart / Red halt | What the emulator does after a CPU crash; the default is Colours+Restart |
+| CPU crash | Colours+Restart / Restart / Red halt / Monitor | What the emulator does after a CPU crash; the default is Colours+Restart. Monitor opens the 6502 Monitor at the faulting instruction. |
 | Pause on OSD | On / Off | Stop the emulated machine while the menu is open; close the menu to resume |
 | View runtime log | — | Read `runtimelog.txt` in the OSD, scrolling with Up/Down and Left/Right |
 | File manager | — | Two-panel copy/move/delete browser for SD:/USERDATA and USB: |
@@ -210,9 +210,15 @@ and Return or Fire accepts it. Saving validates the complete file first and
 reports the offending line on an error. The new mapping is loaded at the next
 restart.
 
-All CPU-crash actions clear the saved disk, cartridge and cassette paths, so a
-crashing image is not mounted again after a reset. **Red halt** shows a red
-screen and halts; the media are already unset when it does.
+**Colours+Restart**, **Restart** and **Red halt** clear the saved disk,
+cartridge and cassette paths, so a crashing image is not mounted again after a
+reset. **Red halt** shows a red screen and halts; the media are already unset
+when it does. **Monitor** is the diagnostic choice: it opens the 6502 Monitor
+at the faulting instruction, leaves the logs unarchived and the media paths
+intact, and does not restart. When **Continue on BRK** is off, it stops at BRK
+the same way. From the Monitor, **G** or **I** resumes at the stopped
+instruction, and **Q** or **Esc** opens the ordinary OSD with the machine held
+at that instruction; see [The 6502 Monitor](monitor.md).
 
 **Pause on OSD** is on by default. When on, opening the menu freezes the
 emulated machine at a frame boundary and closing it resumes from the same point.
@@ -941,13 +947,13 @@ SYSTEM_DIR=SD:/ATARI
 | `SCANLINE_FACTOR` | 85, 90 or 95 — brightness of the dim bands in per cent; the same setting as Screen → Scanline factor, applied at once |
 | `KEYBOARD` | 0 = USB keyboard, 1 = ATARI keyboard through the Pico USB adapter; `usbkeys.cfg` applies only to mode 0 |
 | `NUMPAD_CURSOR` | 0 or 1 — keypad arrows act as cursor keys |
-| `CONTINUE_ON_BRK` | 0 or 1 — 1 (the default) runs BRK as the machine does; 0 stops the frame and logs it |
+| `CONTINUE_ON_BRK` | 0 or 1 — 1 (the default) runs BRK as the machine does; 0 treats BRK as a diagnostic stop (the Monitor when `CRASH_ACTION=MONITOR`, otherwise a reported frame error) |
 | `STATIC_OSD` | 0 or 1 — 1 (the default) draws the menu over a frozen picture on an opaque panel; 0 repaints and tints the picture behind it, which costs noticeably more |
 | `PAUSE_ON_OSD` | 0 or 1 — 1 (the default) stops the emulated machine while the menu is open and resumes it on close; 0 keeps it running behind the menu |
 | `OSD_THEME` | `BLUE` (default), `RED`, `GREEN`, `BLACK`, `ORANGE`, `PURPLE`, `TEAL`, `MAGENTA`, `LAGOON`, `SUNSET`, `MEADOW`, `LILAC`, `CRANBERRY`, `COCOA`, `OCEAN`, `OLIVE` or `RANDOM` — colour of the OSD bars, cursor and panel; `RANDOM` chooses one of the sixteen fixed themes each time the OSD opens; the same setting as Other options → OSD theme |
 | `JOY_INTERFACE` | `USB`, `GPIO` or `KEYBOARD` — which interface feeds the two joystick ports; the same setting as the menu's Joysticks → Interface, and it takes effect the next time the Pi is switched off and on |
 | `JOY_SWAP` | 0 or 1 — 1 exchanges the two joystick ports, and takes effect immediately |
-| `CRASH_ACTION` | `COLOURS_RESTART` (default), `RESTART` or `HALT` — what happens after a CPU crash; the same setting as Other options → CPU crash |
+| `CRASH_ACTION` | `COLOURS_RESTART` (default), `RESTART`, `HALT` or `MONITOR` — what happens after a CPU crash; the same setting as Other options → CPU crash. `MONITOR` opens the 6502 Monitor at the faulting instruction |
 | `DISK1_PATH` … `DISK4_PATH` | a path, or empty for "no disk in this drive" |
 | `DISK1_READONLY` … `DISK4_READONLY` | 0 or 1 |
 | `CARTRIDGE` | a path, or empty |
@@ -977,17 +983,20 @@ use BRK deliberately depend on that — MAC/65's **DDT** is the classic example,
 where BRK is how the debugger regains control at a breakpoint.
 
 `CONTINUE_ON_BRK=0` is a diagnostic. The emulation core is a library that can be
-built to treat BRK as "the program has ended", and in that mode a frame that
-executes one is abandoned and the log says:
+built to treat BRK as "the program has ended". With a restart or halt crash
+action, a frame that executes one is abandoned, and the log says:
 
 ```
 Frame error: the emulated machine executed a BRK instruction
 ```
 
+The same BRK is hit again on the next frame. With `CRASH_ACTION=MONITOR`,
+the BRK instead stops the CPU at the instruction and opens the 6502 Monitor;
+nothing is executed until you resume or change the setting. It is available
+both in this file and as **Other options → Continue on BRK**.
+
 Use it when a crashing program ends somewhere you cannot explain and you want
-the first BRK reported. It is not in the OSD menu, because it is a diagnostic
-rather than something to change while playing. Like every setting in this file,
-it is read at start-up.
+the first BRK reported.
 
 Paths use a volume prefix: `SD:` for the SD card, `USB:` for the USB drive.
 

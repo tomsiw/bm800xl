@@ -8,10 +8,12 @@ exact changes made to the upstream sources.
 
 **Changes to upstream:** two. `src/libatari800/libatari800.h` makes the
 save-state buffer size overridable, and `src/cpu.c` plus the new
-`src/cpu_go_debug.inc` add the Monitor's separately compiled debug CPU loop.
-They are stored as `patches/atari800-statesav-size.patch` and
-`patches/atari800-monitor-core.patch`. The normal CPU instruction loop is not
-instrumented.
+`src/cpu_go_debug.inc` add the Monitor's separately compiled debug CPU loop and
+the fault-trap calls at the illegal/CIM and diagnostic BRK sites. They are
+stored as `patches/atari800-statesav-size.patch` and
+`patches/atari800-monitor-core.patch`. The ordinary instruction loop has no
+per-instruction debugger check; those two fault sites are its only calls into
+the debugger interface.
 
 ---
 
@@ -203,8 +205,9 @@ default for every other user of the header.
 
 ### Debug CPU variant
 
-`src/cpu.c` runs the unmodified instruction loop and has no Monitor check in
-`CPU_GO()`. On AArch64, when the Monitor arms a breakpoint or single-step,
+`src/cpu.c` runs the ordinary instruction loop with no per-instruction Monitor
+check in `CPU_GO()`. The debugger is reached from it only at the fault sites
+described below. On AArch64, when the Monitor arms a breakpoint or single-step,
 `src/port/debugger.c` replaces the first instruction of `CPU_GO()` with a branch
 to `CPU_GO_Debug()` and calls Circle's `SyncDataAndInstructionCache()`; disarming
 restores the saved instruction. Both functions are in the kernel's writable
@@ -223,8 +226,37 @@ registers and flag state, and has small checks at instruction boundaries:
 Breakpoints do not patch memory, so they work in ROM as well as RAM. The debug
 copy is about 21 KiB of code plus its label table; it is code and read-only
 data, not a BSS buffer. `src/port/debugger.c` owns the small breakpoint/step
-state and uses 76 bytes of BSS. With no breakpoint enabled, `ArmGo` leaves the
+state and uses 84 bytes of BSS. With no breakpoint enabled, `ArmGo` leaves the
 debug flag false and execution uses the ordinary CPU loop.
+
+### Fault trapping
+
+`CRASH_ACTION=MONITOR` uses the same debugger interface at the two sites where
+the CPU would otherwise abandon the frame:
+
+- an illegal/CIM opcode calls `ATARI_DebugTrapCpuFault()`;
+- a BRK with `CONTINUE_ON_BRK=0` calls `ATARI_DebugTrapBrk()`, after moving PC
+  back from the opcode's incremented value to the BRK itself.
+
+The invalid escape-code abort in `esc.c` is a separate path and is not part of
+this trap.
+
+The checks are inside the core's `LIBATARI800`/`HAVE_SETJMP` branches and are
+gated by `ATARI_MonitorFaultTrapEnabled()`, which is true only when
+`CRASH_ACTION=MONITOR` has been applied and the debugger's trap callback is
+installed. Registers and P are synchronised before the callback; after it
+returns they are reloaded, so a PC or register change made in the Monitor takes
+effect. In this mode the core neither sets `CPU_cim_encountered` nor longjmps
+out of the frame; it returns from the current CPU slice so the next call picks
+up the Monitor's arm state. Both `src/cpu.c` and the `src/cpu_go_debug.inc`
+debug loop carry the same two sites.
+
+The setting is applied live through `ATARI_MonitorSetFaultTrap()`. A second
+flag in the debugger, set when **Q**/**Esc** leaves a fault Monitor, hides only
+the fault callback so the CPU stays stopped at the fault while the ordinary OSD
+is open; it is released when that OSD closes or the machine is reset or
+power-cycled. The two flags account for the debugger growing from 76 to 84
+bytes of BSS.
 
 The upstream changes are stored in
 `patches/atari800-monitor-core.patch`; both Atari800 patches are listed in
@@ -248,10 +280,12 @@ if (s_frame_error == 0) {
 }
 ```
 
-A broken Atari program then costs one frame, is reported through
-`ATARI_LastError()`, and the kernel performs a warm reset. This is why
-`HAVE_SETJMP` must stay defined: without it, the core calls `exit()` instead,
-which on bare metal means the emulator stops dead.
+A broken Atari program then costs one frame and is reported through
+`ATARI_LastError()`; `CRASH_ACTION` decides what happens next. With
+`MONITOR`, the illegal/CIM site traps into the Monitor before reaching the
+`longjmp`, so the frame is not abandoned. This is why `HAVE_SETJMP` must stay
+defined: without it, the core calls `exit()` instead, which on bare metal means
+the emulator stops dead.
 
 ---
 

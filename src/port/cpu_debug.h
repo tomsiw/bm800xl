@@ -1,6 +1,10 @@
 /*
- * cpu_debug.h -- the tiny instruction-boundary interface used only by the
- * debug CPU execution variant.  The ordinary CPU loop does not include this.
+ * cpu_debug.h -- the small interface shared by the debug CPU loop and the
+ * rare fault paths in the ordinary loop.
+ *
+ * The ordinary instruction loop has no per-instruction check.  It calls into
+ * this interface only when it has already reached an illegal opcode or a BRK
+ * diagnostic stop, and only when the Monitor crash action is selected.
  */
 
 #ifndef ATARI_PI_CPU_DEBUG_H
@@ -14,6 +18,15 @@ int ATARI_DebugActive(void);
 int ATARI_DebugShouldStop(unsigned pc);
 void ATARI_DebugInstructionDone(void);
 void ATARI_DebugTrap(int reason, unsigned pc);
+
+/*
+ * Fault trapping for CRASH_ACTION=MONITOR.  The getter is false unless both
+ * the setting and the debugger's trap callback are present.  The two reason
+ * helpers are called only after that check succeeds.
+ */
+int ATARI_MonitorFaultTrapEnabled(void);
+void ATARI_DebugTrapBrk(unsigned pc);
+void ATARI_DebugTrapCpuFault(unsigned pc);
 
 /*
  * AArch64 `B` encoding used by the debugger to redirect CPU_GO's entry while

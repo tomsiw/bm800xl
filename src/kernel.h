@@ -206,6 +206,14 @@ private:
 	void EnterDebugMonitor (int reason, unsigned address);
 
 	/*
+	 * Releases the fault-trap hold set when Q leaves a fault Monitor for the
+	 * ordinary OSD.  Reset and power cycle release it because they replace
+	 * the stopped machine; closing that OSD releases it so the fault can
+	 * enter the Monitor again if it is still there.
+	 */
+	void ReleaseFaultTrapHold (void);
+
+	/*
 	 * Reports a failed start-up on screen and holds it there.
 	 *
 	 * Anything that stops the emulator before it can run must go through this,
@@ -356,6 +364,8 @@ private:
 	boolean			m_bCrashHalt;
 	boolean			m_bEmulationPaused;
 	boolean			m_bOpenOsdAfterTrap;
+	boolean			m_bFaultOsdPending;
+	boolean			m_bFaultOsdOpen;
 	char			m_LastFrameError[96];
 
 	/*

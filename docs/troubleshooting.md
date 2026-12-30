@@ -48,7 +48,7 @@ machine hangs immediately afterwards or the power is cut. **Read it on a PC**;
 that is the point of it. It is plain text:
 
 ```
-[       0 ms] BM800XL v1.3.21 emulator for Raspberry Pi
+[       0 ms] BM800XL v1.3.22 emulator for Raspberry Pi
 [       0 ms] Build: Feb 14 2026 11:02:31
 [       0 ms] --- stage: power-on (Circle started) ---
 [      12 ms] SD card interface started
@@ -77,11 +77,13 @@ It exists for the awkward case where the machine dies before it can write
 anything at all — a corrupted card, or a failure inside the SD interface itself.
 Without it, opening a new log would erase the only evidence there was.
 
-If the emulated CPU crashes, the current logs are closed and copied to
-`SD:/ATARI/bootlog.crash` and `SD:/ATARI/runtimelog.crash`. What happens next
-depends on `CRASH_ACTION`: by default the media settings are cleared and the Pi
-restarts after a white/yellow/red warning. The `.prev` file is the previous
-boot, not the crash copy.
+If the emulated CPU crashes, what happens depends on `CRASH_ACTION`. The
+restart and halt actions close the current logs and copy them to
+`SD:/ATARI/bootlog.crash` and `SD:/ATARI/runtimelog.crash`; by default the media
+settings are cleared and the Pi restarts after a white/yellow/red warning.
+`MONITOR` instead opens the 6502 Monitor at the faulting instruction and leaves
+the logs and media paths untouched. The `.prev` file is the previous boot, not
+the crash copy.
 
 Both are shown on the failure screen, newest session last.
 
@@ -598,27 +600,35 @@ the upstream bug.
 
 ## The emulator resets itself, or a game crashes
 
-If the emulated CPU executes one of the illegal "crash" opcodes, the core
-abandons the frame. The kernel treats this as unrecoverable: it writes the
-crash entries, closes the logs, moves them to `SD:/ATARI/bootlog.crash` and
-`SD:/ATARI/runtimelog.crash`, and then follows `CRASH_ACTION`:
+If the emulated CPU executes one of the illegal "crash" opcodes, what happens
+depends on `CRASH_ACTION`:
 
 | `CRASH_ACTION` | What happens |
 |---|---|
 | `COLOURS_RESTART` (default) | clears every disk, cartridge and cassette path, shows white, yellow and red for one second each, then restarts the Pi |
 | `RESTART` | clears every disk, cartridge and cassette path, then restarts the Pi |
 | `HALT` | clears every disk, cartridge and cassette path, shows a red screen and halts; the Pi is not restarted |
+| `MONITOR` | opens the 6502 Monitor at the faulting instruction; the logs and media paths are left intact and the Pi is not restarted |
 
 It does not keep warm-resetting the same fault.
 
-The runtime log records `Frame error: ...` with the core's description. A single
-crash is usually a game doing something the emulator cannot handle; an image
-that crashes again after a restart is broken or the wrong machine type
-(XL versus XE) is selected.
+For `COLOURS_RESTART`, `RESTART` and `HALT`, the kernel writes the crash entries,
+closes the logs, moves them to `SD:/ATARI/bootlog.crash` and
+`SD:/ATARI/runtimelog.crash`, and then acts as the table says. The runtime log
+records `Frame error: ...` with the core's description. A single crash is
+usually a game doing something the emulator cannot handle; an image that
+crashes again after a restart is broken or the wrong machine type (XL versus XE)
+is selected.
 
 For `HALT`, the logs are already archived and the red screen stays until power
-is removed. This is the mode to use when the crash itself needs to be inspected:
-the machine is not restarted and the media settings are left intact.
+is removed. For inspecting the crash itself, `MONITOR` is the better choice: it
+leaves the logs unarchived and the media paths intact, stops at the faulting
+instruction, and opens the Monitor there with `Stopped: CPU fault at XXXX`.
+**G** or **I** resumes at that instruction; if the cause is still present, the
+Monitor opens again. **Q** or **Esc** opens the ordinary OSD with the machine
+held at the fault, so the same instruction does not immediately re-enter the
+Monitor; reset or power cycle starts a fresh machine. See
+[The 6502 Monitor](monitor.md#crash-and-diagnostic-stops).
 
 **BRK is not in that class by default.** It is a normal 6502 instruction and the
 emulator runs it as the machine does, because that is how a debugger takes
@@ -628,9 +638,12 @@ control — MAC/65's DDT, for instance. If the log instead says
 Frame error: the emulated machine executed a BRK instruction
 ```
 
-then **Other options → Continue on BRK** has been turned off on purpose, and the
-machine is still running: the frame was abandoned, not the emulator. Turn it
-back on to stop reporting BRKs.
+then **Other options → Continue on BRK** has been turned off on purpose. With a
+restart or halt crash action the frame is abandoned again on the next attempt,
+which can look like a hang. With **CPU crash** set to `MONITOR`, the same BRK
+instead opens the Monitor at the instruction (`Stopped: BRK at XXXX`) and
+nothing is executed until you resume or change the setting. Turn Continue on
+BRK back on to stop treating BRKs as diagnostic stops.
 
 ---
 

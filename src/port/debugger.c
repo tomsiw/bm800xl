@@ -22,6 +22,8 @@ static int            s_skip_once;
 
 static atari_debug_trap_fn s_trap_fn;
 static void                *s_trap_context;
+static int                  s_fault_trap;
+static int                  s_fault_hold;
 
 unsigned ATARI_DebugBranchEncoding(unsigned from, unsigned to)
 {
@@ -105,6 +107,40 @@ void ATARI_MonitorSetTrapCallback(atari_debug_trap_fn callback, void *context)
 {
 	s_trap_fn = callback;
 	s_trap_context = context;
+}
+
+void ATARI_MonitorSetFaultTrap (int bEnable)
+{
+	s_fault_trap = bEnable ? 1 : 0;
+	if (!s_fault_trap) {
+		s_fault_hold = 0;
+	}
+}
+
+void ATARI_MonitorHoldFaultTrap (int bHold)
+{
+	s_fault_hold = bHold ? 1 : 0;
+}
+
+int ATARI_MonitorFaultTrapEnabled (void)
+{
+	return s_fault_trap && s_trap_fn != 0;
+}
+
+void ATARI_DebugTrapBrk (unsigned pc)
+{
+	if (s_fault_trap && s_trap_fn != 0 && !s_fault_hold)
+	{
+		s_trap_fn (s_trap_context, ATARI_DEBUG_STOP_BRK, pc);
+	}
+}
+
+void ATARI_DebugTrapCpuFault (unsigned pc)
+{
+	if (s_fault_trap && s_trap_fn != 0 && !s_fault_hold)
+	{
+		s_trap_fn (s_trap_context, ATARI_DEBUG_STOP_FAULT, pc);
+	}
 }
 
 void ATARI_MonitorSetBreakpoints(const unsigned short *addresses,

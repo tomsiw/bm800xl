@@ -21,7 +21,8 @@ hexadecimal. The current address pointer starts at the stopped PC.
 - **Q** or **Esc** leaves the console. A manually opened Monitor returns to
   Machine and memory. A Monitor opened by a breakpoint disarms execution
   checking, lets the interrupted frame finish, and then reopens the ordinary
-  OSD at the first frame boundary.
+  OSD at the first frame boundary. A fault stop also opens the ordinary OSD,
+  but holds the CPU at the fault while it is open; see below.
 
 Breakpoints and the current source buffer stay in Monitor memory through **G**
 and through stops. The source's file name and modified flag also survive the
@@ -39,6 +40,36 @@ After an ordinary **G** (with no enabled breakpoint), return to the Monitor with
 **F12 → Machine and memory → Monitor**. The next execution stop returns
 automatically; the source, symbols, breakpoints and pointer survive the round
 trip.
+
+## Crash and diagnostic stops
+
+When **Other options → CPU crash** is **Monitor** (`CRASH_ACTION=MONITOR`), the
+illegal 6502 crash opcodes (CIM) no longer abandon the frame. The CPU stops at
+the faulting instruction and the Monitor opens with
+`Stopped: CPU fault at XXXX`, its instruction disassembled. With **Continue on
+BRK** off (`CONTINUE_ON_BRK=0`), a BRK stops the same way with
+`Stopped: BRK at XXXX`. The runtime log records `Monitor: CPU fault at XXXX` or
+`Monitor: BRK at XXXX`.
+
+The PC is left at the faulting instruction, and the ordinary commands work:
+examine or deposit memory, change registers or PC, assemble, set breakpoints,
+then **G** to continue or **I** to step. If the cause is still present when
+execution resumes, the Monitor stops again. Fixing it means patching the
+instruction or its data, changing PC, or — for a diagnostic BRK — turning
+Continue on BRK back on. BRK with Continue on BRK on is a normal instruction
+and is not trapped.
+
+**Q** or **Esc** from a fault stop opens the ordinary OSD and leaves the
+machine stopped at the fault, so the same instruction does not immediately
+reopen the Monitor. The logs are not archived and the media settings are not
+cleared; those are behaviours of the other crash actions. Closing that OSD
+lets the fault enter the Monitor again. A reset or power cycle replaces the
+stopped machine and releases the hold.
+
+Only the two sites that would otherwise abandon the frame are checked: the
+illegal/CIM opcode and the diagnostic BRK. Normal instructions, including
+normal BRK handling, run the ordinary loop with no per-instruction Monitor
+check.
 
 ## Console commands
 
@@ -209,9 +240,10 @@ the current pass. Undocumented opcodes can still be emitted with `.BYTE`.
 While the Monitor is on screen the machine is paused, so drawing the console
 costs no emulated frame time. The console redraws only on input.
 
-The normal CPU instruction loop has no Monitor check, and `CPU_GO` contains no
-dispatch of its own. Instruction stepping and breakpoints use a separately
-compiled debug CPU loop. When execution debugging is armed, the debugger
+The ordinary CPU instruction loop has no per-instruction Monitor check;
+`CPU_GO` dispatches only at the CIM and diagnostic-BRK fault sites described
+above. Instruction stepping and breakpoints use a separately compiled debug CPU
+loop. When execution debugging is armed, the debugger
 replaces the first instruction of `CPU_GO` with a branch to that loop and
 restores it when disarmed, so ordinary emulation and an ordinary **G** run the
 original loop without an added test. The Monitor's source, symbols, console and
@@ -220,6 +252,6 @@ file prompt and message state live inside the same heap-allocated Monitor
 object, adding no BSS. Loading uses one temporary heap buffer of at most 256 KiB
 and frees it after a successful swap; saving writes the editor buffer directly
 and checks every write, flush and close. The assembler has no BSS buffers, and
-the debugger's own state occupies 76 bytes of BSS. Command
+the debugger's own state occupies 84 bytes of BSS. Command
 history is a 16 KiB heap buffer allocated on the first stored command; it adds
 no BSS.

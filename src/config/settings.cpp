@@ -570,6 +570,10 @@ static void ApplySetting (TAtariSettings *pSettings, const char *pKey, char *pVa
 		{
 			pSettings->nCrashAction = AtariCrashActionRedHalt;
 		}
+		else if (EqualsIgnoreCase (pValue, "MONITOR"))
+		{
+			pSettings->nCrashAction = AtariCrashActionMonitor;
+		}
 	}
 	/*
 	 * USB_JOYSTICKS and GPIO_JOYSTICKS are deliberately not read, now that one
@@ -824,7 +828,9 @@ boolean Settings_Save (const CAtariStorage &Storage, const char *pPath,
 		    Settings.nCrashAction == AtariCrashActionRestart
 			? "RESTART"
 		    : Settings.nCrashAction == AtariCrashActionRedHalt
-			? "HALT" : "COLOURS_RESTART");
+			? "HALT"
+		    : Settings.nCrashAction == AtariCrashActionMonitor
+			? "MONITOR" : "COLOURS_RESTART");
 
 	for (int i = 0; i < SETTINGS_MAX_DRIVES; i++)
 	{

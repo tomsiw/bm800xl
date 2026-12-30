@@ -81,6 +81,9 @@ Atari joystick.*
 - **6502 Monitor** under **Machine and memory → Monitor**: registers, memory
   examine/deposit through the Atari's own map, disassembly, breakpoints,
   single-step, direct PC control and 128-command history
+- **Crash Monitor**: with `CRASH_ACTION=MONITOR`, an illegal CPU crash opcode
+  or a diagnostic BRK stop (`CONTINUE_ON_BRK=0`) opens the 6502 Monitor at the
+  faulting instruction instead of restarting or hanging
 - **Machine-aware OSD brand**: the main header is `BM800XL` for Atari XL and
   `BM130XE` for Atari XE
 - **MAC/65-compatible assembler** in the Monitor: a plain-text source editor
@@ -399,9 +402,10 @@ This matters, so it is stated plainly rather than buried.
 The Monitor's assembler/disassembler has been exercised by a host-side test
 harness, and its debugger state transitions have been host-tested. The OSD
 walkthrough has been exercised on hardware; the 1.3.6 layout, command and editor
-fixes from that pass plus the 1.3.7-1.3.21 debugger, logging, help, command
+fixes from that pass plus the 1.3.7-1.3.22 debugger, logging, help, command
 parsing, listing, deposit, history, assembler-error, machine-label and
-Windows-key, meta-action and source-file changes await a second confirmation.
+Windows-key, meta-action, source-file and crash-Monitor changes await a second
+confirmation.
 
 **Verified on hardware (Raspberry Pi 400, 720p, HDMI):**
 

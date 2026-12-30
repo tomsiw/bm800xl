@@ -1522,6 +1522,8 @@ const char *CAtariMenu::GetItemValue (unsigned nIndex) const
 				return "Restart";
 			case AtariCrashActionRedHalt:
 				return "Red halt";
+			case AtariCrashActionMonitor:
+				return "Monitor";
 			case AtariCrashActionColoursRestart:
 			default:
 				return "Colours+Restart";
@@ -2139,7 +2141,8 @@ void CAtariMenu::AdjustSetting (int nDelta)
 				{
 					AtariCrashActionColoursRestart,
 					AtariCrashActionRestart,
-					AtariCrashActionRedHalt
+					AtariCrashActionRedHalt,
+					AtariCrashActionMonitor
 				};
 				const int nCount = (int) (sizeof Actions / sizeof Actions[0]);
 

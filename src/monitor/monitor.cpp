@@ -399,7 +399,9 @@ void CMonitor::NotifyTrap (const char *pReason, int nReason)
 	ATARI_MonitorGetCPU (&State);
 	m_nPointer = State.pc & 0xffff;
 	Printf ("Stopped: %s", pReason != 0 ? pReason : "execution stop");
-	if (nReason == ATARI_DEBUG_STOP_STEP)
+	if (   nReason == ATARI_DEBUG_STOP_STEP
+	    || nReason == ATARI_DEBUG_STOP_BRK
+	    || nReason == ATARI_DEBUG_STOP_FAULT)
 	{
 		CmdDisassemble ("");
 	}

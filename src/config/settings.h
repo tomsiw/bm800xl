@@ -85,6 +85,7 @@ enum TAtariCrashAction
 	AtariCrashActionColoursRestart = 0,	///< white/yellow/red, then reboot
 	AtariCrashActionRestart,		///< reboot immediately
 	AtariCrashActionRedHalt,		///< red screen and halt
+	AtariCrashActionMonitor,		///< stop in the 6502 Monitor
 	AtariCrashActionUnknown
 };
 

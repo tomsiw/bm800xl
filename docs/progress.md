@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 29 December 2026, at version **1.3.21** following `17e61fb`.
+**Last updated:** 30 December 2026, at version **1.3.22** following `4c04959`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
@@ -54,7 +54,7 @@ See the record below for the older measurements and the corrections they need.
 | Keyboard | USB verified direct; `usbkeys.cfg` remapping verified; Pico ATARI-keyboard adapter; keyboard joystick mode; hub unsupported on Zero 2 W |
 | Snapshots | save, save-as-new, load and erase **verified on hardware** |
 | OSD menu | opens, navigates, applies settings; 16x16/24x24/32x32 Atari-character font variants selected by display size; scaled layout; warm reset, cold reset and power cycle; no flicker; stable backgrounds skip idle redraws |
-| 6502 Monitor | OSD console with mapped-memory examine/deposit, CPU registers, disassembly, eight breakpoints, single-step, direct PC control and 128-command history; MAC/65-syntax source editor/assembler with plain-text includes and 256 KiB source-file load/save. Build and host logic tests pass; first hardware walkthrough done, 1.3.6-1.3.21 changes awaiting confirmation |
+| 6502 Monitor | OSD console with mapped-memory examine/deposit, CPU registers, disassembly, eight breakpoints, single-step, direct PC control and 128-command history; `CRASH_ACTION=MONITOR` opens it at an illegal/CIM opcode or a diagnostic BRK; MAC/65-syntax source editor/assembler with plain-text includes and 256 KiB source-file load/save. Build and host logic tests pass; first hardware walkthrough done, 1.3.6-1.3.22 changes awaiting confirmation |
 | Activity LED | lit while the machine runs, dark while a file is read or written, 1 Hz blink after a failure; replaces the SD driver's per-transfer blinking |
 | Pixel scaling | 4:3 aspect fit, or exact 2x/3x in a border, chosen in the menu and applied live; 2x costs under half the fill, 3x at 1080p costs what 720p 4:3 used to; 4x (1344x960) is offered only where it fits, i.e. 1080p |
 | Scanlines | off/on and the 85/90/95 % factor, both applied live; the dim band repeats once per upscaled Atari line; at 1080p 4:3 the fill is 7.4 ms off and 7.8 ms on, so the effect is nearly free; also free at 2x and 720p |
@@ -593,6 +593,20 @@ current state:
   heap-allocated Monitor object, adding no BSS. The source editor's Enter
   auto-indent now counts only whitespace before the cursor, so pressing Enter
   inside an indentation no longer adds more spaces each time.
+- **Version 1.3.22 crash Monitor**: `CRASH_ACTION=MONITOR` adds a fourth CPU
+  crash action, shown as **Monitor** in the OSD's CPU crash row. An illegal/CIM
+  opcode or a BRK diagnostic stop (`CONTINUE_ON_BRK=0`) now stops at the
+  faulting instruction and opens the existing 6502 Monitor with
+  `CPU fault at XXXX` / `BRK at XXXX`, with registers synchronised and the
+  instruction disassembled. **G**/**I** resume at that instruction, and re-stop
+  if the cause remains; **Q**/**Esc** opens the ordinary OSD while the CPU stays
+  held at the fault, and closing that OSD or resetting releases the hold. The
+  Monitor action leaves logs and media paths untouched and does not restart,
+  unlike the other three crash actions. The check is made only at those two
+  fault sites in both the ordinary and debug CPU loops, so normal emulation has
+  no per-instruction check; the debugger's BSS grows from 76 to 84 bytes. Host
+  tests cover the new gate and hold; the Pi 3 image builds cleanly at 1075.2 KiB
+  with 167.7 KiB headroom.
 
 ---
 
@@ -668,8 +682,10 @@ failures. They are listed because they are invisible until they bite.
     program that installs a BRK handler — a debugger is the usual one — is
     therefore broken by the default, silently apart from a frame error in the log.
     The flag is `CONTINUE_ON_BRK` in this project's settings file, default 1.
-    The other two `longjmp`s in the core (illegal CIM opcodes, invalid ESC)
-    remain unconditional and are what the crash containment still catches.
+    With `CRASH_ACTION=MONITOR`, the illegal-CIM and diagnostic-BRK sites trap
+    into the Monitor instead of longjmping; with the other actions the
+    `longjmp`s remain. The separate invalid-ESC `longjmp` in `esc.c` is
+    unchanged and still unconditional.
 
 13. **The menu only ever sees the keys a keyboard driver classifies as menu
     keys.** `ConsumeMenuKeyEvent()` is the only route into
@@ -691,7 +707,7 @@ failures. They are listed because they are invisible until they bite.
     said 816 KB while the kernel was 2.2 MB. `build.ps1` and `verify.ps1` now read
     `_end` from the ELF and refuse an image that does not fit; large buffers
     belong on the heap. The 1.2.7 kernel64 image left about 282 KiB of static
-    headroom and the 1.3.21 image leaves about 168 KiB — not a lot, so check
+    headroom and the 1.3.22 image leaves about 168 KiB — not a lot, so check
     before adding another buffer.
 
 15. **The Atari character set is indexed by internal codes, not ASCII, and its

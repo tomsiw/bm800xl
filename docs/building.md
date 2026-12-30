@@ -122,11 +122,11 @@ under the makefile's target name.
 The release version is one line in `src/version.h`:
 
 ```cpp
-#define ATARI_VERSION		"1.3.21"
+#define ATARI_VERSION		"1.3.22"
 ```
 
-It appears in the main OSD header as `BM800XL v1.3.21` for Atari XL or
-`BM130XE v1.3.21` for Atari XE, and as `BM800XL v1.3.21` in the first line of
+It appears in the main OSD header as `BM800XL v1.3.22` for Atari XL or
+`BM130XE v1.3.22` for Atari XE, and as `BM800XL v1.3.22` in the first line of
 the boot log (written before settings are loaded). Increment `ATARI_VERSION`
 for every new kernel image produced, so an updated image is identifiable. The
 OSD adds the `v`. The separate updater compatibility code in
@@ -228,7 +228,7 @@ just want a card that works in every model with the stock `config64.txt`, build
 ## Host tests
 
 The Monitor's assembler/disassembler, its command-line splitting, its command
-history and its breakpoint/single-step state machine have stand-alone host
+history and its breakpoint/single-step/fault-trap state machine have stand-alone host
 tests. They are not part of the kernel image.
 From the repository root, in the MSYS2 shell:
 

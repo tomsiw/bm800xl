@@ -560,6 +560,24 @@ void ATARI_MonitorArmStep(unsigned pc, unsigned count);
 void ATARI_MonitorDisarm(void);
 
 /*
+ * When enabled, an illegal opcode or a BRK diagnostic stop raises the
+ * debugger trap (ATARI_DEBUG_STOP_FAULT or ATARI_DEBUG_STOP_BRK) and opens
+ * the Monitor at that instruction instead of longjmping out of the frame.
+ * This is the CRASH_ACTION=MONITOR mode.  The flag is read only at those two
+ * rare fault sites, so normal emulation has no per-instruction check.
+ */
+void ATARI_MonitorSetFaultTrap(int bEnable);
+
+/*
+ * Holds off only the fault callback while still letting the CPU loops stop at
+ * the faulting instruction.  Q from a fault Monitor sets this so the ordinary
+ * OSD can open without the same defect immediately re-entering the Monitor;
+ * the machine stays stopped at the fault until reset or the OSD is left.  It
+ * does not affect ordinary breakpoint or step traps.
+ */
+void ATARI_MonitorHoldFaultTrap(int bHold);
+
+/*
  * Whether the last frame error was a CPU crash.
  *
  * A crash leaves the emulated machine somewhere it cannot continue from, so it

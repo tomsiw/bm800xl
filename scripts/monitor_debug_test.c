@@ -1,5 +1,6 @@
 /*
- * Host test for the Monitor's breakpoint and single-step state machine.
+ * Host test for the Monitor's breakpoint, single-step and fault-trap state
+ * machine.
  *
  * From the repository root, in the MSYS2 shell:
  *
@@ -95,6 +96,41 @@ int main(void)
 	ATARI_MonitorSetBreakpoints(a, e, 8);
 	ATARI_MonitorArmGo(0x4000);
 	ck("go without breakpoints is inactive", !ATARI_DebugActive());
+
+	{
+		int before = trap_count;
+
+		ATARI_MonitorSetFaultTrap(1);
+		ck("fault trap enabled", ATARI_MonitorFaultTrapEnabled());
+
+		trap_reason = -1;
+		ATARI_DebugTrapBrk(0x1111);
+		ck("BRK fault trap",
+		   trap_count == before + 1
+		   && trap_reason == ATARI_DEBUG_STOP_BRK);
+
+		trap_reason = -1;
+		ATARI_DebugTrapCpuFault(0x2222);
+		ck("CPU fault trap",
+		   trap_count == before + 2
+		   && trap_reason == ATARI_DEBUG_STOP_FAULT);
+
+		ATARI_MonitorHoldFaultTrap(1);
+		before = trap_count;
+		ATARI_DebugTrapBrk(0x1111);
+		ATARI_DebugTrapCpuFault(0x2222);
+		ck("held fault trap stays enabled without opening Monitor",
+		   ATARI_MonitorFaultTrapEnabled() && trap_count == before);
+
+		ATARI_MonitorHoldFaultTrap(0);
+		ATARI_DebugTrapCpuFault(0x2222);
+		ck("released fault trap opens Monitor",
+		   trap_count == before + 1
+		   && trap_reason == ATARI_DEBUG_STOP_FAULT);
+
+		ATARI_MonitorSetFaultTrap(0);
+		ck("fault trap disabled", !ATARI_MonitorFaultTrapEnabled());
+	}
 
 	printf(fails ? "FAILURES %d\n" : "ALL PASS\n", fails);
 	return fails ? 1 : 0;

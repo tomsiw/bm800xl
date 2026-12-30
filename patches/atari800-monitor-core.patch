@@ -1,13 +1,77 @@
 diff --git a/src/cpu.c b/src/cpu.c
-index 5061a86..22a4cb9 100644
+index 5061a86..5d03789 100644
 --- a/src/cpu.c
 +++ b/src/cpu.c
-@@ -2487,6 +2487,18 @@ void CPU_GO(int limit)
+@@ -453,6 +453,13 @@ static const int cycles[256] =
+ 	2, 5, 2, 8, 4, 4, 6, 6, 2, 4, 2, 7, 4, 4, 7, 7		/* Fx */
+ };
+ 
++/*
++ * The debugger interface is used by the two fault sites below, the only
++ * points in the ordinary instruction loop that can open the Monitor.  The
++ * per-instruction loop itself remains free of any debugger check.
++ */
++#include "cpu_debug.h"
++
+ /* 6502 emulation routine */
+ #ifndef NO_GOTO
+ __extension__ /* suppress -ansi -pedantic warnings */
+@@ -904,8 +911,26 @@ void CPU_GO(int limit)
+ 	OPCODE(00)				/* BRK */
+ #ifdef LIBATARI800
+ #ifdef HAVE_SETJMP
+-		if (!libatari800_continue_on_brk)
++		if (!libatari800_continue_on_brk) {
++			/*
++			 * With CRASH_ACTION=MONITOR the diagnostic stop enters the
++			 * Monitor at the BRK itself instead of unwinding the frame.
++			 * PC points past the opcode, so put it back for the Monitor;
++			 * a resumed BRK is handled by the normal path once
++			 * CONTINUE_ON_BRK is set.
++			 */
++			if (ATARI_MonitorFaultTrapEnabled()) {
++				PC--;
++				UPDATE_GLOBAL_REGS;
++				CPU_GetStatus();
++				ATARI_DebugTrapBrk((unsigned) CPU_regPC);
++				CPU_PutStatus();
++				UPDATE_LOCAL_REGS;
++				UPDATE_GLOBAL_REGS;
++				return;
++			}
+ 			longjmp(libatari800_cpu_crash, LIBATARI800_BRK_INSTRUCTION);
++		}
+ #endif /* HAVE_SETJMP */
+ #else /* LIBATARI800 */
+ #ifdef MONITOR_BREAK
+@@ -2351,6 +2376,23 @@ void CPU_GO(int limit)
+ 		UI_crash_code = insn;
+ 		UI_Run();
+ #else
++#ifdef LIBATARI800
++#ifdef HAVE_SETJMP
++		/*
++		 * The illegal opcode has already been decoded, but with the Monitor
++		 * crash action it is not a reason to abandon the frame.  The CPU
++		 * is at the instruction boundary just before it, so the Monitor
++		 * can inspect or patch the cause and resume from here.
++		 */
++		if (ATARI_MonitorFaultTrapEnabled()) {
++			ATARI_DebugTrapCpuFault((unsigned) CPU_regPC);
++			CPU_PutStatus();
++			UPDATE_LOCAL_REGS;
++			UPDATE_GLOBAL_REGS;
++			return;
++		}
++#endif /* HAVE_SETJMP */
++#endif /* LIBATARI800 */
+ 		CPU_cim_encountered = TRUE;
+ #ifdef LIBATARI800
+ #ifdef HAVE_SETJMP
+@@ -2487,6 +2529,16 @@ void CPU_GO(int limit)
  	UPDATE_GLOBAL_REGS;
  }
  
-+#include "cpu_debug.h"
-+
 +#ifndef FALCON_CPUASM
 +/*
 + * The Monitor's instruction-stepping CPU loop.  It is compiled from a copy of
@@ -23,10 +87,10 @@ index 5061a86..22a4cb9 100644
  #ifdef MONITOR_PROFILE
 diff --git a/src/cpu_go_debug.inc b/src/cpu_go_debug.inc
 new file mode 100644
-index 0000000..d6f606b
+index 0000000..4e532d2
 --- /dev/null
 +++ b/src/cpu_go_debug.inc
-@@ -0,0 +1,2044 @@
+@@ -0,0 +1,2079 @@
 +#ifndef NO_GOTO
 +__extension__ /* suppress -ansi -pedantic warnings */
 +#endif
@@ -488,8 +552,26 @@ index 0000000..d6f606b
 +	OPCODE(00)				/* BRK */
 +#ifdef LIBATARI800
 +#ifdef HAVE_SETJMP
-+		if (!libatari800_continue_on_brk)
++		if (!libatari800_continue_on_brk) {
++			/*
++			 * With CRASH_ACTION=MONITOR the diagnostic stop enters the
++			 * Monitor at the BRK itself instead of unwinding the frame.
++			 * PC points past the opcode, so put it back for the Monitor;
++			 * a resumed BRK is handled by the normal path once
++			 * CONTINUE_ON_BRK is set.
++			 */
++			if (ATARI_MonitorFaultTrapEnabled()) {
++				PC--;
++				UPDATE_GLOBAL_REGS;
++				CPU_GetStatus();
++				ATARI_DebugTrapBrk((unsigned) CPU_regPC);
++				CPU_PutStatus();
++				UPDATE_LOCAL_REGS;
++				UPDATE_GLOBAL_REGS;
++				return;
++			}
 +			longjmp(libatari800_cpu_crash, LIBATARI800_BRK_INSTRUCTION);
++		}
 +#endif /* HAVE_SETJMP */
 +#else /* LIBATARI800 */
 +#ifdef MONITOR_BREAK
@@ -1935,6 +2017,23 @@ index 0000000..d6f606b
 +		UI_crash_code = insn;
 +		UI_Run();
 +#else
++#ifdef LIBATARI800
++#ifdef HAVE_SETJMP
++		/*
++		 * The illegal opcode has already been decoded, but with the Monitor
++		 * crash action it is not a reason to abandon the frame.  The CPU
++		 * is at the instruction boundary just before it, so the Monitor
++		 * can inspect or patch the cause and resume from here.
++		 */
++		if (ATARI_MonitorFaultTrapEnabled()) {
++			ATARI_DebugTrapCpuFault((unsigned) CPU_regPC);
++			CPU_PutStatus();
++			UPDATE_LOCAL_REGS;
++			UPDATE_GLOBAL_REGS;
++			return;
++		}
++#endif /* HAVE_SETJMP */
++#endif /* LIBATARI800 */
 +		CPU_cim_encountered = TRUE;
 +#ifdef LIBATARI800
 +#ifdef HAVE_SETJMP

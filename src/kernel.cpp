@@ -418,6 +418,8 @@ CAtariKernel::CAtariKernel (void)
 	m_bCrashHalt (FALSE),
 	m_bEmulationPaused (FALSE),
 	m_bOpenOsdAfterTrap (FALSE),
+	m_bFaultOsdPending (FALSE),
+	m_bFaultOsdOpen (FALSE),
 	m_bKeyboardSeen (FALSE),
 	m_bKeyboardWarned (FALSE),
 	m_nKeyboardFrames (0)
@@ -914,6 +916,8 @@ boolean CAtariKernel::Initialize (void)
 	 * machine.
 	 */
 	ATARI_SetContinueOnBrk (m_Settings.bContinueOnBrk);
+	ATARI_MonitorSetFaultTrap (
+		m_Settings.nCrashAction == AtariCrashActionMonitor ? 1 : 0);
 
 	if (!m_Settings.bContinueOnBrk)
 	{
@@ -1264,6 +1268,11 @@ void CAtariKernel::EnterDebugMonitor (int reason, unsigned address)
 		break;
 	}
 
+	if (reason == ATARI_DEBUG_STOP_BRK || reason == ATARI_DEBUG_STOP_FAULT)
+	{
+		ATARI_RuntimeLog ("Monitor: %s", Reason);
+	}
+
 	m_Menu.OpenTrapMonitor (Reason, reason);
 	if (!m_Menu.IsMonitorTrapSession () || m_pKeyboard == 0)
 	{
@@ -1369,8 +1378,26 @@ void CAtariKernel::EnterDebugMonitor (int reason, unsigned address)
 		 * The current frame is allowed to finish with debugging disarmed.
 		 * RunFrame() opens the ordinary OSD at its first frame boundary.
 		 */
+		if (reason == ATARI_DEBUG_STOP_BRK || reason == ATARI_DEBUG_STOP_FAULT)
+		{
+			/*
+			 * Leaving a fault stop with Q must not execute the illegal
+			 * opcode again while the OSD opens.  Hold only the Monitor
+			 * callback: the CPU loops still stop at the fault, so the
+			 * machine stays frozen there until reset or the OSD closes.
+			 */
+			ATARI_MonitorHoldFaultTrap (1);
+			m_bFaultOsdPending = TRUE;
+		}
 		m_bOpenOsdAfterTrap = TRUE;
 	}
+}
+
+void CAtariKernel::ReleaseFaultTrapHold (void)
+{
+	m_bFaultOsdPending = FALSE;
+	m_bFaultOsdOpen = FALSE;
+	ATARI_MonitorHoldFaultTrap (0);
 }
 
 /*
@@ -2044,6 +2071,15 @@ void CAtariKernel::RunFrame (void)
 
 		if (bMenuWasOpen && !bMenuOpen)
 		{
+			/*
+			 * The ordinary OSD opened after Q from a fault Monitor has
+			 * been left.  Let a remaining fault open the Monitor again.
+			 */
+			if (m_bFaultOsdOpen)
+			{
+				ReleaseFaultTrapHold ();
+			}
+
 			ATARI_ApplyPendingColdStart ();
 
 			/*
@@ -2164,6 +2200,19 @@ void CAtariKernel::RunFrame (void)
 						m_bCrashHalt = TRUE;
 						break;
 
+					case AtariCrashActionMonitor:
+						/*
+						* The CPU loops trap illegal opcodes and BRK
+						* stops directly into the Monitor.  If one ever
+						* reaches this handler -- for example with a
+						* monitor callback that was not installed -- stop
+						* on red rather than restarting, so the failure
+						* remains visible.
+						*/
+						m_Video.FillSolid (ATARI_COLOR_RGB (0xff, 0x00, 0x00));
+						m_bCrashHalt = TRUE;
+						break;
+
 					case AtariCrashActionRestart:
 						ClearMediaFromSettings ();
 						m_bRestartPi = TRUE;
@@ -2201,6 +2250,19 @@ void CAtariKernel::RunFrame (void)
 		if (!m_Menu.IsOpen ())
 		{
 			m_Menu.Toggle ();
+		}
+		if (m_bFaultOsdPending)
+		{
+			m_bFaultOsdPending = FALSE;
+			if (m_Menu.IsOpen ())
+			{
+				m_bFaultOsdOpen = TRUE;
+			}
+			else
+			{
+				/* The OSD could not open, so do not leave the fault held. */
+				ReleaseFaultTrapHold ();
+			}
 		}
 	}
 
@@ -2827,6 +2889,24 @@ boolean CAtariKernel::ApplySettings (const TAtariSettings &Settings)
 		ATARI_SetContinueOnBrk (Settings.bContinueOnBrk);
 	}
 
+	if (Settings.nCrashAction != m_AppliedSettings.nCrashAction)
+	{
+		if (bRunning)
+		{
+			CBootLog::Get ()->RecordRuntimef (
+				"apply: crash action set to %s",
+				Settings.nCrashAction == AtariCrashActionMonitor
+					? "Monitor"
+				: Settings.nCrashAction == AtariCrashActionRestart
+					? "Restart"
+				: Settings.nCrashAction == AtariCrashActionRedHalt
+					? "Red halt" : "Colours+Restart");
+		}
+
+		ATARI_MonitorSetFaultTrap (
+			Settings.nCrashAction == AtariCrashActionMonitor ? 1 : 0);
+	}
+
 	/* Read at start-up only: recorded, not applied. */
 	if (Settings.nJoystickInterface != m_AppliedSettings.nJoystickInterface
 	    && bRunning)
@@ -3395,6 +3475,8 @@ void CAtariKernel::DrawNotice (void)
 
 void CAtariKernel::ColdReset (void)
 {
+	ReleaseFaultTrapHold ();
+
 	/*
 	 * Logged on both sides of the call.
 	 *
@@ -3411,6 +3493,8 @@ void CAtariKernel::ColdReset (void)
 
 void CAtariKernel::WarmReset (void)
 {
+	ReleaseFaultTrapHold ();
+
 	CBootLog::Get ()->RecordRuntime ("OSD: warm reset requested");
 	ATARI_WarmReset ();
 	CBootLog::Get ()->RecordRuntime ("OSD: warm reset returned");
@@ -3437,6 +3521,8 @@ void CAtariKernel::SetTextInputActive (boolean bActive)
 
 boolean CAtariKernel::PowerCycle (void)
 {
+	ReleaseFaultTrapHold ();
+
 	/*
 	 * The configuration is rebuilt from the settings first: the core is about to
 	 * be built again, so machine type, RAM, video standard and the sound settings
