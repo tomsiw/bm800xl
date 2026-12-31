@@ -398,6 +398,11 @@ CMonitor::CMonitor (void)
 	m_nLeftColumn (0),
 	m_nEditorRows (0),
 	m_nEditorColumns (0),
+	m_pClipboard (0),
+	m_nClipboardLength (0),
+	m_nClipboardCapacity (0),
+	m_bSelection (FALSE),
+	m_nSelectionAnchor (0),
 	m_nFilePromptLength (0),
 	m_nFilePromptCursor (0),
 	m_nFilePromptLeft (0),
@@ -424,6 +429,8 @@ CMonitor::CMonitor (void)
 	m_cRepeatChar (0),
 	m_nRepeatAtTicks (0),
 	m_nRepeatIntervalMs (0),
+	m_bRepeatShift (FALSE),
+	m_bRepeatControl (FALSE),
 	m_pAssembler (0),
 	m_nEmitBytes (0),
 	m_nEmitFirst (0),
@@ -454,6 +461,7 @@ CMonitor::~CMonitor (void)
 {
 	ClearIncludes ();
 	delete m_pAssembler;
+	free (m_pClipboard);
 	free (m_pSource);
 	free (m_pOutput);
 }
@@ -476,6 +484,7 @@ void CMonitor::Open (void)
 	m_bFileThenLoad = FALSE;
 	m_bFileMessage = FALSE;
 	m_nMode = ModeConsole;
+	SourceClearSelection ();
 	ResetInput ();
 	m_nOutScroll = 0;
 	atari_cpu_state_t State;
@@ -492,6 +501,7 @@ void CMonitor::Close (void)
 {
 	ResetInput ();
 	m_nMode = ModeConsole;
+	SourceClearSelection ();
 	m_nRepeatKey = 0;
 	m_cRepeatChar = 0;
 	m_nFilePrompt = FilePromptNone;
@@ -576,7 +586,7 @@ boolean CMonitor::Tick (void)
 		char c = m_cRepeatChar;
 		if (m_nMode == ModeSource)
 		{
-			SourceKey (0, TRUE, FALSE, FALSE, c);
+			SourceKey (0, TRUE, m_bRepeatShift, m_bRepeatControl, c);
 		}
 		return TRUE;
 	}
@@ -584,7 +594,8 @@ boolean CMonitor::Tick (void)
 	int nKey = m_nRepeatKey;
 	m_nRepeatKey = 0;
 	boolean bHandled = (m_nMode == ModeSource)
-			 ? SourceKey (nKey, TRUE, FALSE, FALSE, 0)
+			 ? SourceKey (nKey, TRUE, m_bRepeatShift,
+				      m_bRepeatControl, 0)
 			 : ConsoleKey (nKey, TRUE, FALSE, FALSE, 0);
 	m_nRepeatKey = nKey;
 	return bHandled;
@@ -819,17 +830,23 @@ boolean CMonitor::HandleKeyEvent (int nKey, boolean bPressed, boolean bShift,
 		if (nKey == m_nRepeatKey)
 		{
 			m_nRepeatKey = 0;
+			m_bRepeatShift = FALSE;
+			m_bRepeatControl = FALSE;
 		}
 		if (   m_cRepeatChar != 0
 		    && (nKey == ATARI_KEY_SPACE || nKey == ATARI_KEY_BACKSPACE))
 		{
 			m_cRepeatChar = 0;
+			m_bRepeatShift = FALSE;
+			m_bRepeatControl = FALSE;
 		}
 		return TRUE;
 	}
 
 	m_nRepeatKey = 0;
 	m_cRepeatChar = 0;
+	m_bRepeatShift = FALSE;
+	m_bRepeatControl = FALSE;
 	boolean bHandled = m_nMode == ModeSource
 			 ? SourceKey (nKey, bPressed, bShift, bControl, c)
 			 : ConsoleKey (nKey, bPressed, bShift, bControl, c);
@@ -849,12 +866,16 @@ boolean CMonitor::HandleKeyEvent (int nKey, boolean bPressed, boolean bShift,
 		if (bRepeat && c == 0)
 		{
 			m_nRepeatKey = nKey;
+			m_bRepeatShift = bShift;
+			m_bRepeatControl = bControl;
 			m_nRepeatIntervalMs = 70;
 			m_nRepeatAtTicks = CTimer::Get ()->GetTicks () + MSEC2HZ (400);
 		}
 		else if (m_nMode == ModeSource && (c == ' ' || c == 8))
 		{
 			m_cRepeatChar = c;
+			m_bRepeatShift = bShift;
+			m_bRepeatControl = bControl;
 			m_nRepeatIntervalMs = 70;
 			m_nRepeatAtTicks = CTimer::Get ()->GetTicks () + MSEC2HZ (400);
 		}
@@ -1836,6 +1857,7 @@ boolean CMonitor::OpenSource (void)
 	m_bFileMessage = FALSE;
 	m_nRepeatKey = 0;
 	m_cRepeatChar = 0;
+	SourceClearSelection ();
 	SourceEnsureCursorVisible ();
 	return TRUE;
 }
@@ -1843,6 +1865,7 @@ boolean CMonitor::OpenSource (void)
 void CMonitor::CloseSource (void)
 {
 	m_nMode = ModeConsole;
+	SourceClearSelection ();
 	m_bEditorError = FALSE;
 	m_nFilePrompt = FilePromptNone;
 	m_bFileThenLoad = FALSE;
@@ -1988,6 +2011,7 @@ void CMonitor::SourceGotoLine (unsigned nLine)
 	{
 		return;
 	}
+	SourceClearSelection ();
 	if (nLine < 1) nLine = 1;
 	unsigned nLines = SourceLineCount ();
 	if (nLine > nLines) nLine = nLines;
@@ -2000,6 +2024,15 @@ void CMonitor::SourceGotoLine (unsigned nLine)
 
 void CMonitor::SourceInsert (char c)
 {
+	if (SourceSelectionActive ())
+	{
+		SourceDeleteSelection ();
+	}
+	else
+	{
+		SourceClearSelection ();
+	}
+
 	if (!EnsureSourceCapacity (1))
 	{
 		return;
@@ -2015,6 +2048,15 @@ void CMonitor::SourceInsert (char c)
 
 void CMonitor::SourceNewline (void)
 {
+	if (SourceSelectionActive ())
+	{
+		SourceDeleteSelection ();
+	}
+	else
+	{
+		SourceClearSelection ();
+	}
+
 	/*
 	 * Repeat only the leading whitespace that is before the cursor.  Any
 	 * whitespace after the cursor moves to the new line; inserting the full
@@ -2045,6 +2087,13 @@ void CMonitor::SourceNewline (void)
 
 void CMonitor::SourceBackspace (void)
 {
+	if (SourceSelectionActive ())
+	{
+		SourceDeleteSelection ();
+		return;
+	}
+	SourceClearSelection ();
+
 	if (m_nCursor == 0)
 	{
 		return;
@@ -2060,6 +2109,13 @@ void CMonitor::SourceBackspace (void)
 
 void CMonitor::SourceDelete (void)
 {
+	if (SourceSelectionActive ())
+	{
+		SourceDeleteSelection ();
+		return;
+	}
+	SourceClearSelection ();
+
 	if (m_nCursor >= m_nSourceLength)
 	{
 		return;
@@ -2116,7 +2172,23 @@ void CMonitor::SourceMoveHorizontal (int nDelta)
 	unsigned nStart = SourceLineStart (m_nCursor);
 	if (nDelta < 0)
 	{
-		if (m_nCursor > nStart) m_nCursor--;
+		if (m_nCursor > nStart)
+		{
+			m_nCursor--;
+		}
+		else if (nStart > 0)
+		{
+			/*
+			 * At the first character, wrap to the previous line.  The
+			 * newline before this line is the previous line's end; land
+			 * on its last real character, or on that single position
+			 * when the previous line is empty.
+			 */
+			unsigned nPrevEnd = nStart - 1;
+			unsigned nPrevStart = SourceLineStart (nPrevEnd);
+			m_nCursor = nPrevEnd > nPrevStart
+				  ? nPrevEnd - 1 : nPrevEnd;
+		}
 	}
 	else
 	{
@@ -2127,6 +2199,192 @@ void CMonitor::SourceMoveHorizontal (int nDelta)
 	}
 	SourceResetColumn ();
 	SourceEnsureCursorVisible ();
+}
+
+void CMonitor::SourceClearSelection (void)
+{
+	m_bSelection = FALSE;
+	m_nSelectionAnchor = 0;
+}
+
+boolean CMonitor::SourceSelectionActive (void) const
+{
+	return m_pSource != 0 && m_bSelection
+	    && m_nSelectionAnchor != m_nCursor;
+}
+
+unsigned CMonitor::SourceSelectionStart (void) const
+{
+	return m_nSelectionAnchor < m_nCursor
+	     ? m_nSelectionAnchor : m_nCursor;
+}
+
+unsigned CMonitor::SourceSelectionEnd (void) const
+{
+	return m_nSelectionAnchor < m_nCursor
+	     ? m_nCursor : m_nSelectionAnchor;
+}
+
+boolean CMonitor::SourceDeleteSelection (void)
+{
+	if (!SourceSelectionActive ())
+	{
+		return FALSE;
+	}
+
+	unsigned nStart = SourceSelectionStart ();
+	unsigned nEnd = SourceSelectionEnd ();
+
+	memmove (m_pSource + nStart, m_pSource + nEnd,
+		 m_nSourceLength - nEnd + 1);
+	m_nSourceLength -= nEnd - nStart;
+	m_nCursor = nStart;
+	m_bSourceDirty = TRUE;
+	SourceClearSelection ();
+	SourceResetColumn ();
+	SourceEnsureCursorVisible ();
+	return TRUE;
+}
+
+boolean CMonitor::SourceSetClipboard (const char *pData, unsigned nLength)
+{
+	if (pData == 0 && nLength != 0)
+	{
+		return FALSE;
+	}
+	if (nLength > SourceMaxBytes)
+	{
+		return FALSE;
+	}
+
+	unsigned nNeed = nLength + 1;
+	if (nNeed > m_nClipboardCapacity)
+	{
+		unsigned nMaxCapacity = SourceMaxBytes + 1;
+		unsigned nCapacity = m_nClipboardCapacity > 0
+				   ? m_nClipboardCapacity : SourceInitialCapacity;
+		while (nCapacity < nNeed)
+		{
+			if (nCapacity > nMaxCapacity / 2)
+			{
+				nCapacity = nMaxCapacity;
+				break;
+			}
+			nCapacity *= 2;
+		}
+		if (nCapacity < nNeed)
+		{
+			nCapacity = nNeed;
+		}
+
+		char *pNew = (char *) realloc (m_pClipboard, nCapacity);
+		if (pNew == 0)
+		{
+			return FALSE;
+		}
+		m_pClipboard = pNew;
+		m_nClipboardCapacity = nCapacity;
+	}
+
+	if (nLength > 0)
+	{
+		memcpy (m_pClipboard, pData, nLength);
+	}
+	m_pClipboard[nLength] = '\0';
+	m_nClipboardLength = nLength;
+	return TRUE;
+}
+
+boolean CMonitor::SourceCopySelection (void)
+{
+	if (!SourceSelectionActive ())
+	{
+		SourceSetMessage ("Nothing selected.");
+		return FALSE;
+	}
+
+	unsigned nStart = SourceSelectionStart ();
+	unsigned nLength = SourceSelectionEnd () - nStart;
+	if (!SourceSetClipboard (m_pSource + nStart, nLength))
+	{
+		SourceSetMessage ("Out of memory for clipboard.");
+		return FALSE;
+	}
+	SourceSetMessage ("Copied %u bytes.", nLength);
+	return TRUE;
+}
+
+boolean CMonitor::SourceCutSelection (void)
+{
+	if (!SourceSelectionActive ())
+	{
+		SourceSetMessage ("Nothing selected.");
+		return FALSE;
+	}
+
+	unsigned nStart = SourceSelectionStart ();
+	unsigned nLength = SourceSelectionEnd () - nStart;
+	if (!SourceSetClipboard (m_pSource + nStart, nLength))
+	{
+		SourceSetMessage ("Out of memory for clipboard.");
+		return FALSE;
+	}
+
+	SourceDeleteSelection ();
+	SourceSetMessage ("Cut %u bytes.", nLength);
+	return TRUE;
+}
+
+boolean CMonitor::SourcePasteClipboard (void)
+{
+	if (m_pClipboard == 0 || m_nClipboardLength == 0)
+	{
+		SourceSetMessage ("Clipboard is empty.");
+		return FALSE;
+	}
+
+	unsigned nStart = m_nCursor;
+	unsigned nEnd = m_nCursor;
+	if (SourceSelectionActive ())
+	{
+		nStart = SourceSelectionStart ();
+		nEnd = SourceSelectionEnd ();
+	}
+
+	unsigned nRemoved = nEnd - nStart;
+	if (m_nSourceLength - nRemoved + m_nClipboardLength > SourceMaxBytes)
+	{
+		SourceSetMessage ("Paste would exceed the 256 KiB source limit.");
+		return FALSE;
+	}
+
+	unsigned nNewLength = m_nSourceLength - nRemoved + m_nClipboardLength;
+	if (nNewLength > m_nSourceLength)
+	{
+		if (!EnsureSourceCapacity (nNewLength - m_nSourceLength))
+		{
+			return FALSE;
+		}
+	}
+
+	if (nRemoved > 0)
+	{
+		memmove (m_pSource + nStart, m_pSource + nEnd,
+			 m_nSourceLength - nEnd + 1);
+		m_nSourceLength -= nRemoved;
+	}
+
+	memmove (m_pSource + nStart + m_nClipboardLength, m_pSource + nStart,
+		 m_nSourceLength - nStart + 1);
+	memcpy (m_pSource + nStart, m_pClipboard, m_nClipboardLength);
+	m_nSourceLength += m_nClipboardLength;
+	m_nCursor = nStart + m_nClipboardLength;
+	m_bSourceDirty = TRUE;
+	SourceClearSelection ();
+	SourceResetColumn ();
+	SourceEnsureCursorVisible ();
+	SourceSetMessage ("Pasted %u bytes.", m_nClipboardLength);
+	return TRUE;
 }
 
 boolean CMonitor::SourceKey (int nKey, boolean bPressed, boolean bShift,
@@ -2166,6 +2424,30 @@ boolean CMonitor::SourceKey (int nKey, boolean bPressed, boolean bShift,
 		}
 		return TRUE;
 	}
+	if (bControl && nKey == (int) ATARI_KeyCodeForLetter ('A'))
+	{
+		m_nSelectionAnchor = 0;
+		m_nCursor = m_nSourceLength;
+		m_bSelection = TRUE;
+		SourceResetColumn ();
+		SourceEnsureCursorVisible ();
+		return TRUE;
+	}
+	if (bControl && nKey == (int) ATARI_KeyCodeForLetter ('C'))
+	{
+		SourceCopySelection ();
+		return TRUE;
+	}
+	if (bControl && nKey == (int) ATARI_KeyCodeForLetter ('X'))
+	{
+		SourceCutSelection ();
+		return TRUE;
+	}
+	if (bControl && nKey == (int) ATARI_KeyCodeForLetter ('V'))
+	{
+		SourcePasteClipboard ();
+		return TRUE;
+	}
 
 	if (c != 0)
 	{
@@ -2184,32 +2466,100 @@ boolean CMonitor::SourceKey (int nKey, boolean bPressed, boolean bShift,
 		return TRUE;
 	}
 
-	if (bShift && nKey == ATARI_KEY_UP)
+	if (bShift && (   nKey == ATARI_KEY_LEFT
+		       || nKey == ATARI_KEY_RIGHT
+		       || nKey == ATARI_KEY_UP
+		       || nKey == ATARI_KEY_DOWN))
 	{
-		SourceMovePage (-1);
+		if (!m_bSelection)
+		{
+			m_nSelectionAnchor = m_nCursor;
+			m_bSelection = TRUE;
+		}
+
+		if (nKey == ATARI_KEY_LEFT)
+		{
+			SourceMoveHorizontal (-1);
+		}
+		else if (nKey == ATARI_KEY_RIGHT)
+		{
+			SourceMoveHorizontal (1);
+		}
+		else if (nKey == ATARI_KEY_UP)
+		{
+			SourceMoveVertical (-1);
+		}
+		else
+		{
+			SourceMoveVertical (1);
+		}
 		return TRUE;
 	}
-	if (bShift && nKey == ATARI_KEY_DOWN)
+	if (bControl && !bShift
+	    && (nKey == ATARI_KEY_UP || nKey == ATARI_KEY_DOWN))
 	{
-		SourceMovePage (1);
+		if (SourceSelectionActive ())
+		{
+			m_nCursor = nKey == ATARI_KEY_UP
+				  ? SourceSelectionStart ()
+				  : SourceSelectionEnd ();
+			SourceResetColumn ();
+			SourceEnsureCursorVisible ();
+		}
+		SourceClearSelection ();
+		SourceMovePage (nKey == ATARI_KEY_UP ? -1 : 1);
 		return TRUE;
 	}
 
 	switch (nKey)
 	{
 	case ATARI_KEY_LEFT:
-		SourceMoveHorizontal (-1);
+		if (SourceSelectionActive ())
+		{
+			m_nCursor = SourceSelectionStart ();
+			SourceResetColumn ();
+			SourceEnsureCursorVisible ();
+		}
+		else
+		{
+			SourceMoveHorizontal (-1);
+		}
+		SourceClearSelection ();
 		return TRUE;
 
 	case ATARI_KEY_RIGHT:
-		SourceMoveHorizontal (1);
+		if (SourceSelectionActive ())
+		{
+			m_nCursor = SourceSelectionEnd ();
+			SourceResetColumn ();
+			SourceEnsureCursorVisible ();
+		}
+		else
+		{
+			SourceMoveHorizontal (1);
+		}
+		SourceClearSelection ();
 		return TRUE;
 
 	case ATARI_KEY_UP:
+		if (SourceSelectionActive ())
+		{
+			m_nCursor = SourceSelectionStart ();
+			SourceResetColumn ();
+			SourceEnsureCursorVisible ();
+		}
+		SourceClearSelection ();
 		SourceMoveVertical (-1);
 		return TRUE;
 
 	case ATARI_KEY_DOWN:
+		if (SourceSelectionActive ())
+		{
+			m_nCursor = SourceSelectionEnd ();
+			SourceResetColumn ();
+			SourceEnsureCursorVisible ();
+		}
+		SourceClearSelection ();
 		SourceMoveVertical (1);
 		return TRUE;
 
@@ -2251,6 +2601,11 @@ boolean CMonitor::SourceKey (int nKey, boolean bPressed, boolean bShift,
 		return TRUE;
 
 	case ATARI_KEY_ESCAPE:
+		if (m_bSelection)
+		{
+			SourceClearSelection ();
+			return TRUE;
+		}
 		CloseSource ();
 		return TRUE;
 
@@ -3263,6 +3618,7 @@ boolean CMonitor::SourceLoadFile (const char *pPath)
 	m_nDesiredColumn = 0;
 	m_nTopLine = 0;
 	m_nLeftColumn = 0;
+	SourceClearSelection ();
 	CopyText (m_SourcePath, sizeof m_SourcePath, pPath);
 	m_bSourceDirty = FALSE;
 	m_bEditorError = FALSE;
@@ -3542,6 +3898,9 @@ void CMonitor::DrawSource (unsigned nX, unsigned nY, unsigned nColumns,
 	unsigned nLine = m_nTopLine + 1;
 	unsigned nStart = SourceLineStartAt (nLine);
 	unsigned nCursorStart = SourceLineStart (m_nCursor);
+	boolean bSelection = SourceSelectionActive ();
+	unsigned nSelectionStart = bSelection ? SourceSelectionStart () : 0;
+	unsigned nSelectionEnd = bSelection ? SourceSelectionEnd () : 0;
 
 	for (unsigned nRow = 0; nRow < m_nEditorRows; nRow++)
 	{
@@ -3575,6 +3934,44 @@ void CMonitor::DrawSource (unsigned nX, unsigned nY, unsigned nColumns,
 		m_pVideo->DrawText (nX, nY + nRow * nLineHeight, DimColor, Number);
 		m_pVideo->DrawText (nX + nGutter * nCharWidth, nY + nRow * nLineHeight,
 				    TextColor, Text);
+
+		if (bSelection)
+		{
+			for (unsigned i = 0; i < m_nEditorColumns; i++)
+			{
+				unsigned nPos = nStart + m_nLeftColumn + i;
+				boolean bSelected = FALSE;
+				if (nPos < nEnd)
+				{
+					bSelected = nPos >= nSelectionStart
+						 && nPos < nSelectionEnd;
+				}
+				else if (nPos == nEnd)
+				{
+					bSelected = nEnd >= nSelectionStart
+						 && nEnd < nSelectionEnd;
+				}
+				if (!bSelected)
+				{
+					continue;
+				}
+
+				char cCell = ' ';
+				if (nPos < nEnd)
+				{
+					cCell = m_pSource[nPos];
+					if ((unsigned char) cCell < 32
+					    || (unsigned char) cCell >= 127)
+					{
+						cCell = ' ';
+					}
+				}
+				m_pVideo->DrawInverseChar (
+					nX + (nGutter + i) * nCharWidth,
+					nY + nRow * nLineHeight,
+					CursorBackground, TextColor, cCell);
+			}
+		}
 
 		if (nStart == nCursorStart)
 		{

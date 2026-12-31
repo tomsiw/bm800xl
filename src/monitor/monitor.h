@@ -121,6 +121,12 @@ private:
 	unsigned	 m_nEditorRows;
 	unsigned	 m_nEditorColumns;
 
+	char		*m_pClipboard;
+	unsigned	 m_nClipboardLength;
+	unsigned	 m_nClipboardCapacity;
+	boolean		 m_bSelection;
+	unsigned	 m_nSelectionAnchor;
+
 	char		 m_SourcePath[SourcePathMax];
 	char		 m_FilePromptText[SourcePathMax];
 	char		 m_FilePath[SourcePathMax];
@@ -162,6 +168,8 @@ private:
 	char		 m_cRepeatChar;
 	unsigned	 m_nRepeatAtTicks;
 	unsigned	 m_nRepeatIntervalMs;
+	boolean		 m_bRepeatShift;
+	boolean		 m_bRepeatControl;
 
 	typedef struct {
 		unsigned short	address;
@@ -217,6 +225,15 @@ private:
 	void SourceMoveVertical (int nDelta);
 	void SourceMovePage (int nDelta);
 	void SourceMoveHorizontal (int nDelta);
+	void SourceClearSelection (void);
+	boolean SourceSelectionActive (void) const;
+	unsigned SourceSelectionStart (void) const;
+	unsigned SourceSelectionEnd (void) const;
+	boolean SourceDeleteSelection (void);
+	boolean SourceSetClipboard (const char *pData, unsigned nLength);
+	boolean SourceCopySelection (void);
+	boolean SourceCutSelection (void);
+	boolean SourcePasteClipboard (void);
 	void SourceResetColumn (void);
 	void SourceEnsureCursorVisible (void);
 	void SourceGotoLine (unsigned nLine);

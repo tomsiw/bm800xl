@@ -138,11 +138,41 @@ memory outside the current 16-bit map.
 generated from the line breaks and are **not stored in the source**: there are
 no line numbers to type, and the numbers follow insertions and deletions.
 
-The editor uses the arrow keys, Shift+Up/Down to page, Backspace and Delete.
-Space and Backspace repeat while held. Caps Lock toggles letter case while a
-text field is active, and pressing Enter repeats the leading indentation that is
-before the cursor on the new line. Whitespace after the cursor moves with the
-rest of the line and is not duplicated.
+The editor uses the arrow keys, Backspace and Delete. At the first character of
+a line, Left wraps to the last character of the previous line. Space and
+Backspace repeat while held. Caps Lock toggles letter case while a text field
+is active, and pressing Enter repeats the leading indentation that is before
+the cursor on the new line. Whitespace after the cursor moves with the rest of
+the line and is not duplicated.
+
+### Selection and clipboard
+
+| Key | Action |
+|---|---|
+| Shift+Left/Right/Up/Down | Extend the selection |
+| Ctrl+A | Select the whole source |
+| Ctrl+C | Copy the selection |
+| Ctrl+X | Cut the selection |
+| Ctrl+V | Paste at the cursor, replacing a selection |
+| Ctrl+Up / Ctrl+Down | Page the source up/down |
+| Esc | Clear the selection; without one, leave the editor |
+
+A selection runs between an anchor and the cursor. Ordinary movement cancels
+it: Left/Right collapse to the start/end, while Up/Down collapse and then move.
+Typing, Enter, Tab or paste replaces an active selection; Backspace/Delete
+removes only the selection. Copy leaves the selection in place; Cut removes it
+and marks the source modified. With no selection, Ctrl+C and Ctrl+X report
+`Nothing selected.`; an empty clipboard reports `Clipboard is empty.` Paste
+refuses to exceed the 256 KiB source limit and leaves the buffer unchanged when
+it does. Held Shift+arrow selection and Ctrl+Up/Down paging repeat with their
+modifiers intact.
+
+The clipboard is internal to the Monitor, not the PC or emulated Atari
+clipboard. It survives source loads, closing the editor and reopening the
+Monitor; it is lost at host power-off. It is allocated on the heap only when
+first used. Copied text keeps line breaks as LF, and generated line numbers are
+never included. A selected line break is shown by highlighting the blank
+end-of-line cell.
 
 **F5** assembles. On success the editor closes and returns to the console; on
 failure it stays open, the cursor moves to the first error line in the main
@@ -214,10 +244,11 @@ As keeps its text prompt.
   asks for a name first. `D` proceeds to the picker, but the old buffer is only
   discarded if the replacement actually loads. Esc cancels without changing
   anything.
-- **Esc** from the editor still returns to the console without saving. The
-  source, its file name and its modified flag remain in memory for the power
-  session, including across `G`, breakpoint stops and reopening the Monitor.
-  They are lost at power-off unless saved.
+- **Esc** from the editor returns to the console without saving; if a selection
+  is active, the first Esc clears it and the second returns. The source, its
+  file name and its modified flag remain in memory for the power session,
+  including across `G`, breakpoint stops and reopening the Monitor. They are
+  lost at power-off unless saved.
 
 Source files are plain text. On load, CRLF and lone CR line endings are converted
 to LF, a leading UTF-8 BOM is ignored, and a file containing a NUL byte is
@@ -275,9 +306,10 @@ output lines are heap allocations created only when used. The source file name,
 file prompt, source picker and message state live inside the same heap-allocated
 Monitor object, adding no BSS. The picker uses the storage layer's existing
 directory view rather than copying entry names. Loading uses one temporary heap
-buffer of at most 256 KiB
-and frees it after a successful swap; saving writes the editor buffer directly
+buffer of at most 256 KiB and frees it after a successful swap; saving writes
+the editor buffer directly
 and checks every write, flush and close. The assembler has no BSS buffers, and
 the debugger's own state occupies 84 bytes of BSS. Command
 history is a 16 KiB heap buffer allocated on the first stored command; it adds
-no BSS.
+no BSS. The clipboard is a heap buffer allocated on the first copy or cut and
+grows as needed; it also adds no BSS.

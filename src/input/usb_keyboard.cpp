@@ -590,7 +590,7 @@ void CUSBAtariKeyboard::ConsoleKeysForUsage (unsigned nUsage, boolean *pbStart,
  * has no object, so the two settings it depends on are passed in.
  */
 int CUSBAtariKeyboard::MenuKeyForUsage (unsigned nUsage, boolean bNumpadAsCursor,
-					boolean bMenuActive)
+					boolean bMenuActive, boolean bControl)
 {
 	/*
 	 * While the menu is open the keypad arrows are menu keys.  With the menu
@@ -644,10 +644,16 @@ int CUSBAtariKeyboard::MenuKeyForUsage (unsigned nUsage, boolean bNumpadAsCursor
 	 * S and L are the main-screen save/load shortcuts.  They are classified as
 	 * menu keys so the USB driver hands them to the OSD instead of withholding
 	 * them from the emulated machine.  HandleKey() decides whether the current
-	 * screen uses them.
+	 * screen uses them.  Ctrl+A/C/X/V are the Monitor editor's selection and
+	 * clipboard shortcuts and need the same treatment when Control is held.
 	 */
 	if (   nKeyCode == (int) ATARI_KeyCodeForLetter ('S')
-	    || nKeyCode == (int) ATARI_KeyCodeForLetter ('L'))
+	    || nKeyCode == (int) ATARI_KeyCodeForLetter ('L')
+	    || (   bControl
+		&& (   nKeyCode == (int) ATARI_KeyCodeForLetter ('A')
+		    || nKeyCode == (int) ATARI_KeyCodeForLetter ('C')
+		    || nKeyCode == (int) ATARI_KeyCodeForLetter ('X')
+		    || nKeyCode == (int) ATARI_KeyCodeForLetter ('V'))))
 	{
 		return nKeyCode;
 	}
@@ -1075,7 +1081,7 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 		}
 
 		int nMenuKey = MenuKeyForUsage ((unsigned) nUsage, bNumpadAsCursor,
-						bMenuActive);
+						bMenuActive, bCtrlDown);
 		if (   nMenuKey == ATARI_KEY_NONE
 		    && bMenuActive
 		    && IsResetShortcutUsage ((unsigned) nUsage, nMods))
@@ -1125,7 +1131,7 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 		}
 
 		int nMenuKey = MenuKeyForUsage ((unsigned) nUsage, bNumpadAsCursor,
-						bMenuActive);
+						bMenuActive, bCtrlDown);
 		if (nMenuKey == ATARI_KEY_NONE && bMenuActive && bResetKey)
 		{
 			nMenuKey = ATARI_KEY_WARMSTART;
@@ -1262,7 +1268,8 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 		 * after an explicit binding has had its chance.
 		 */
 		boolean bMenuTakes = bMenuActive
-				     && MenuKeyForUsage (nScanUsage, bNumpadAsCursor, TRUE)
+				     && MenuKeyForUsage (nScanUsage, bNumpadAsCursor,
+							 TRUE, bCtrlDown)
 					!= ATARI_KEY_NONE;
 
 		if (bMenuTakes)
@@ -1366,7 +1373,8 @@ void CUSBAtariKeyboard::HandleReport (unsigned nEvent, unsigned char ucModifiers
 			Scan.Words[nUsage >> 6] &= ~((u64) 1 << (nUsage & 63));
 			nScan = FirstSetBit (Scan);
 
-			if (   MenuKeyForUsage (nUsage, bNumpadAsCursor, bMenuActive)
+			if (   MenuKeyForUsage (nUsage, bNumpadAsCursor,
+						bMenuActive, bCtrlDown)
 			    != ATARI_KEY_NONE)
 			{
 				continue;

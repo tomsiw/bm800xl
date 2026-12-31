@@ -247,7 +247,7 @@ private:
 	 * object; the two settings it depends on are passed in.
 	 */
 	static int MenuKeyForUsage (unsigned nUsage, boolean bNumpadAsCursor,
-				    boolean bMenuActive);
+				    boolean bMenuActive, boolean bControl);
 
 	/*
 	 * TRUE if this stroke currently resolves to the Reset function.  This is

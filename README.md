@@ -80,8 +80,8 @@ Atari joystick.*
   character set, with a power cycle for the cases a reset cannot fix
 - **6502 Monitor** under **Machine and memory → Monitor**: registers, memory
   examine/deposit through the Atari's own map, disassembly, breakpoints,
-  single-step, direct PC control, 128-command history and a source-file picker
-  for the assembler editor
+  single-step, direct PC control, 128-command history, a source-file picker and
+  text selection/copy/cut/paste for the assembler editor
 - **Crash Monitor**: with `CRASH_ACTION=MONITOR`, an illegal CPU crash opcode
   or a diagnostic BRK stop (`CONTINUE_ON_BRK=0`) opens the 6502 Monitor at the
   faulting instruction instead of restarting or hanging
@@ -403,10 +403,11 @@ This matters, so it is stated plainly rather than buried.
 The Monitor's assembler/disassembler has been exercised by a host-side test
 harness, and its debugger state transitions have been host-tested. The OSD
 walkthrough has been exercised on hardware; the 1.3.6 layout, command and editor
-fixes from that pass plus the 1.3.7-1.3.24 debugger, logging, help, command
+fixes from that pass plus the 1.3.7-1.3.27 debugger, logging, help, command
 parsing, listing, deposit, history, assembler-error, machine-label and
-Windows-key, meta-action, source-file, source-picker, crash-Monitor and
-Atari800 7.3.3 changes await a second confirmation.
+Windows-key, meta-action, source-file, source-picker, editor-cursor,
+editor-clipboard and routing fixes, crash-Monitor and Atari800 7.3.3 changes
+await a second confirmation.
 
 **Verified on hardware (Raspberry Pi 400, 720p, HDMI):**
 
