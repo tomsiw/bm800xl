@@ -37,7 +37,9 @@ Atari joystick.*
 
 **Display**
 - PAL and NTSC, switchable while running
-- Upscaled to 1280x720 by default (fixed 1920x1080 on Pi 5)
+- Upscaled to 1280x720 by default; the resolution row cycles through 1920x1080,
+  1280x720, 1024x768, 720x576 (576p) and 720x480 (480p) (fixed 1920x1080 on
+  Pi 5)
 - Original Atari aspect ratio preserved: the picture fills the screen height and
   is padded left and right with black rather than stretched to 16:9 — or, at the
   press of a menu key, scaled by an exact 2x, 3x or 4x for square, pixel-perfect
@@ -77,7 +79,8 @@ Atari joystick.*
 
 **Other**
 - OSD menu (F12, or Shift+Help on an Atari keyboard), drawn in the Atari
-  character set, with a power cycle for the cases a reset cannot fix
+  character set, with compact 12x12/8x8 variants for the narrow 480p/576p
+  modes, and a power cycle for the cases a reset cannot fix
 - **6502 Monitor** under **Machine and memory → Monitor**: registers, memory
   examine/deposit through the Atari's own map, disassembly, breakpoints,
   single-step, direct PC control, 128-command history, a source-file picker and
@@ -403,11 +406,12 @@ This matters, so it is stated plainly rather than buried.
 The Monitor's assembler/disassembler has been exercised by a host-side test
 harness, and its debugger state transitions have been host-tested. The OSD
 walkthrough has been exercised on hardware; the 1.3.6 layout, command and editor
-fixes from that pass plus the 1.3.7-1.3.28 debugger, logging, help, command
+fixes from that pass plus the 1.3.7-1.3.29 debugger, logging, help, command
 parsing, listing, deposit, history, assembler-error, machine-label and
 Windows-key, meta-action, source-file, source-picker, editor-cursor,
 editor-clipboard, F5 auto-save and routing fixes, crash-Monitor and Atari800
-7.3.3 changes await a second confirmation.
+7.3.3 changes, and the 480p/576p modes and compact OSD await a second
+confirmation.
 
 **Verified on hardware (Raspberry Pi 400, 720p, HDMI):**
 

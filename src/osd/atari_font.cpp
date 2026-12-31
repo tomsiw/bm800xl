@@ -350,6 +350,15 @@ TFont s_LargeFont;
 unsigned s_nLargeGlyphScale = 0;
 
 /*
+ * Heap backing for the compact variants.  They exist for displays whose
+ * framebuffer cannot hold the 900x480 base panel.  12x12 uses two-byte rows
+ * (Circle rounds a 12-bit stride up to whole bytes) and 8x8 uses one.
+ */
+u8 *s_pCompactGlyphs = 0;
+unsigned s_nCompactGlyphCapacity = 0;
+TFont s_CompactFont;
+
+/*
  * Recover the original 8x8 row from the stored 16x16 row.  Apart from the two
  * arrow glyphs, the 16x16 data is an exact 2x pixel expansion: every other row
  * and the most significant bit of every two-bit group are the source bits.
@@ -446,16 +455,92 @@ boolean GenerateLargeGlyphs (unsigned nScale)
 	return TRUE;
 }
 
+boolean GenerateCompactGlyphs (unsigned nSize)
+{
+	if (nSize != 8 && nSize != 12)
+	{
+		return FALSE;
+	}
+
+	const unsigned nWidth = nSize;
+	const unsigned nHeight = nSize;
+	const unsigned nStride = (nSize + 7) / 8;
+	const size_t nBytes = (size_t) AtariGlyphCount * nHeight * nStride;
+
+	if (nBytes > s_nCompactGlyphCapacity)
+	{
+		delete [] s_pCompactGlyphs;
+		s_pCompactGlyphs = new u8[nBytes];
+		s_nCompactGlyphCapacity = 0;
+		if (s_pCompactGlyphs == 0)
+		{
+			return FALSE;
+		}
+		s_nCompactGlyphCapacity = (unsigned) nBytes;
+	}
+
+	for (unsigned nGlyph = 0; nGlyph < AtariGlyphCount; nGlyph++)
+	{
+		for (unsigned nY = 0; nY < nHeight; nY++)
+		{
+			u32 nLine = 0;
+
+			if (nGlyph < 2)		// 0x1E and 0x1F: smooth 16x16 arrows
+			{
+				unsigned nSourceY = nY * 16 / nHeight;
+				u16 nSourceLine = s_Glyphs[nGlyph * 16 + nSourceY];
+
+				for (unsigned nX = 0; nX < nWidth; nX++)
+				{
+					unsigned nSourceX = nX * 16 / nWidth;
+					if (nSourceLine & (1 << (15 - nSourceX)))
+					{
+						nLine |= 1u << (nWidth - 1 - nX);
+					}
+				}
+			}
+			else
+			{
+				u8 nSourceLine =
+					SourceGlyphRow (nGlyph, nY * 8 / nHeight);
+
+				for (unsigned nX = 0; nX < nWidth; nX++)
+				{
+					unsigned nSourceX = nX * 8 / nWidth;
+					if (nSourceLine & (1 << (7 - nSourceX)))
+					{
+						nLine |= 1u << (nWidth - 1 - nX);
+					}
+				}
+			}
+
+			u8 *pDest = s_pCompactGlyphs
+				  + (nGlyph * nHeight + nY) * nStride;
+			for (unsigned nByte = 0; nByte < nStride; nByte++)
+			{
+				pDest[nByte] = (u8) (nLine >> (nByte * 8));
+			}
+		}
+	}
+
+	s_CompactFont.width = nWidth;
+	s_CompactFont.height = nHeight;
+	s_CompactFont.extra_height = 0;
+	s_CompactFont.first_char = AtariGlyphFirst;
+	s_CompactFont.last_char = AtariGlyphFirst + AtariGlyphCount - 1;
+	s_CompactFont.data = s_pCompactGlyphs;
+	return TRUE;
+}
+
 }	// namespace
 
-const TFont *SelectAtariFont (unsigned nPictureWidth, unsigned nPictureHeight)
+const TFont *SelectAtariFont (unsigned nPictureWidth, unsigned nPictureHeight,
+			      unsigned nFrameWidth, unsigned nFrameHeight)
 {
 	/*
 	 * The base OSD panel is 900x480 at scale 2.  Its width and height scale
 	 * linearly with the glyph scale, so 450*k by 240*k must fit the Atari
-	 * picture rectangle.  Pick the largest supported variant that fits;
-	 * never go below the existing scale 2 (integer-scale pictures are
-	 * narrower than the base panel, and the present behaviour is retained).
+	 * picture rectangle.  Pick the largest supported variant that fits.
 	 */
 	unsigned nScale = 2;
 	for (unsigned nCandidate = AtariGlyphMaxScale; nCandidate >= 3; nCandidate--)
@@ -470,6 +555,31 @@ const TFont *SelectAtariFont (unsigned nPictureWidth, unsigned nPictureHeight)
 
 	if (nScale == 2)
 	{
+		/*
+		 * Preserve the 16x16 OSD in the existing modes even when an
+		 * integer aspect has made the picture narrower than 900 pixels.
+		 * Only shrink when the framebuffer itself cannot hold the base
+		 * panel; on 480p and 576p the compact OSD may use the side
+		 * borders, which are part of the HDMI raster.
+		 */
+		if (   (900 <= nPictureWidth && 480 <= nPictureHeight)
+		    || (900 <= nFrameWidth && 480 <= nFrameHeight))
+		{
+			return &AtariFont;
+		}
+
+		if (   675 <= nFrameWidth && 360 <= nFrameHeight
+		    && GenerateCompactGlyphs (12))
+		{
+			return &s_CompactFont;
+		}
+
+		if (   450 <= nFrameWidth && 240 <= nFrameHeight
+		    && GenerateCompactGlyphs (8))
+		{
+			return &s_CompactFont;
+		}
+
 		return &AtariFont;
 	}
 

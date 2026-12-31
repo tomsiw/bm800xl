@@ -148,8 +148,8 @@ colour index (0..255); the part a television shows is columns 24..359. That is
 the format for both PAL and NTSC — the geometry does not change, only the number
 of scanlines in the frame.
 
-`CAtariVideoOut::FillScreen()` turns that into a 1280x720 (or 1920x1080) RGB565
-framebuffer:
+`CAtariVideoOut::FillScreen()` turns that into a 1280x720 (the default) or
+another selected mode's RGB565 framebuffer, including 720x480 and 720x576:
 
 1. A 256-entry palette is converted from `Colours_table`'s 0x00RRGGBB to RGB565.
    Rebuilding it each frame costs 256 iterations — far less than watching for

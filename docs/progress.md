@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 31 December 2026, at version **1.3.28** following `fc3e3e2`.
+**Last updated:** 31 December 2026, at version **1.3.29** following `e6f73d3`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.3** (`ATARI800_7_3_3`), which includes the
@@ -30,13 +30,16 @@ The build and verification scripts refuse a kernel that does not fit in Circle's
 2 MB region.
 
 Display support is resolution-aware. The menu chooses 1280x720 (default),
-1024x768 or 1920x1080 on Pi 3/4; Pi 5 and Pi 500 are fixed at 1920x1080 because
-their Circle firmware framebuffer cannot change the HDMI mode. The OSD uses
-generated 16x16, 24x24 or 32x32 Atari-character glyph families, with all layout
-dimensions scaled to match, and the panel is centred in the picture. The
-transparent-background tint is fused into `FillScreen`; stable OSD backgrounds
-skip idle timed redraws. The runtime log carries the 30-second `stats` line
-with the frame budget, skip count when there was one, and OSD open/close.
+1024x768, 1920x1080, 720x480 or 720x576 on Pi 3/4; Pi 5 and Pi 500 are fixed at
+1920x1080 because their Circle firmware framebuffer cannot change the HDMI
+mode. The OSD uses generated 16x16, 24x24 or 32x32 Atari-character glyph
+families, with all layout dimensions scaled to match, and the panel is centred
+in the picture. Firmware 480p/576p framebuffers are too narrow for the 16x16
+panel, so they use generated 12x12 glyphs (or 8x8 when even that will not fit)
+and may draw the compact panel over the side borders. The transparent-background
+tint is fused into `FillScreen`; stable OSD backgrounds skip idle timed
+redraws. The runtime log carries the 30-second `stats` line with the frame
+budget, skip count when there was one, and OSD open/close.
 See the record below for the older measurements and the corrections they need.
 
 ---
@@ -45,7 +48,7 @@ See the record below for the older measurements and the corrections they need.
 
 | Area | State |
 |---|---|
-| Video | 1280x720 (default), 1024x768 or 1920x1080 on Pi 3/4; 4:3 picture plus exact 2x/3x/4x integer modes; Pi 5/500 fixed at 1920x1080 |
+| Video | 1280x720 (default), 1024x768, 1920x1080, 720x480 or 720x576 on Pi 3/4; 4:3 picture plus exact 2x/3x/4x integer modes; Pi 5/500 fixed at 1920x1080 |
 | Frame rate, Pi 400 | **49.8 fps** against a 50 fps target |
 | Frame rate, Pi Zero 2 W | **49.8 fps PAL, 59.9 fps NTSC**, no picture skipped — the primary target, verified |
 | RAM | 64, 128, 192, 320 (RAMBO XL), 320 (Compy Shop), 576 or 1088 kB; 576/1088 still need hardware verification |
@@ -54,7 +57,7 @@ See the record below for the older measurements and the corrections they need.
 | File manager | two-panel copy/move/delete browser for `SD:/USERDATA` and USB; directory creation, progress and cancellation, ATR browsing, uppercase name input, rename, per-panel filter, read-only text/binary viewer, one-line footer and H help |
 | Keyboard | USB verified direct; `usbkeys.cfg` remapping verified; Pico ATARI-keyboard adapter; keyboard joystick mode; hub unsupported on Zero 2 W |
 | Snapshots | save, save-as-new, load and erase **verified on hardware** |
-| OSD menu | opens, navigates, applies settings; 16x16/24x24/32x32 Atari-character font variants selected by display size; scaled layout; warm reset, cold reset and power cycle; no flicker; stable backgrounds skip idle redraws |
+| OSD menu | opens, navigates, applies settings; 16x16/24x24/32x32 Atari-character font variants selected by display size, with compact 12x12/8x8 variants for 720-pixel-wide modes; scaled layout; warm reset, cold reset and power cycle; no flicker; stable backgrounds skip idle redraws |
 | 6502 Monitor | OSD console with mapped-memory examine/deposit, CPU registers, disassembly, eight breakpoints, single-step, direct PC control and 128-command history; `CRASH_ACTION=MONITOR` opens it at an illegal/CIM opcode or a diagnostic BRK; MAC/65-syntax source editor/assembler with plain-text includes, 256 KiB source-file load/save, a Ctrl+L source-file picker, selection/copy/cut/paste and F5 saving named modified sources. Build and host logic tests pass; first hardware walkthrough done, 1.3.6-1.3.28 changes awaiting confirmation |
 | Activity LED | lit while the machine runs, dark while a file is read or written, 1 Hz blink after a failure; replaces the SD driver's per-transfer blinking |
 | Pixel scaling | 4:3 aspect fit, or exact 2x/3x in a border, chosen in the menu and applied live; 2x costs under half the fill, 3x at 1080p costs what 720p 4:3 used to; 4x (1344x960) is offered only where it fits, i.e. 1080p |
@@ -62,7 +65,7 @@ See the record below for the older measurements and the corrections they need.
 | Boot to first frame | ~6.6 s on Zero 2 W, ~7 s on Pi 400 |
 | USB gamepads | resolver, hot plug and both pad kinds **verified on hardware** — see section 8 |
 | Joystick ports | two inputs (`STICK(0)`, `STICK(1)`); one interface at a time, chosen in the OSD as USB gamepads, the two 9-pin GPIO ports, or keys on the USB keyboard (`Joy1_Up` .. `Joy2_Fire` in `usbkeys.cfg`, nothing bound by default), with the ports swappable live; the 9-pin path and keyboard joystick are verified on hardware |
-| Pi 3, Pi 4 / 400 | `kernel8.img` runs on a Zero 2 W, 3B, 3B+, 4 and 400 at 720p or 1080p, and so does the A72 build on the 4 / 400 |
+| Pi 3, Pi 4 / 400 | `kernel8.img` runs on a Zero 2 W, 3B, 3B+, 4 and 400 at 720p or 1080p, and so does the A72 build on the 4 / 400; the new 480p/576p modes await hardware confirmation |
 | Pi 5 / Pi 500 | `kernel_2712.img` verified at 1080p: HDMI video and audio, USB keyboard and gamepads, and a steady OSD using a separate composition buffer. Resolution is locked to 1080p because Circle's Pi 5 firmware framebuffer cannot change the HDMI mode. |
 
 ---
@@ -659,6 +662,22 @@ current state:
   save error. A new source that has never been saved is not prompted for a name
   and closes exactly as before. The Pi 3 image remains 1085.7 KiB with 157.2 KiB
   headroom; host tests pass.
+- **Version 1.3.29 480p/576p and compact OSD**: 720x480 (480p) and 720x576
+  (576p) can be selected as the framebuffer mode on Pi 3/4, with fallback to
+  the other modes when one is rejected. Pi 5/500 remain locked to 1080p.
+  The resolution row cycles through 1080p, 720p, 1024x768, 576p and 480p.
+  Because those 720-pixel framebuffers cannot hold the 900x480 base OSD, two
+  new Atari-character variants are generated from the 8x8 source shapes:
+  12x12 gives a 675x360 panel and 8x8 gives 450x240. They are used only when
+  the framebuffer itself cannot hold the 16x16 panel, so 720p, 1024x768 and
+  1080p keep their existing 16x16/24x24 OSD sizes. The compact OSD may occupy
+  the side borders of the SD modes, allowing 12x12 on both 720x480 and
+  720x576. Both compact tables are allocated lazily on the heap, with only a
+  few bookkeeping words added to BSS. The Pi 3 image builds at 1085.9 KiB with
+  157.0 KiB headroom; the host font selection/font preview probe passes. The
+  SD modes and compact OSD have not yet been tested on hardware. The current
+  square-pixel 4:3 picture fit is unchanged; how the display interprets the
+  480p/576p HDMI aspect signalling still needs to be confirmed on hardware.
 
 ---
 
@@ -759,7 +778,7 @@ failures. They are listed because they are invisible until they bite.
     said 816 KB while the kernel was 2.2 MB. `build.ps1` and `verify.ps1` now read
     `_end` from the ELF and refuse an image that does not fit; large buffers
     belong on the heap. The 1.2.7 kernel64 image left about 282 KiB of static
-    headroom and the 1.3.28 image leaves about 157 KiB — not a lot, so check
+    headroom and the 1.3.29 image leaves about 157 KiB — not a lot, so check
     before adding another buffer.
 
 15. **The Atari character set is indexed by internal codes, not ASCII, and its

@@ -6,8 +6,9 @@
 // The emulated machine produces a 336x240 field of Atari colour indices.  This
 // module turns that into an HDMI picture that fills a modern monitor:
 //
-//   * a 1280x720 (or 1920x1080) RGB565 framebuffer, so the Pi can be plugged
-//     straight into any HDMI display;
+//   * a 1280x720 (default) RGB565 framebuffer, or a selected 1024x768, 1920x1080,
+//     720x480 or 720x576 mode, so the Pi can be plugged straight into an HDMI
+//     display;
 //   * the Atari picture is scaled to the full screen height and padded left and
 //     right with black, which preserves the roughly 4:3 shape of a real Atari
 //     display instead of stretching it to 16:9;
@@ -30,6 +31,8 @@ enum TAtariDisplayMode
 	AtariDisplayMode720p = 0,	///< 1280x720
 	AtariDisplayMode1080p,		///< 1920x1080
 	AtariDisplayMode1024x768,	///< 1024x768
+	AtariDisplayMode480p,		///< 720x480
+	AtariDisplayMode576p,		///< 720x576
 	AtariDisplayModeUnknown
 };
 

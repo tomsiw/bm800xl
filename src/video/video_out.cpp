@@ -121,25 +121,39 @@ boolean CAtariVideoOut::Initialize (TAtariDisplayMode Mode)
 		{ 1920, 1080, AtariDisplayMode1080p },
 		{ 1280,  720, AtariDisplayMode720p  },
 		{ 1024,  768, AtariDisplayMode1024x768 },
+		{  720,  480, AtariDisplayMode480p  },
+		{  720,  576, AtariDisplayMode576p  },
 	};
 
 	/*
 	 * Fallback order per requested mode:
-	 *   1080p   -> 1024x768 -> 720p
-	 *   720p    -> 1024x768 -> 1080p
-	 *   1024x768-> 720p     -> 1080p
+	 *   1080p   -> 1024x768 -> 720p -> 480p -> 576p
+	 *   720p    -> 1024x768 -> 1080p -> 480p -> 576p
+	 *   1024x768-> 720p     -> 1080p -> 480p -> 576p
+	 *   480p    -> 576p     -> 720p -> 1024x768 -> 1080p
+	 *   576p    -> 480p     -> 720p -> 1024x768 -> 1080p
 	 */
-	static const unsigned Fallback[3][3] =
+	static const unsigned Fallback[5][5] =
 	{
-		{ 0, 2, 1 },
-		{ 1, 2, 0 },
-		{ 2, 1, 0 }
+		{ 0, 2, 1, 3, 4 },
+		{ 1, 2, 0, 3, 4 },
+		{ 2, 1, 0, 3, 4 },
+		{ 3, 4, 1, 2, 0 },
+		{ 4, 3, 1, 2, 0 }
 	};
 
-	unsigned nFirst = Mode == AtariDisplayMode1080p ? 0
-			: Mode == AtariDisplayMode1024x768 ? 2 : 1;
+	unsigned nFirst = 1;
+	switch (Mode)
+	{
+	case AtariDisplayMode1080p:	nFirst = 0; break;
+	case AtariDisplayMode720p:	nFirst = 1; break;
+	case AtariDisplayMode1024x768:	nFirst = 2; break;
+	case AtariDisplayMode480p:	nFirst = 3; break;
+	case AtariDisplayMode576p:	nFirst = 4; break;
+	default:			break;
+	}
 
-	for (unsigned nTry = 0; nTry < 3; nTry++)
+	for (unsigned nTry = 0; nTry < 5; nTry++)
 	{
 		unsigned nIndex = Fallback[nFirst][nTry];
 

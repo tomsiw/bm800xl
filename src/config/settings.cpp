@@ -385,7 +385,7 @@ static void ApplySetting (TAtariSettings *pSettings, const char *pKey, char *pVa
 		// The displayed resolution is fixed on the Pi 5; ignore older values.
 		pSettings->nResolution = AtariResolution1080p;
 #else
-		if (ParseInt (pValue, &nValue) && nValue >= 0 && nValue <= 2)
+		if (ParseInt (pValue, &nValue) && nValue >= 0 && nValue <= 4)
 		{
 			pSettings->nResolution = nValue;
 		}

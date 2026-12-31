@@ -16,10 +16,14 @@
 extern const TFont AtariFont;
 
 /*
- * Pick the largest integer glyph magnification (2, 3 or 4) whose fixed-grid
- * OSD panel (900x480 at scale 2) fits the Atari picture rectangle.  Scales 3
- * and 4 are generated from the 8x8 source shapes on first use.
+ * Pick the largest glyph size whose fixed-grid OSD panel fits.  Variants above
+ * the 16x16 base must fit the Atari picture rectangle.  If the framebuffer
+ * itself cannot hold the 16x16 panel, 12x12 and then 8x8 are considered
+ * against the framebuffer, because those modes' 4:3 picture can be narrower
+ * than the OSD without leaving the screen.  All generated variants come from
+ * the same 8x8 source shapes.
  */
-const TFont *SelectAtariFont (unsigned nPictureWidth, unsigned nPictureHeight);
+const TFont *SelectAtariFont (unsigned nPictureWidth, unsigned nPictureHeight,
+			      unsigned nFrameWidth, unsigned nFrameHeight);
 
 #endif

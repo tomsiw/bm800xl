@@ -15,7 +15,7 @@ operation is never interrupted by the automatic close.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.3.28                                              │
+│ BM800XL v1.3.29                                              │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -102,8 +102,10 @@ changing.
 The menu is drawn in the Atari's own character set, generated from compiled-in
 8x8 glyphs, so it looks the same whatever OS image is loaded. The same row
 and column grid is kept at every resolution. The glyph size and all layout
-dimensions scale together: 16x16 for 720p and 1024x768, 24x24 for 1080p, and a
-32x32 variant at higher-resolution displays when it fits.
+dimensions scale together: 16x16 for 720p and 1024x768, 24x24 for 1080p, and
+12x12 for 480p/576p when the framebuffer itself cannot hold the 16x16 panel.
+The narrow 720-pixel modes may use the full raster for the compact OSD, and
+8x8 is the fallback when even 12x12 will not fit the framebuffer.
 
 While the menu is open the sound is silenced. Only the output is muted: the
 emulated machine keeps running and keeps producing samples, so a tune or a
@@ -159,10 +161,12 @@ saves plain-text source files and assembles directly into emulated memory. See
 
 **Screen** — PAL or NTSC, the artifacting mode, the output resolution, the aspect
 ratio, and the scanline effect with its strength
-(1280x720, 1024x768 or 1920x1080). Changing the resolution stores the new value
-but cannot take effect until the Raspberry Pi is switched off and on again,
-because the framebuffer is created before the emulator is: the menu says so, and
-the next time the board starts it comes up in the mode you chose.
+(the resolution row cycles through 1920x1080, 1280x720, 1024x768, 720x576 and
+720x480). **480p** and **576p** are the 720x480 and 720x576 standard-definition
+timings, with a 12x12 OSD. Changing the resolution stores the new value but
+cannot take effect until the Raspberry Pi is switched off and on again, because
+the framebuffer is created before the emulator is: the menu says so, and the
+next time the board starts it comes up in the mode you chose.
 
 On the Pi 5 the resolution is fixed at **1920x1080**. Circle's Pi 5 firmware
 framebuffer cannot change the HDMI output mode, and a smaller framebuffer would
@@ -941,7 +945,7 @@ SYSTEM_DIR=SD:/ATARI
 | `VOLUME` | 0 to 100 |
 | `STEREO` | 0 or 1 — two POKEYs |
 | `AUDIO_OUTPUT` | `HDMI`, `JACK` or `BOTH` — the same setting as the menu's Sound → Output; it takes effect the next time the Pi is switched off and on |
-| `RESOLUTION` | 0 = 1280x720, 1 = 1920x1080, 2 = 1024x768 — the same setting as the menu's Screen → Resolution; it takes effect the next time the Pi is switched off and on. On a Pi 5 it is always 1 (1920x1080) |
+| `RESOLUTION` | 0 = 1280x720, 1 = 1920x1080, 2 = 1024x768, 3 = 720x480 (480p), 4 = 720x576 (576p) — the same setting as the menu's Screen → Resolution; it takes effect the next time the Pi is switched off and on. On a Pi 5 it is always 1 (1920x1080) |
 | `ASPECT` | `4:3`, `2X`, `3X` or `4X` -- the same setting as the menu's Screen -> Aspect ratio, applied at once; `4X` needs a display that can hold 1344x960, so in practice 1080p |
 | `SCANLINES` | 0 or 1 — the scanline effect; the same setting as the menu's Screen → Scanlines, applied at once |
 | `SCANLINE_FACTOR` | 85, 90 or 95 — brightness of the dim bands in per cent; the same setting as Screen → Scanline factor, applied at once |

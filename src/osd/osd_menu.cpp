@@ -1256,6 +1256,8 @@ const char *CAtariMenu::ResolutionName (int nResolution)
 	case AtariResolution720p:    return "1280x720";
 	case AtariResolution1080p:   return "1920x1080";
 	case AtariResolution1024x768:return "1024x768";
+	case AtariResolution480p:    return "720x480";
+	case AtariResolution576p:    return "720x576";
 	default:                     return "?";
 	}
 }
@@ -1715,11 +1717,17 @@ void CAtariMenu::AdjustSetting (int nDelta)
 			 * menu says as much instead of leaving the row looking as if it
 			 * had taken effect.
 			 */
+			/*
+			 * Menu order only.  The persisted numeric RESOLUTION values
+			 * keep their historical order.
+			 */
 			static const int Resolutions[] =
 			{
+				AtariResolution1080p,
 				AtariResolution720p,
 				AtariResolution1024x768,
-				AtariResolution1080p
+				AtariResolution576p,
+				AtariResolution480p
 			};
 			const int nResolutionCount =
 				(int) (sizeof Resolutions / sizeof Resolutions[0]);

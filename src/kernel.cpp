@@ -734,6 +734,8 @@ boolean CAtariKernel::Initialize (void)
 		"display configured: %s",
 		m_Settings.nResolution == AtariResolution1080p ? "1080p"
 		: m_Settings.nResolution == AtariResolution1024x768 ? "1024x768"
+		: m_Settings.nResolution == AtariResolution480p ? "480p"
+		: m_Settings.nResolution == AtariResolution576p ? "576p"
 		: "720p");
 
 	CBootLog::Get ()->RecordRuntimef (
@@ -779,11 +781,17 @@ boolean CAtariKernel::Initialize (void)
 
 	m_pBootLog->Stage (BootStageVideo);
 
-	if (!m_Video.Initialize (m_Settings.nResolution == AtariResolution1080p
-				 ? AtariDisplayMode1080p
-				 : m_Settings.nResolution == AtariResolution1024x768
-				 ? AtariDisplayMode1024x768
-				 : AtariDisplayMode720p))
+	TAtariDisplayMode DisplayMode = AtariDisplayMode720p;
+	switch (m_Settings.nResolution)
+	{
+	case AtariResolution1080p:	DisplayMode = AtariDisplayMode1080p; break;
+	case AtariResolution1024x768:	DisplayMode = AtariDisplayMode1024x768; break;
+	case AtariResolution480p:	DisplayMode = AtariDisplayMode480p; break;
+	case AtariResolution576p:	DisplayMode = AtariDisplayMode576p; break;
+	default:			break;
+	}
+
+	if (!m_Video.Initialize (DisplayMode))
 	{
 		m_pBootLog->Record ("PANIC: no framebuffer could be created");
 		ReportStartupFailure ("No framebuffer, so there is no way to show a picture. "
@@ -824,7 +832,7 @@ boolean CAtariKernel::Initialize (void)
 
 	m_pBootLog->Recordf ("Display: %ux%u, picture %ux%u%s",
 			   m_Video.GetWidth (), m_Video.GetHeight (),
-			   m_Video.GetPictureWidth (), m_Video.GetHeight (),
+			   m_Video.GetPictureWidth (), m_Video.GetPictureHeight (),
 			   m_Video.IsDoubleBuffered () ? "" : " (single buffered)");
 
 	// -----------------------------------------------------------------------
@@ -901,11 +909,14 @@ boolean CAtariKernel::Initialize (void)
 	 * The OSD's font is the Atari character set, compiled into the kernel, not
 	 * a PC console font and not read from a ROM at run time.  Pick the glyph
 	 * magnification whose fixed-grid OSD panel best fits the Atari picture;
-	 * the base variant stays 16x16, while a 1080p picture gets the generated
-	 * 24x24 variant.  See src/osd/atari_font.cpp.
+	 * the base variant stays 16x16, a 1080p picture gets the generated 24x24
+	 * variant, and a framebuffer too narrow for the base panel gets 12x12 or
+	 * 8x8.  See src/osd/atari_font.cpp.
 	 */
 	const TFont *pOsdFont = SelectAtariFont (m_Video.GetPictureWidth (),
-						  m_Video.GetPictureHeight ());
+						  m_Video.GetPictureHeight (),
+						  m_Video.GetWidth (),
+						  m_Video.GetHeight ());
 	m_Video.SetFont (*pOsdFont);
 	m_pBootLog->Recordf ("OSD font: %ux%u", pOsdFont->width, pOsdFont->height);
 
@@ -2666,6 +2677,8 @@ static const char *ResolutionName (int nResolution)
 	{
 	case AtariResolution1080p:    return "1080p";
 	case AtariResolution1024x768: return "1024x768";
+	case AtariResolution480p:     return "480p";
+	case AtariResolution576p:     return "576p";
 	default:                      return "720p";
 	}
 }
