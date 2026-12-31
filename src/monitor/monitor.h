@@ -134,6 +134,21 @@ private:
 	boolean		 m_bFileMessage;
 	char		 m_FileMessage[FileMessageMax + 1];
 
+	/*
+	 * Source-file picker (FilePromptLoad).  The directory is a full path,
+	 * including its volume.  Count and selection refer to the entries that
+	 * match the current filter; ".." is tracked separately.  The storage
+	 * listing itself is borrowed, not copied.
+	 */
+	char		 m_PickerDirectory[SourcePathMax];
+	unsigned	 m_nPickerCount;
+	unsigned	 m_nPickerSelected;
+	unsigned	 m_nPickerTop;
+	unsigned	 m_nPickerRows;
+	boolean		 m_bPickerParent;
+	boolean		 m_bPickerBackSelected;
+	boolean		 m_bPickerTruncated;
+
 	boolean		 m_bGoRequest;
 	boolean		 m_bQuitRequest;
 	boolean		 m_bTrapSession;
@@ -231,6 +246,20 @@ private:
 	boolean SourceDisplayPath (const char *pPath, char *pOut,
 				   unsigned nSize) const;
 	const char *SourceVolumeProblem (const char *pPath) const;
+	void SourceOpenPicker (void);
+	boolean SourcePickerLoadDirectory (const char *pDirectory,
+					   boolean bSelectCurrent);
+	void SourcePickerRebuild (void);
+	boolean SourcePickerMatches (unsigned nEntry) const;
+	unsigned SourcePickerMatchCount (void) const;
+	int SourcePickerRawIndex (unsigned nVisible) const;
+	boolean SourcePickerPathMode (void) const;
+	void SourcePickerMove (int nDelta);
+	void SourcePickerEnter (void);
+	void SourcePickerResolveTyped (void);
+	void SourcePickerClearField (void);
+	boolean SourcePickerKey (int nKey, boolean bPressed, boolean bShift,
+				 boolean bControl, char c);
 	boolean ConsoleKey (int nKey, boolean bPressed, boolean bShift,
 			    boolean bControl, char c);
 	void EditorRepeat (int nKey);
@@ -241,6 +270,10 @@ private:
 	void DrawSource (unsigned nX, unsigned nY, unsigned nColumns,
 			 unsigned nRows, TAtariColor TextColor,
 			 TAtariColor DimColor, TAtariColor CursorBackground);
+	void DrawSourcePicker (unsigned nX, unsigned nY, unsigned nColumns,
+			       unsigned nRows, TAtariColor TextColor,
+			       TAtariColor DimColor,
+			       TAtariColor CursorBackground);
 	void DrawSourceStatus (unsigned nX, unsigned nY, unsigned nColumns,
 			       TAtariColor TextColor, TAtariColor DimColor,
 			       TAtariColor CursorBackground);

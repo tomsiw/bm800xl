@@ -95,6 +95,50 @@ boolean SameTextIgnoreCase (const char *pA, const char *pB)
 	return *pA == '\0' && *pB == '\0';
 }
 
+boolean ContainsIgnoreCase (const char *pText, const char *pNeedle)
+{
+	if (pNeedle == 0 || pNeedle[0] == '\0')
+	{
+		return TRUE;
+	}
+	if (pText == 0)
+	{
+		return FALSE;
+	}
+
+	for (const char *p = pText; *p != '\0'; p++)
+	{
+		const char *pA = p;
+		const char *pB = pNeedle;
+
+		while (*pA != '\0' && *pB != '\0' && Upper (*pA) == Upper (*pB))
+		{
+			pA++;
+			pB++;
+		}
+		if (*pB == '\0')
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+boolean IsVolumeRootPath (const char *pPath)
+{
+	if (pPath == 0)
+	{
+		return FALSE;
+	}
+
+	unsigned nLength = (unsigned) strlen (pPath);
+	while (nLength > 0 && pPath[nLength - 1] == '/')
+	{
+		nLength--;
+	}
+	return nLength > 0 && pPath[nLength - 1] == ':';
+}
+
 /*
  * Strips the D:/D1: prefix the assembler uses for the active user volume.
  * Returns the remaining name and reports whether the alias was present.
@@ -236,6 +280,90 @@ void DrawTextClip (CAtariVideoOut *pVideo, unsigned nX, unsigned nY,
 	pVideo->DrawText (nX, nY, Color, Visible);
 }
 
+/*
+ * Copies pText clipped to nColumns, keeping its tail.  Used for the full path
+ * in the picker header, where the final directory is the useful part.
+ */
+void CopyClippedTail (char *pDst, unsigned nDstSize, const char *pSrc,
+		      unsigned nColumns)
+{
+	if (pDst == 0 || nDstSize == 0)
+	{
+		return;
+	}
+	if (pSrc == 0)
+	{
+		pSrc = "";
+	}
+
+	if (nColumns > nDstSize - 1)
+	{
+		nColumns = nDstSize - 1;
+	}
+
+	unsigned nLength = (unsigned) strlen (pSrc);
+	if (nLength <= nColumns)
+	{
+		memcpy (pDst, pSrc, nLength + 1);
+		return;
+	}
+	if (nColumns <= 3)
+	{
+		memcpy (pDst, pSrc + nLength - nColumns, nColumns);
+		pDst[nColumns] = '\0';
+		return;
+	}
+
+	memcpy (pDst, "...", 3);
+	memcpy (pDst + 3, pSrc + nLength - (nColumns - 3), nColumns - 3);
+	pDst[nColumns] = '\0';
+}
+
+/*
+ * Draws one full picker row.  A selected row fills every cell inversely, so
+ * the highlight is visible even across the name column and the blank tail.
+ */
+void DrawPickerLine (CAtariVideoOut *pVideo, unsigned nX, unsigned nY,
+		     unsigned nColumns, unsigned nCharWidth, const char *pText,
+		     boolean bSelected, TAtariColor TextColor,
+		     TAtariColor CursorBackground)
+{
+	if (pVideo == 0 || nColumns == 0)
+	{
+		return;
+	}
+	if (nColumns > 200)
+	{
+		nColumns = 200;
+	}
+
+	if (!bSelected)
+	{
+		char Visible[201];
+		unsigned n = 0;
+		while (pText != 0 && pText[n] != '\0' && n < nColumns)
+		{
+			Visible[n] = pText[n];
+			n++;
+		}
+		while (n < nColumns)
+		{
+			Visible[n++] = ' ';
+		}
+		Visible[n] = '\0';
+		pVideo->DrawText (nX, nY, TextColor, Visible);
+		return;
+	}
+
+	unsigned nLength = pText != 0 ? (unsigned) strlen (pText) : 0;
+	for (unsigned i = 0; i < nColumns; i++)
+	{
+		char c = i < nLength ? pText[i] : ' ';
+		pVideo->DrawInverseChar (nX + i * nCharWidth, nY,
+					 TextColor, CursorBackground, c);
+	}
+}
+
 const unsigned SourceInitialCapacity = 4096;
 
 const unsigned char StatusN = 0x80;
@@ -278,6 +406,13 @@ CMonitor::CMonitor (void)
 	m_bFileThenLoad (FALSE),
 	m_bSourceDirty (FALSE),
 	m_bFileMessage (FALSE),
+	m_nPickerCount (0),
+	m_nPickerSelected (0),
+	m_nPickerTop (0),
+	m_nPickerRows (0),
+	m_bPickerParent (FALSE),
+	m_bPickerBackSelected (FALSE),
+	m_bPickerTruncated (FALSE),
 	m_bGoRequest (FALSE),
 	m_bQuitRequest (FALSE),
 	m_bTrapSession (FALSE),
@@ -312,6 +447,7 @@ CMonitor::CMonitor (void)
 	m_FilePromptText[0] = '\0';
 	m_FilePath[0] = '\0';
 	m_FileMessage[0] = '\0';
+	m_PickerDirectory[0] = '\0';
 }
 
 CMonitor::~CMonitor (void)
@@ -458,6 +594,12 @@ const char *CMonitor::GetFooterHint (void) const
 {
 	if (m_nMode == ModeSource)
 	{
+		if (m_nFilePrompt == FilePromptLoad)
+		{
+			return SourcePickerPathMode ()
+			     ? "Enter opens path  Esc cancel"
+			     : "Type to filter  Enter open  Esc cancel";
+		}
 		return "Ctrl+L/S load/save  F5 asm  Esc done";
 	}
 	return "H help  G go  A asm  Q/Esc exit";
@@ -1996,6 +2138,10 @@ boolean CMonitor::SourceKey (int nKey, boolean bPressed, boolean bShift,
 		return TRUE;
 	}
 
+	if (m_nFilePrompt == FilePromptLoad)
+	{
+		return SourcePickerKey (nKey, bPressed, bShift, bControl, c);
+	}
 	if (m_nFilePrompt != FilePromptNone)
 	{
 		return SourcePromptKey (nKey, bPressed, bShift, bControl, c);
@@ -2141,6 +2287,14 @@ void CMonitor::SourceClosePrompt (void)
 	m_nFilePromptLeft = 0;
 	m_FilePromptText[0] = '\0';
 	m_FilePath[0] = '\0';
+	m_PickerDirectory[0] = '\0';
+	m_nPickerCount = 0;
+	m_nPickerSelected = 0;
+	m_nPickerTop = 0;
+	m_nPickerRows = 0;
+	m_bPickerParent = FALSE;
+	m_bPickerBackSelected = FALSE;
+	m_bPickerTruncated = FALSE;
 	m_nRepeatKey = 0;
 	m_cRepeatChar = 0;
 }
@@ -2164,7 +2318,7 @@ void CMonitor::SourceStartLoad (void)
 	}
 	else
 	{
-		SourceOpenPrompt (FilePromptLoad, "", FALSE, FALSE);
+		SourceOpenPicker ();
 	}
 }
 
@@ -2196,6 +2350,485 @@ void CMonitor::SourceStartSaveAs (boolean bThenLoad)
 	SourceOpenPrompt (FilePromptSaveAs, Default, TRUE, bThenLoad);
 }
 
+void CMonitor::SourceOpenPicker (void)
+{
+	char Directory[SourcePathMax];
+
+	SourceBaseDirectory (Directory, sizeof Directory);
+	SourceOpenPrompt (FilePromptLoad, "", FALSE, FALSE);
+	SourcePickerLoadDirectory (Directory, TRUE);
+}
+
+void CMonitor::SourcePickerClearField (void)
+{
+	m_FilePromptText[0] = '\0';
+	m_nFilePromptLength = 0;
+	m_nFilePromptCursor = 0;
+	m_nFilePromptLeft = 0;
+	m_bFilePromptFresh = FALSE;
+}
+
+boolean CMonitor::SourcePickerPathMode (void) const
+{
+	for (unsigned i = 0; i < m_nFilePromptLength; i++)
+	{
+		if (m_FilePromptText[i] == '/' || m_FilePromptText[i] == ':')
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+boolean CMonitor::SourcePickerMatches (unsigned nEntry) const
+{
+	if (m_pStorage == 0)
+	{
+		return FALSE;
+	}
+
+	const char *pEntry = m_pStorage->GetEntry (nEntry);
+	if (pEntry == 0)
+	{
+		return FALSE;
+	}
+	if (SourcePickerPathMode () || m_nFilePromptLength == 0)
+	{
+		return TRUE;
+	}
+	if (m_pStorage->IsEntryDirectory (nEntry) && pEntry[0] == '/')
+	{
+		pEntry++;
+	}
+	return ContainsIgnoreCase (pEntry, m_FilePromptText);
+}
+
+unsigned CMonitor::SourcePickerMatchCount (void) const
+{
+	if (m_pStorage == 0)
+	{
+		return 0;
+	}
+
+	unsigned nCount = 0;
+	unsigned nEntries = m_pStorage->GetEntryCount ();
+	for (unsigned i = 0; i < nEntries; i++)
+	{
+		if (SourcePickerMatches (i))
+		{
+			nCount++;
+		}
+	}
+	return nCount;
+}
+
+int CMonitor::SourcePickerRawIndex (unsigned nVisible) const
+{
+	if (m_pStorage == 0)
+	{
+		return -1;
+	}
+
+	unsigned nSeen = 0;
+	unsigned nEntries = m_pStorage->GetEntryCount ();
+	for (unsigned i = 0; i < nEntries; i++)
+	{
+		if (!SourcePickerMatches (i))
+		{
+			continue;
+		}
+		if (nSeen == nVisible)
+		{
+			return (int) i;
+		}
+		nSeen++;
+	}
+	return -1;
+}
+
+void CMonitor::SourcePickerRebuild (void)
+{
+	m_nPickerCount = SourcePickerMatchCount ();
+	m_nPickerSelected = 0;
+	m_nPickerTop = 0;
+	m_bPickerBackSelected = m_nPickerCount == 0 && m_bPickerParent;
+}
+
+boolean CMonitor::SourcePickerLoadDirectory (const char *pDirectory,
+					     boolean bSelectCurrent)
+{
+	m_bFileMessage = FALSE;
+
+	if (m_pStorage == 0 || pDirectory == 0 || pDirectory[0] == '\0')
+	{
+		m_nPickerCount = 0;
+		m_nPickerSelected = 0;
+		m_nPickerTop = 0;
+		m_bPickerParent = FALSE;
+		m_bPickerBackSelected = FALSE;
+		m_bPickerTruncated = FALSE;
+		SourceSetMessage ("Storage is not available.");
+		return FALSE;
+	}
+
+	CopyText (m_PickerDirectory, sizeof m_PickerDirectory, pDirectory);
+
+	char Parent[SourcePathMax];
+	CopyText (Parent, sizeof Parent, m_PickerDirectory);
+	m_bPickerParent = CAtariStorage::TruncateToParent (Parent);
+
+	if (StartsWithIgnoreCase (m_PickerDirectory, "USB:"))
+	{
+		m_pStorage->RefreshUserVolume ();
+	}
+
+	const char *pProblem = SourceVolumeProblem (m_PickerDirectory);
+	if (pProblem != 0)
+	{
+		m_nPickerCount = 0;
+		m_nPickerSelected = 0;
+		m_nPickerTop = 0;
+		m_bPickerBackSelected = FALSE;
+		m_bPickerTruncated = FALSE;
+		SourceSetMessage ("%s", pProblem);
+		return FALSE;
+	}
+
+	char Volume[STORAGE_VOLUME_MAX];
+	char Directory[SourcePathMax];
+	CAtariStorage::SplitPath (m_PickerDirectory, Volume, sizeof Volume,
+				  Directory, sizeof Directory);
+
+	m_pStorage->ListWithDirectories (Volume, Directory, "");
+	m_bPickerTruncated = m_pStorage->IsListingTruncated ();
+	SourcePickerRebuild ();
+
+	if (bSelectCurrent && m_SourcePath[0] != '\0')
+	{
+		const char *pName = CAtariStorage::BaseName (m_SourcePath);
+		for (unsigned i = 0; i < m_nPickerCount; i++)
+		{
+			int nRaw = SourcePickerRawIndex (i);
+			if (nRaw < 0)
+			{
+				continue;
+			}
+			if (m_pStorage->IsEntryDirectory ((unsigned) nRaw))
+			{
+				continue;
+			}
+			const char *pEntry = m_pStorage->GetEntry ((unsigned) nRaw);
+			if (pEntry != 0 && SameTextIgnoreCase (pEntry, pName))
+			{
+				m_nPickerSelected = i;
+				break;
+			}
+		}
+	}
+
+	return TRUE;
+}
+
+void CMonitor::SourcePickerMove (int nDelta)
+{
+	if (nDelta == 0 || SourcePickerPathMode () || m_pStorage == 0)
+	{
+		return;
+	}
+
+	if (nDelta < 0)
+	{
+		for (int i = 0; i < -nDelta; i++)
+		{
+			if (m_bPickerBackSelected)
+			{
+				return;
+			}
+			if (m_nPickerSelected > 0)
+			{
+				m_nPickerSelected--;
+			}
+			else if (m_bPickerParent)
+			{
+				m_bPickerBackSelected = TRUE;
+				m_nPickerSelected = 0;
+				m_nPickerTop = 0;
+			}
+			else
+			{
+				return;
+			}
+		}
+	}
+	else
+	{
+		for (int i = 0; i < nDelta; i++)
+		{
+			if (m_bPickerBackSelected)
+			{
+				if (m_nPickerCount == 0)
+				{
+					return;
+				}
+				m_bPickerBackSelected = FALSE;
+				m_nPickerSelected = 0;
+				m_nPickerTop = 0;
+			}
+			else if (m_nPickerSelected + 1 < m_nPickerCount)
+			{
+				m_nPickerSelected++;
+			}
+			else
+			{
+				return;
+			}
+		}
+	}
+
+	unsigned nRows = m_nPickerRows > 0 ? m_nPickerRows : 1;
+	if (m_bPickerBackSelected)
+	{
+		m_nPickerTop = 0;
+	}
+	else
+	{
+		if (m_nPickerSelected < m_nPickerTop)
+		{
+			m_nPickerTop = m_nPickerSelected;
+		}
+		if (m_nPickerSelected >= m_nPickerTop + nRows)
+		{
+			m_nPickerTop = m_nPickerSelected - nRows + 1;
+		}
+	}
+}
+
+void CMonitor::SourcePickerResolveTyped (void)
+{
+	if (m_nFilePromptLength == 0)
+	{
+		SourceSetMessage ("File name required.");
+		return;
+	}
+	if (m_pStorage == 0)
+	{
+		SourceSetMessage ("Storage is not available.");
+		return;
+	}
+
+	char Path[SourcePathMax];
+	const char *pUserBase = m_pStorage->GetUserBase ();
+	if (!ResolveUserPath (m_FilePromptText, m_PickerDirectory, pUserBase,
+			      Path, sizeof Path))
+	{
+		SourceSetMessage ("Invalid source name or path too long.");
+		return;
+	}
+
+	if (StartsWithIgnoreCase (Path, "USB:"))
+	{
+		m_pStorage->RefreshUserVolume ();
+	}
+
+	const char *pProblem = SourceVolumeProblem (Path);
+	if (pProblem != 0)
+	{
+		SourceSetMessage ("%s", pProblem);
+		return;
+	}
+
+	if (IsVolumeRootPath (Path))
+	{
+		SourcePickerClearField ();
+		SourcePickerLoadDirectory (Path, FALSE);
+		return;
+	}
+
+	if (!CAtariStorage::FileExists (Path))
+	{
+		SourceSetMessage ("File not found: %s",
+				  CAtariStorage::BaseName (Path));
+		return;
+	}
+
+	if (CAtariStorage::FileSize (Path) < 0)
+	{
+		SourcePickerClearField ();
+		SourcePickerLoadDirectory (Path, FALSE);
+		return;
+	}
+
+	SourceLoadFile (Path);
+}
+
+void CMonitor::SourcePickerEnter (void)
+{
+	if (SourcePickerPathMode ())
+	{
+		SourcePickerResolveTyped ();
+		return;
+	}
+
+	if (m_bPickerBackSelected)
+	{
+		if (!m_bPickerParent)
+		{
+			return;
+		}
+
+		char Parent[SourcePathMax];
+		CopyText (Parent, sizeof Parent, m_PickerDirectory);
+		if (!CAtariStorage::TruncateToParent (Parent))
+		{
+			return;
+		}
+		SourcePickerClearField ();
+		SourcePickerLoadDirectory (Parent, FALSE);
+		return;
+	}
+
+	if (m_nPickerCount == 0 || m_pStorage == 0)
+	{
+		return;
+	}
+
+	int nRaw = SourcePickerRawIndex (m_nPickerSelected);
+	if (nRaw < 0)
+	{
+		return;
+	}
+
+	const char *pEntry = m_pStorage->GetEntry ((unsigned) nRaw);
+	if (pEntry == 0)
+	{
+		return;
+	}
+
+	if (m_pStorage->IsEntryDirectory ((unsigned) nRaw))
+	{
+		char NewDirectory[SourcePathMax];
+		CAtariStorage::MakePath (NewDirectory, sizeof NewDirectory,
+					 m_PickerDirectory, pEntry + 1);
+		if (NewDirectory[0] == '\0')
+		{
+			SourceSetMessage ("Path too long.");
+			return;
+		}
+		SourcePickerClearField ();
+		SourcePickerLoadDirectory (NewDirectory, FALSE);
+		return;
+	}
+
+	char Path[SourcePathMax];
+	CAtariStorage::MakePath (Path, sizeof Path, m_PickerDirectory, pEntry);
+	if (Path[0] == '\0')
+	{
+		SourceSetMessage ("Path too long.");
+		return;
+	}
+	SourceLoadFile (Path);
+}
+
+boolean CMonitor::SourcePickerKey (int nKey, boolean bPressed, boolean bShift,
+				   boolean bControl, char c)
+{
+	(void) bPressed;
+	(void) bControl;
+
+	if (m_nFilePrompt != FilePromptLoad)
+	{
+		return TRUE;
+	}
+
+	m_bFileMessage = FALSE;
+
+	if (nKey == ATARI_KEY_ESCAPE)
+	{
+		SourceClosePrompt ();
+		return TRUE;
+	}
+
+	if (nKey == ATARI_KEY_RETURN || c == '\r')
+	{
+		SourcePickerEnter ();
+		return TRUE;
+	}
+
+	if (!SourcePickerPathMode ())
+	{
+		if (nKey == ATARI_KEY_UP || nKey == ATARI_KEY_DOWN)
+		{
+			int nRows = m_nPickerRows > 0 ? (int) m_nPickerRows : 1;
+			int nStep = bShift ? nRows : 1;
+			SourcePickerMove (nKey == ATARI_KEY_UP ? -nStep : nStep);
+			return TRUE;
+		}
+	}
+
+	if (nKey == ATARI_KEY_LEFT)
+	{
+		if (m_nFilePromptCursor > 0)
+		{
+			m_nFilePromptCursor--;
+		}
+		m_bFilePromptFresh = FALSE;
+		return TRUE;
+	}
+	if (nKey == ATARI_KEY_RIGHT)
+	{
+		if (m_nFilePromptCursor < m_nFilePromptLength)
+		{
+			m_nFilePromptCursor++;
+		}
+		m_bFilePromptFresh = FALSE;
+		return TRUE;
+	}
+
+	if (c == 8 || c == 127 || nKey == ATARI_KEY_BACKSPACE)
+	{
+		if (m_nFilePromptCursor > 0)
+		{
+			memmove (m_FilePromptText + m_nFilePromptCursor - 1,
+				 m_FilePromptText + m_nFilePromptCursor,
+				 m_nFilePromptLength - m_nFilePromptCursor + 1);
+			m_nFilePromptCursor--;
+			m_nFilePromptLength--;
+			SourcePickerRebuild ();
+		}
+		m_bFilePromptFresh = FALSE;
+		return TRUE;
+	}
+
+	if (nKey == ATARI_KEY_DELETE_CHAR)
+	{
+		if (m_nFilePromptCursor < m_nFilePromptLength)
+		{
+			memmove (m_FilePromptText + m_nFilePromptCursor,
+				 m_FilePromptText + m_nFilePromptCursor + 1,
+				 m_nFilePromptLength - m_nFilePromptCursor);
+			m_nFilePromptLength--;
+			SourcePickerRebuild ();
+		}
+		m_bFilePromptFresh = FALSE;
+		return TRUE;
+	}
+
+	if (c >= 32 && c < 127)
+	{
+		if (m_nFilePromptLength < sizeof m_FilePromptText - 1)
+		{
+			memmove (m_FilePromptText + m_nFilePromptCursor + 1,
+				 m_FilePromptText + m_nFilePromptCursor,
+				 m_nFilePromptLength - m_nFilePromptCursor + 1);
+			m_FilePromptText[m_nFilePromptCursor++] = c;
+			m_nFilePromptLength++;
+			SourcePickerRebuild ();
+		}
+		m_bFilePromptFresh = FALSE;
+	}
+	return TRUE;
+}
+
 boolean CMonitor::SourcePromptKey (int nKey, boolean bPressed, boolean bShift,
 				   boolean bControl, char c)
 {
@@ -2214,8 +2847,7 @@ boolean CMonitor::SourcePromptKey (int nKey, boolean bPressed, boolean bShift,
 				SourceClosePrompt ();
 				if (SourceSaveFile (Path))
 				{
-					SourceOpenPrompt (FilePromptLoad, "",
-							  FALSE, FALSE);
+					SourceOpenPicker ();
 				}
 			}
 			else
@@ -2225,7 +2857,7 @@ boolean CMonitor::SourcePromptKey (int nKey, boolean bPressed, boolean bShift,
 		}
 		else if (c == 'd' || c == 'D')
 		{
-			SourceOpenPrompt (FilePromptLoad, "", FALSE, FALSE);
+			SourceOpenPicker ();
 		}
 		else if (nKey == ATARI_KEY_ESCAPE)
 		{
@@ -2258,7 +2890,7 @@ boolean CMonitor::SourcePromptKey (int nKey, boolean bPressed, boolean bShift,
 		return TRUE;
 	}
 
-	if (m_nFilePrompt == FilePromptLoad || m_nFilePrompt == FilePromptSaveAs)
+	if (m_nFilePrompt == FilePromptSaveAs)
 	{
 		if (nKey == ATARI_KEY_ESCAPE)
 		{
@@ -2349,8 +2981,7 @@ boolean CMonitor::SourcePromptKey (int nKey, boolean bPressed, boolean bShift,
 
 void CMonitor::SourceSubmitPrompt (void)
 {
-	if (   m_nFilePrompt != FilePromptLoad
-	    && m_nFilePrompt != FilePromptSaveAs)
+	if (m_nFilePrompt != FilePromptSaveAs)
 	{
 		return;
 	}
@@ -2367,13 +2998,6 @@ void CMonitor::SourceSubmitPrompt (void)
 	{
 		SourceClosePrompt ();
 		SourceSetMessage ("Invalid source name or path too long.");
-		return;
-	}
-
-	if (m_nFilePrompt == FilePromptLoad)
-	{
-		SourceClosePrompt ();
-		SourceLoadFile (Path);
 		return;
 	}
 
@@ -2420,7 +3044,7 @@ void CMonitor::SourceCommitSave (const char *pPath, boolean bThenLoad)
 {
 	if (SourceSaveFile (pPath) && bThenLoad)
 	{
-		SourceOpenPrompt (FilePromptLoad, "", FALSE, FALSE);
+		SourceOpenPicker ();
 	}
 }
 
@@ -2900,6 +3524,13 @@ void CMonitor::DrawSource (unsigned nX, unsigned nY, unsigned nColumns,
 	if (nCharWidth == 0) nCharWidth = 8;
 	if (nLineHeight == 0) nLineHeight = 16;
 
+	if (m_nFilePrompt == FilePromptLoad)
+	{
+		DrawSourcePicker (nX, nY, nColumns, nRows, TextColor,
+				  DimColor, CursorBackground);
+		return;
+	}
+
 	unsigned nGutter = 5;
 	m_nEditorRows = nRows > 1 ? nRows - 1 : 1;
 	m_nEditorColumns = nColumns > nGutter ? nColumns - nGutter : 1;
@@ -2975,6 +3606,333 @@ void CMonitor::DrawSource (unsigned nX, unsigned nY, unsigned nColumns,
 	}
 }
 
+void CMonitor::DrawSourcePicker (unsigned nX, unsigned nY,
+				 unsigned nColumns, unsigned nRows,
+				 TAtariColor TextColor,
+				 TAtariColor DimColor,
+				 TAtariColor CursorBackground)
+{
+	unsigned nCharWidth = m_pVideo->GetTextWidth ();
+	unsigned nLineHeight = m_pVideo->GetTextHeight ();
+	if (nCharWidth == 0) nCharWidth = 8;
+	if (nLineHeight == 0) nLineHeight = 16;
+	if (nColumns > 200)
+	{
+		nColumns = 200;
+	}
+	if (nColumns == 0 || nRows == 0)
+	{
+		return;
+	}
+
+	const char *pProblem = m_pStorage != 0
+			      ? SourceVolumeProblem (m_PickerDirectory)
+			      : "Storage is not available.";
+
+	char Line[201];
+	Line[nColumns] = '\0';
+
+	/* Header: message, volume problem, or directory plus position. */
+	if (m_bFileMessage)
+	{
+		snprintf (Line, sizeof Line, "%.*s", (int) nColumns,
+			  m_FileMessage);
+	}
+	else if (pProblem != 0)
+	{
+		snprintf (Line, sizeof Line, "%.*s", (int) nColumns, pProblem);
+	}
+	else
+	{
+		char Full[SourcePathMax + 64];
+		snprintf (Full, sizeof Full, "%s%s",
+			  m_bPickerTruncated
+				? "Load source [truncated]  "
+				: "Load source  ",
+			  m_PickerDirectory);
+
+		char Count[32];
+		Count[0] = '\0';
+		if (!SourcePickerPathMode ())
+		{
+			unsigned nSelected = m_bPickerBackSelected ? 0
+					   : (m_nPickerCount > 0
+					      ? m_nPickerSelected + 1 : 0);
+			snprintf (Count, sizeof Count, "%u/%u",
+				  nSelected, m_nPickerCount);
+		}
+
+		unsigned nCount = (unsigned) strlen (Count);
+		if (nCount + 1 >= nColumns)
+		{
+			nCount = 0;
+		}
+		unsigned nTitleCols = nColumns - (nCount > 0 ? nCount + 1 : 0);
+
+		char Title[201];
+		CopyClippedTail (Title, sizeof Title, Full, nTitleCols);
+
+		for (unsigned i = 0; i < nColumns; i++)
+		{
+			Line[i] = ' ';
+		}
+		unsigned nTitleLength = (unsigned) strlen (Title);
+		if (nTitleLength > nTitleCols)
+		{
+			nTitleLength = nTitleCols;
+		}
+		memcpy (Line, Title, nTitleLength);
+		if (nCount > 0)
+		{
+			memcpy (Line + nColumns - nCount, Count, nCount);
+		}
+	}
+	m_pVideo->DrawText (nX, nY, TextColor, Line);
+
+	unsigned nListRows = nRows > 2 ? nRows - 2 : 0;
+	unsigned nEntryRows = nListRows;
+	if (m_bPickerParent && nEntryRows > 0)
+	{
+		nEntryRows--;
+	}
+	m_nPickerRows = nEntryRows;
+
+	if (nListRows > 0 && pProblem == 0)
+	{
+		unsigned nListY = nY + nLineHeight;
+
+		if (SourcePickerPathMode ())
+		{
+			const char *pHint = "Enter opens the typed path; Esc cancels.";
+			snprintf (Line, sizeof Line, "%.*s", (int) nColumns, pHint);
+			m_pVideo->DrawText (nX, nListY, DimColor, Line);
+		}
+		else
+		{
+			unsigned nVisibleRows = nEntryRows > 0 ? nEntryRows : 1;
+			if (m_bPickerBackSelected)
+			{
+				m_nPickerTop = 0;
+			}
+			else
+			{
+				if (m_nPickerSelected < m_nPickerTop)
+				{
+					m_nPickerTop = m_nPickerSelected;
+				}
+				if (m_nPickerSelected
+				    >= m_nPickerTop + nVisibleRows)
+				{
+					m_nPickerTop = m_nPickerSelected
+						     - nVisibleRows + 1;
+				}
+				if (m_nPickerTop + nVisibleRows > m_nPickerCount)
+				{
+					m_nPickerTop = m_nPickerCount > nVisibleRows
+						     ? m_nPickerCount - nVisibleRows : 0;
+				}
+				if (m_nPickerTop > m_nPickerCount)
+				{
+					m_nPickerTop = m_nPickerCount;
+				}
+			}
+
+			unsigned nRowY = nListY;
+			if (m_bPickerParent)
+			{
+				for (unsigned i = 0; i < nColumns; i++)
+				{
+					Line[i] = ' ';
+				}
+				memcpy (Line, "../", 3);
+				DrawPickerLine (m_pVideo, nX, nRowY, nColumns,
+						nCharWidth, Line,
+						m_bPickerBackSelected,
+						TextColor, CursorBackground);
+				nRowY += nLineHeight;
+			}
+
+			if (m_nPickerCount == 0)
+			{
+				const char *pMessage = m_nFilePromptLength == 0
+						     ? "No files in this directory."
+						     : "No matching files.";
+				snprintf (Line, sizeof Line, "%.*s",
+					  (int) nColumns, pMessage);
+				m_pVideo->DrawText (nX, nRowY, DimColor, Line);
+			}
+			else
+			{
+				for (unsigned nRow = 0; nRow < nEntryRows; nRow++)
+				{
+					unsigned nOrdinal = m_nPickerTop + nRow;
+					if (nOrdinal >= m_nPickerCount)
+					{
+						break;
+					}
+
+					int nRaw = SourcePickerRawIndex (nOrdinal);
+					if (nRaw < 0)
+					{
+						break;
+					}
+					const char *pEntry = m_pStorage->GetEntry (
+						(unsigned) nRaw);
+					if (pEntry == 0)
+					{
+						break;
+					}
+
+					boolean bDirectory =
+						m_pStorage->IsEntryDirectory (
+							(unsigned) nRaw);
+					char Name[STORAGE_NAME_MAX + 2];
+					if (bDirectory)
+					{
+						unsigned nLead = pEntry[0] == '/'
+							       ? 1 : 0;
+						snprintf (Name, sizeof Name, "%s/",
+							  pEntry + nLead);
+					}
+					else
+					{
+						snprintf (Name, sizeof Name, "%s",
+							  pEntry);
+					}
+
+					char SizeText[24];
+					SizeText[0] = '\0';
+					if (!bDirectory)
+					{
+						uint32_t nSize =
+							m_pStorage->GetEntrySize (
+								(unsigned) nRaw);
+						if (nSize < 1024)
+						{
+							snprintf (SizeText,
+								  sizeof SizeText,
+								  "%uB",
+								  (unsigned) nSize);
+						}
+						else
+						{
+							snprintf (SizeText,
+								  sizeof SizeText,
+								  "%luK",
+								  (unsigned long)
+								  ((nSize + 1023u) / 1024u));
+						}
+					}
+
+					unsigned nSizeCols = (unsigned) strlen (SizeText);
+					if (nSizeCols + 1 >= nColumns)
+					{
+						nSizeCols = 0;
+					}
+					unsigned nNameCols = nColumns
+							   - (nSizeCols > 0
+							      ? nSizeCols + 1 : 0);
+
+					for (unsigned i = 0; i < nColumns; i++)
+					{
+						Line[i] = ' ';
+					}
+
+					unsigned nNameLength = (unsigned) strlen (Name);
+					if (nNameLength <= nNameCols)
+					{
+						memcpy (Line, Name, nNameLength);
+					}
+					else if (nNameCols > 3)
+					{
+						memcpy (Line, Name, nNameCols - 3);
+						memcpy (Line + nNameCols - 3,
+							"...", 3);
+					}
+					else if (nNameCols > 0)
+					{
+						memcpy (Line, Name, nNameCols);
+					}
+
+					if (nSizeCols > 0)
+					{
+						memcpy (Line + nColumns - nSizeCols,
+							SizeText, nSizeCols);
+					}
+
+					boolean bSelected =
+						!m_bPickerBackSelected
+						&& nOrdinal == m_nPickerSelected;
+					DrawPickerLine (m_pVideo, nX, nRowY,
+							nColumns, nCharWidth,
+							Line, bSelected,
+							TextColor,
+							CursorBackground);
+					nRowY += nLineHeight;
+				}
+			}
+		}
+	}
+
+	unsigned nStatusY = nY + (nRows - 1) * nLineHeight;
+	const char *pLabel = SourcePickerPathMode () ? "Path: " : "Find: ";
+	unsigned nLabel = (unsigned) strlen (pLabel);
+	if (nLabel >= nColumns)
+	{
+		snprintf (Line, sizeof Line, "%.*s", (int) nColumns, pLabel);
+		m_pVideo->DrawText (nX, nStatusY, DimColor, Line);
+		return;
+	}
+	m_pVideo->DrawText (nX, nStatusY, DimColor, pLabel);
+
+	unsigned nFieldCols = nColumns - nLabel;
+	if (nFieldCols > SourcePathMax)
+	{
+		nFieldCols = SourcePathMax;
+	}
+	if (nFieldCols == 0)
+	{
+		return;
+	}
+
+	if (m_nFilePromptCursor < m_nFilePromptLeft)
+	{
+		m_nFilePromptLeft = m_nFilePromptCursor;
+	}
+	if (m_nFilePromptCursor >= m_nFilePromptLeft + nFieldCols)
+	{
+		m_nFilePromptLeft = m_nFilePromptCursor - nFieldCols + 1;
+	}
+	if (m_nFilePromptLeft > m_nFilePromptLength)
+	{
+		m_nFilePromptLeft = m_nFilePromptLength;
+	}
+
+	char Text[SourcePathMax + 1];
+	unsigned n = 0;
+	for (unsigned i = 0; i < nFieldCols; i++)
+	{
+		unsigned nPos = m_nFilePromptLeft + i;
+		Text[n++] = nPos < m_nFilePromptLength
+			  ? m_FilePromptText[nPos] : ' ';
+	}
+	Text[n] = '\0';
+
+	unsigned nFieldX = nX + nLabel * nCharWidth;
+	m_pVideo->DrawText (nFieldX, nStatusY, TextColor, Text);
+
+	unsigned nCursorCol = m_nFilePromptCursor - m_nFilePromptLeft;
+	if (nCursorCol < nFieldCols)
+	{
+		char cCursor = nCursorCol
+			     < m_nFilePromptLength - m_nFilePromptLeft
+			     ? m_FilePromptText[m_nFilePromptCursor] : ' ';
+		m_pVideo->DrawInverseChar (nFieldX + nCursorCol * nCharWidth,
+					   nStatusY, TextColor,
+					   CursorBackground, cCursor);
+	}
+}
+
 void CMonitor::DrawSourceStatus (unsigned nX, unsigned nY, unsigned nColumns,
 				 TAtariColor TextColor, TAtariColor DimColor,
 				 TAtariColor CursorBackground)
@@ -2985,14 +3943,12 @@ void CMonitor::DrawSourceStatus (unsigned nX, unsigned nY, unsigned nColumns,
 		nCharWidth = 8;
 	}
 
-	if (   m_nFilePrompt == FilePromptLoad
-	    || m_nFilePrompt == FilePromptSaveAs)
+	if (m_nFilePrompt == FilePromptSaveAs)
 	{
 		char Directory[SourcePathMax];
 		SourceBaseDirectory (Directory, sizeof Directory);
 
-		const char *pLabel = m_nFilePrompt == FilePromptSaveAs
-				   ? "Save in " : "Load from ";
+		const char *pLabel = "Save in ";
 		unsigned nLabel = (unsigned) strlen (pLabel);
 		unsigned nSuffix = 2;	/* ": " */
 		unsigned nDir = (unsigned) strlen (Directory);

@@ -161,33 +161,57 @@ Prompts and file-operation results appear in the same row.
 
 | Key | Action |
 |---|---|
-| `Ctrl+L` | Load a source file |
+| `Ctrl+L` | Open the source-file picker |
 | `Ctrl+S` | Save the current source; asks for a name if it has none |
 | `Ctrl+Shift+S` | Save As |
 
 The Monitor has one source buffer; loading replaces it. Included files remain
-read-only. There is no file browser in this screen: type a file name or path in
-the prompt. The directory in use is shown beside it. Relative names resolve
-against the directory of the current source file, or the active user directory
-(`SD:/USERDATA` by default, or `USB:`) when no file is associated. Paths
-beginning with `SD:` or `USB:` are absolute; `D:`/`D1:` retain their `.INCLUDE`
-meaning on the active user volume. Directories are not created by the Monitor,
-and extensions are neither required nor appended. A new Save As suggests
-`SOURCE.ASM`; otherwise the current file name is suggested, and the first typed
-character replaces that suggestion.
+read-only.
+
+**Ctrl+L** opens a source-file picker in place of the source code. The header
+shows the current directory and the selected position. The list shows `../`
+when a parent exists, subdirectories with a trailing `/`, and regular files
+with their sizes. The listing comes from the same storage view used by the OSD
+browser; the source buffer is untouched while browsing.
+
+| Picker key | Action |
+|---|---|
+| Up / Down | Move the highlight, repeating while held |
+| Shift+Up / Shift+Down | Page through the list |
+| Enter | Enter the selected directory, or load the selected file |
+| Typing | Filter files and directories by case-insensitive substring |
+| Left / Right, Backspace, Delete | Edit the field |
+| Esc | Close the picker and return to the editor |
+
+The field is labelled `Find:`. Typing a `/` or `:` switches it to `Path:`; the
+list becomes a hint and Enter resolves the typed path against the directory
+currently shown. `SD:` and `USB:` paths are absolute, and `D:`/`D1:` retain
+their active-user-volume meaning. A typed directory is entered; a typed file is
+loaded. Entering a directory clears the field. An empty directory, a filter
+with no matches, an unavailable volume and a truncated listing each show their
+own message.
+
+Relative names in the picker resolve against the directory currently shown; the
+initial directory is that of the current source file, or the active user
+directory (`SD:/USERDATA` by default, or `USB:`) when no file is associated.
+Directories are not created by the Monitor, and extensions are neither required
+nor appended. A new Save As suggests `SOURCE.ASM`; otherwise the current file
+name is suggested, and the first typed character replaces that suggestion. Save
+As keeps its text prompt.
 
 - **Load** reads the whole file before replacing the buffer. A failed load
-  leaves the current source, path, cursor and modified flag untouched. A
-  successful load sets the file name, moves the cursor to the top, clears the
-  previous assembly diagnostic and clears the modified mark. A final line with
-  no newline is accepted.
+  leaves the current source, path, cursor and modified flag untouched, and
+  leaves the picker open with the reason. A successful load closes the picker,
+  sets the file name, moves the cursor to the top, clears the previous assembly
+  diagnostic and clears the modified mark. A final line with no newline is
+  accepted.
 - **Save** on a named source overwrites it directly. If the source has no name,
   Ctrl+S opens the Save As prompt. Save As confirms before overwriting a
   different existing file; choosing `N` returns to the name prompt. A failed
   write leaves the source marked modified, and **F5** never saves automatically.
 - **Unsaved changes:** Ctrl+L first shows `Unsaved changes: S save, D discard,
-  Esc cancel`. `S` saves and then continues to the Load prompt; if the source is
-  unnamed it asks for a name first. `D` proceeds, but the old buffer is only
+  Esc cancel`. `S` saves and then opens the picker; if the source is unnamed it
+  asks for a name first. `D` proceeds to the picker, but the old buffer is only
   discarded if the replacement actually loads. Esc cancels without changing
   anything.
 - **Esc** from the editor still returns to the console without saving. The
@@ -248,8 +272,10 @@ replaces the first instruction of `CPU_GO` with a branch to that loop and
 restores it when disarmed, so ordinary emulation and an ordinary **G** run the
 original loop without an added test. The Monitor's source, symbols, console and
 output lines are heap allocations created only when used. The source file name,
-file prompt and message state live inside the same heap-allocated Monitor
-object, adding no BSS. Loading uses one temporary heap buffer of at most 256 KiB
+file prompt, source picker and message state live inside the same heap-allocated
+Monitor object, adding no BSS. The picker uses the storage layer's existing
+directory view rather than copying entry names. Loading uses one temporary heap
+buffer of at most 256 KiB
 and frees it after a successful swap; saving writes the editor buffer directly
 and checks every write, flush and close. The assembler has no BSS buffers, and
 the debugger's own state occupies 84 bytes of BSS. Command
