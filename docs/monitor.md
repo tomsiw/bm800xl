@@ -174,9 +174,12 @@ first used. Copied text keeps line breaks as LF, and generated line numbers are
 never included. A selected line break is shown by highlighting the blank
 end-of-line cell.
 
-**F5** assembles. On success the editor closes and returns to the console; on
-failure it stays open, the cursor moves to the first error line in the main
-source, and the error message appears on the status row below the source. All
+**F5** assembles. On success, a named source with unsaved changes is saved to
+its file before the editor closes and returns to the console. If that save
+fails, the editor stays open with the save error. A new source that has no file
+name closes without prompting for one, as before. On assembly failure the
+editor stays open, the cursor moves to the first error line in the main source,
+and the error message appears on the status row below the source. All
 diagnostics remain in the console output when the editor is left. **Esc**
 returns without assembling. `ASM [origin]` does the same from the console. The
 origin defaults to the current Monitor pointer; `*=`/`.ORG` in the source
@@ -238,7 +241,9 @@ As keeps its text prompt.
 - **Save** on a named source overwrites it directly. If the source has no name,
   Ctrl+S opens the Save As prompt. Save As confirms before overwriting a
   different existing file; choosing `N` returns to the name prompt. A failed
-  write leaves the source marked modified, and **F5** never saves automatically.
+  write leaves the source marked modified. **F5** saves a named, modified
+  source after a successful assembly; an unnamed source is not prompted to
+  save.
 - **Unsaved changes:** Ctrl+L first shows `Unsaved changes: S save, D discard,
   Esc cancel`. `S` saves and then opens the picker; if the source is unnamed it
   asks for a name first. `D` proceeds to the picker, but the old buffer is only

@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 31 December 2026, at version **1.3.27** following `f5e4dfc`.
+**Last updated:** 31 December 2026, at version **1.3.28** following `fc3e3e2`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.3** (`ATARI800_7_3_3`), which includes the
@@ -55,7 +55,7 @@ See the record below for the older measurements and the corrections they need.
 | Keyboard | USB verified direct; `usbkeys.cfg` remapping verified; Pico ATARI-keyboard adapter; keyboard joystick mode; hub unsupported on Zero 2 W |
 | Snapshots | save, save-as-new, load and erase **verified on hardware** |
 | OSD menu | opens, navigates, applies settings; 16x16/24x24/32x32 Atari-character font variants selected by display size; scaled layout; warm reset, cold reset and power cycle; no flicker; stable backgrounds skip idle redraws |
-| 6502 Monitor | OSD console with mapped-memory examine/deposit, CPU registers, disassembly, eight breakpoints, single-step, direct PC control and 128-command history; `CRASH_ACTION=MONITOR` opens it at an illegal/CIM opcode or a diagnostic BRK; MAC/65-syntax source editor/assembler with plain-text includes, 256 KiB source-file load/save, a Ctrl+L source-file picker and selection/copy/cut/paste. Build and host logic tests pass; first hardware walkthrough done, 1.3.6-1.3.27 changes awaiting confirmation |
+| 6502 Monitor | OSD console with mapped-memory examine/deposit, CPU registers, disassembly, eight breakpoints, single-step, direct PC control and 128-command history; `CRASH_ACTION=MONITOR` opens it at an illegal/CIM opcode or a diagnostic BRK; MAC/65-syntax source editor/assembler with plain-text includes, 256 KiB source-file load/save, a Ctrl+L source-file picker, selection/copy/cut/paste and F5 saving named modified sources. Build and host logic tests pass; first hardware walkthrough done, 1.3.6-1.3.28 changes awaiting confirmation |
 | Activity LED | lit while the machine runs, dark while a file is read or written, 1 Hz blink after a failure; replaces the SD driver's per-transfer blinking |
 | Pixel scaling | 4:3 aspect fit, or exact 2x/3x in a border, chosen in the menu and applied live; 2x costs under half the fill, 3x at 1080p costs what 720p 4:3 used to; 4x (1344x960) is offered only where it fits, i.e. 1080p |
 | Scanlines | off/on and the 85/90/95 % factor, both applied live; the dim band repeats once per upscaled Atari line; at 1080p 4:3 the fill is 7.4 ms off and 7.8 ms on, so the effect is nearly free; also free at 2x and 720p |
@@ -653,6 +653,12 @@ current state:
   Control is held, so the Monitor's select-all and clipboard shortcuts reach
   the editor. The Pi 3 image remains 1085.7 KiB with 157.2 KiB headroom; host
   tests pass.
+- **Version 1.3.28 F5 auto-save**: a successful F5 assembly now saves the
+  current source when it already has a file name and unsaved changes, before
+  closing the editor. If that save fails, the editor stays open and shows the
+  save error. A new source that has never been saved is not prompted for a name
+  and closes exactly as before. The Pi 3 image remains 1085.7 KiB with 157.2 KiB
+  headroom; host tests pass.
 
 ---
 
@@ -753,7 +759,7 @@ failures. They are listed because they are invisible until they bite.
     said 816 KB while the kernel was 2.2 MB. `build.ps1` and `verify.ps1` now read
     `_end` from the ELF and refuse an image that does not fit; large buffers
     belong on the heap. The 1.2.7 kernel64 image left about 282 KiB of static
-    headroom and the 1.3.27 image leaves about 157 KiB — not a lot, so check
+    headroom and the 1.3.28 image leaves about 157 KiB — not a lot, so check
     before adding another buffer.
 
 15. **The Atari character set is indexed by internal codes, not ASCII, and its

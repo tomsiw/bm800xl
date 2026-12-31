@@ -2583,6 +2583,19 @@ boolean CMonitor::SourceKey (int nKey, boolean bPressed, boolean bShift,
 	case ATARI_KEY_HELP:
 		if (CmdAssemble (""))
 		{
+			/*
+			 * A source that already has a file name is saved after a
+			 * successful assembly.  A new, never-saved source is left
+			 * alone: it still closes without prompting for a name.
+			 * If the save fails, keep the editor open with the save
+			 * error rather than discarding the evidence.
+			 */
+			if (   m_SourcePath[0] != '\0'
+			    && m_bSourceDirty
+			    && !SourceSaveFile (m_SourcePath))
+			{
+				return TRUE;
+			}
 			CloseSource ();
 		}
 		else
