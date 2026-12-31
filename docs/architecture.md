@@ -157,8 +157,8 @@ another selected mode's RGB565 framebuffer, including 720x480 and 720x576:
 2. The scaling is driven from the **source**: `ComputeGeometry()` reduces the
    column and row mappings to run lengths — how many destination pixels each
    source pixel owns — and `FillScreen()` walks the 336 source columns, writing
-   each one's run of two or three destination pixels, and scales each of the 240
-   source rows once and copies it to the three destination rows it owns.
+   each one's run of two or three destination pixels, and scales each visible
+   source row once and copies it to the destination rows it owns.
    The earlier version walked the destination instead and chased three dependent
    loads per destination pixel; on an in-order core that dependency chain cost
    16.4 ms of a 20 ms frame, which is why the loop looks the way it does. See
@@ -167,6 +167,13 @@ another selected mode's RGB565 framebuffer, including 720x480 and 720x576:
    the roughly 4:3 Atari display keeps its shape and the sides are black. Not
    stretching 4:3 to 16:9 is the whole point: it would turn every circle into an
    ellipse.
+4. In the native aspect, **Cropping** can remove 8, 16, 20 or 24 source rows from
+   each edge. The remaining rows are scaled by the same factor on both axes, so
+   the picture widens (to 10:7, 20:13, 8:5 or 5:3) rather than stretching
+   vertically. The 2x, 3x and 4x modes keep the full 240-row field and ignore
+   Cropping. The left edge is rounded to eight pixels, so each RGB565 row starts
+   on a 16-byte boundary for the framebuffer copy; that can move a picture up to
+   four pixels off centre without changing its scale.
 
 Because the runs are derived from the maps and asserted to reproduce the
 destination size exactly, a geometry change cannot make the picture drift.

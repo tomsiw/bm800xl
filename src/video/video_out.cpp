@@ -68,6 +68,7 @@ CAtariVideoOut::CAtariVideoOut (void)
 	m_nPitchPixels (0),
 	m_nScaleRequest (0),
 	m_nScale (0),
+	m_nCropLines (0),
 	m_bClearPending (FALSE),
 	m_bScanlines (FALSE),
 	m_nScanlineNumerator (230),
@@ -241,6 +242,19 @@ boolean CAtariVideoOut::Initialize (TAtariDisplayMode Mode)
 void CAtariVideoOut::ComputeGeometry (void)
 {
 	/*
+	 * Cropping removes source rows from each edge.  It is ignored by the
+	 * integer scales, which exist to show the complete field as exact pixel
+	 * blocks.  The visible height is used both for the row map and for the
+	 * scanline period below.
+	 */
+	unsigned nCropLines = 0;
+	if (m_nScaleRequest < 2 && 2 * m_nCropLines < ScreenHeight)
+	{
+		nCropLines = m_nCropLines;
+	}
+	const unsigned nVisibleHeight = ScreenHeight - 2 * nCropLines;
+
+	/*
 	 * The picture fills the framebuffer height and is centred horizontally,
 	 * with black bars at the sides.
 	 *
@@ -256,9 +270,17 @@ void CAtariVideoOut::ComputeGeometry (void)
 	 * used.  An earlier version derived the height from the width and produced
 	 * 960x600, which compressed the picture vertically and made every character
 	 * look wide -- the fault was vertical, not horizontal.
+	 *
+	 * A crop zooms the picture equally in both axes, so it keeps the source
+	 * pixels' proportions.  The width grows by the same factor; the picture is
+	 * widened, not stretched vertically.
 	 */
 	m_nDestHeight = m_nHeight;
 	m_nDestWidth = m_nHeight * 4 / 3;
+	if (nVisibleHeight != ScreenHeight)
+	{
+		m_nDestWidth = m_nDestWidth * ScreenHeight / nVisibleHeight;
+	}
 
 	/*
 	 * Integer scaling, when that is what was asked for.
@@ -293,25 +315,39 @@ void CAtariVideoOut::ComputeGeometry (void)
 	if (m_nDestWidth > m_nWidth)
 	{
 		m_nDestWidth = m_nWidth;
-		m_nDestHeight = m_nWidth * 3 / 4;
+		m_nDestHeight = m_nWidth * nVisibleHeight * 3
+				/ (4 * ScreenHeight);
 	}
 
 	/*
-	 * Centre it.  Both of these have to be assigned: the picture is positioned
-	 * by m_nDestLeft and m_nDestTop, and leaving either at its constructor value
-	 * of zero draws the picture against an edge instead of in the middle.
+	 * Centre it, then align the left edge to eight 16-bit pixels.
+	 *
+	 * The framebuffer is uncached and rows are copied with newlib memcpy.
+	 * Its fast path checks for 8-byte alignment but then uses 16-byte LDP/STP
+	 * instructions; a 2-byte-aligned destination falls back to copying one byte
+	 * at a time, and an 8-byte-aligned destination still makes every 16-byte
+	 * store straddle.  That cost several milliseconds a frame on the 8-line and
+	 * 16-line crops at 1080p.  Rounding the left edge to a multiple of eight
+	 * pixels (16 bytes of RGB565) makes every row start safe for both cases.
+	 * The picture can shift by at most four pixels; its width and height, and
+	 * therefore its scale, are unchanged.
+	 *
+	 * Both sides have to be assigned: leaving m_nDestLeft or m_nDestTop at its
+	 * constructor value of zero would draw the picture against an edge instead of
+	 * in the middle.
 	 */
-	m_nDestLeft = (m_nWidth - m_nDestWidth) / 2;
+	m_nDestLeft = ((m_nWidth - m_nDestWidth) / 2 + 4) & ~7u;
 	m_nDestTop = (m_nHeight - m_nDestHeight) / 2;
 
 	/*
 	 * How many destination rows one Atari line becomes: the period of the
-	 * scanline pattern.  A scanline is the gap between two of the machine's 240
-	 * lines, so the pattern repeats once per upscaled line -- three rows at 720p,
-	 * five at 1080p.  Rounded, because 1080/240 is 4.5 and the pattern has to be
-	 * a whole number of rows.
+	 * scanline pattern.  A scanline is the gap between two of the visible
+	 * machine lines, so the pattern repeats once per upscaled line -- three
+	 * rows at 720p, five at 1080p without cropping.  Rounded, because
+	 * 1080/240 is 4.5 and the pattern has to be a whole number of rows.
 	 */
-	m_nScanlinePeriod = (m_nDestHeight + ScreenHeight / 2) / ScreenHeight;
+	m_nScanlinePeriod = (m_nDestHeight + nVisibleHeight / 2)
+			  / nVisibleHeight;
 	if (m_nScanlinePeriod < 1)
 	{
 		m_nScanlinePeriod = 1;
@@ -346,10 +382,12 @@ void CAtariVideoOut::ComputeGeometry (void)
 	m_nRowMapSize = m_nDestHeight;
 	for (unsigned nY = 0; nY < m_nRowMapSize; nY++)
 	{
-		unsigned nSource = (unsigned) (((u32) nY * ScreenHeight) / m_nDestHeight);
-		if (nSource >= ScreenHeight)
+		unsigned nSource = nCropLines
+				 + (unsigned) (((u32) nY * nVisibleHeight)
+					       / m_nDestHeight);
+		if (nSource >= nCropLines + nVisibleHeight)
 		{
-			nSource = ScreenHeight - 1;
+			nSource = nCropLines + nVisibleHeight - 1;
 		}
 		m_RowMap[nY] = (u16) nSource;
 	}
@@ -488,6 +526,27 @@ void CAtariVideoOut::SetAspect (int nScale)
 	 * screen empty until the menu closed.  The first frame that draws the picture
 	 * again does it, which is the first frame after the OSD closes.
 	 */
+	m_bMarginsCleared = FALSE;
+	m_bClearPending = TRUE;
+}
+
+/*
+ * Applies a native-picture crop, live.
+ *
+ * The row map and the picture rectangle are rebuilt, but the column map and
+ * the framebuffer are not touched here.  Like an aspect change, the geometry
+ * is arithmetic and the margins are cleared on the next fill.
+ */
+void CAtariVideoOut::SetCropping (unsigned nLines)
+{
+	if (nLines == m_nCropLines)
+	{
+		return;
+	}
+
+	m_nCropLines = nLines;
+
+	ComputeGeometry ();
 	m_bMarginsCleared = FALSE;
 	m_bClearPending = TRUE;
 }

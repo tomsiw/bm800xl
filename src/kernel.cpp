@@ -824,6 +824,16 @@ boolean CAtariKernel::Initialize (void)
 	}
 
 	/*
+	 * Cropping is applied after the aspect fit, but the OSD font is chosen
+	 * from the uncropped picture below.  That keeps Cropping from changing the
+	 * OSD size: at 1080p the wider 24-line-cropped picture would otherwise let
+	 * the 32x32 font fit and the menu would grow when cropping was enabled.
+	 */
+	const unsigned nOsdPictureWidth = m_Video.GetPictureWidth ();
+	const unsigned nOsdPictureHeight = m_Video.GetPictureHeight ();
+	m_Video.SetCropping (m_Settings.nCropping);
+
+	/*
 	 * The framebuffer now exists, so the boot log can be seen.  From here the
 	 * stage colours are painted on the screen the emulator will use, which is
 	 * what makes a hang identifiable.
@@ -911,10 +921,11 @@ boolean CAtariKernel::Initialize (void)
 	 * magnification whose fixed-grid OSD panel best fits the Atari picture;
 	 * the base variant stays 16x16, a 1080p picture gets the generated 24x24
 	 * variant, and a framebuffer too narrow for the base panel gets 12x12 or
-	 * 8x8.  See src/osd/atari_font.cpp.
+	 * 8x8.  These dimensions deliberately exclude Cropping, so changing it does
+	 * not resize the OSD.  See src/osd/atari_font.cpp.
 	 */
-	const TFont *pOsdFont = SelectAtariFont (m_Video.GetPictureWidth (),
-						  m_Video.GetPictureHeight (),
+	const TFont *pOsdFont = SelectAtariFont (nOsdPictureWidth,
+						  nOsdPictureHeight,
 						  m_Video.GetWidth (),
 						  m_Video.GetHeight ());
 	m_Video.SetFont (*pOsdFont);
@@ -2694,6 +2705,18 @@ static const char *AspectName (int nAspect)
 	}
 }
 
+static const char *CroppingName (int nCropping)
+{
+	switch (nCropping)
+	{
+	case AtariCropping8:	return "8 lines";
+	case AtariCropping16:	return "16 lines";
+	case AtariCropping20:	return "20 lines";
+	case AtariCropping24:	return "24 lines";
+	default:		return "off";
+	}
+}
+
 static const char *InterfaceName (int nInterface)
 {
 	switch (nInterface)
@@ -2764,6 +2787,18 @@ boolean CAtariKernel::ApplySettings (const TAtariSettings &Settings)
 		}
 
 		m_Video.SetAspect (Settings.nAspect);
+	}
+
+	if (Settings.nCropping != m_AppliedSettings.nCropping)
+	{
+		if (bRunning)
+		{
+			CBootLog::Get ()->RecordRuntimef (
+				"apply: cropping set to %s",
+				CroppingName (Settings.nCropping));
+		}
+
+		m_Video.SetCropping (Settings.nCropping);
 	}
 
 	if (Settings.bScanlines != m_AppliedSettings.bScanlines)

@@ -72,6 +72,16 @@ enum TAtariAspect
 	AtariAspect4x = 4	///< every pixel a 4x4 block, which needs 1080p
 };
 
+/* Number of Atari rows removed from the top and bottom of the picture. */
+enum TAtariCropping
+{
+	AtariCroppingOff = 0,		///< keep all 240 source rows
+	AtariCropping8 = 8,		///< remove 8 rows at each edge, leaving 224
+	AtariCropping16 = 16,		///< remove 16 rows at each edge, leaving 208
+	AtariCropping20 = 20,		///< remove 20 rows at each edge, leaving 200
+	AtariCropping24 = 24		///< remove 24 rows at each edge, leaving 192
+};
+
 /* Where the two Atari joystick ports are fed from. */
 enum TAtariJoystickInterface
 {
@@ -131,6 +141,7 @@ struct TAtariSettings
 	// Display
 	int		nResolution;
 	int		nAspect;		///< TAtariAspect
+	int		nCropping;		///< TAtariCropping, rows trimmed at each edge
 
 	/*
 	 * Scanline effect: alternate blocks of destination rows darkened, so the

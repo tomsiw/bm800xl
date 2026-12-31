@@ -103,7 +103,7 @@ static const unsigned MachineItemCount		= 4;	// machine, RAM, monitor, restore d
 static const unsigned MAX_SNAPSHOT_NAME_PART	= 8;
 static const unsigned MAX_SNAPSHOT_MEDIA	= 24;
 
-static const unsigned VideoItemCount		= 6;	// standard, artifacting, resolution, aspect, scanlines, factor
+static const unsigned VideoItemCount		= 7;	// standard, artifacting, resolution, cropping, aspect, scanlines, factor
 static const unsigned SoundItemCount		= 4;	// enable, volume, stereo, output
 static const unsigned SnapshotItemCount		= 4;	// save, save new, load, erase
 static const unsigned OtherItemCount		= 12;	// static OSD, theme, BRK, numpad, keyboard, key bindings, user dir, crash action, pause, view log, file manager, updates
@@ -1097,9 +1097,10 @@ const char *CAtariMenu::GetItemLabel (unsigned nIndex) const
 		case 0: return "Video standard";
 		case 1: return "Artifacting";
 		case 2: return "Resolution";
-		case 3: return "Aspect ratio";
-		case 4: return "Scanlines";
-		case 5: return "Scanline factor";
+		case 3: return "Cropping";
+		case 4: return "Aspect ratio";
+		case 5: return "Scanlines";
+		case 6: return "Scanline factor";
 		}
 		break;
 
@@ -1249,6 +1250,40 @@ const char *CAtariMenu::AspectName (int nAspect)
 	}
 }
 
+const char *CAtariMenu::CroppingName (int nCropping)
+{
+	switch (nCropping)
+	{
+	case AtariCropping8:  return "8 lines";
+	case AtariCropping16: return "16 lines";
+	case AtariCropping20: return "20 lines";
+	case AtariCropping24: return "24 lines";
+	default:              return "Off";
+	}
+}
+
+/*
+ * The native mode shows the picture's actual aspect, which Cropping widens
+ * while preserving the source pixels' proportions.  Integer scales keep their
+ * names and ignore Cropping.
+ */
+const char *CAtariMenu::PictureAspectName (int nAspect, int nCropping)
+{
+	if (nAspect != AtariAspect43)
+	{
+		return AspectName (nAspect);
+	}
+
+	switch (nCropping)
+	{
+	case AtariCropping8:  return "10:7";
+	case AtariCropping16: return "20:13";
+	case AtariCropping20: return "8:5";
+	case AtariCropping24: return "5:3";
+	default:              return "4:3";
+	}
+}
+
 const char *CAtariMenu::ResolutionName (int nResolution)
 {
 	switch (nResolution)
@@ -1327,7 +1362,7 @@ const char *CAtariMenu::GetItemValue (unsigned nIndex) const
 			snprintf (Text, sizeof Text, "%s, %s, %s",
 				  VideoName (S.nVideoStandard),
 				  ResolutionName (S.nResolution),
-				  AspectName (S.nAspect));
+				  PictureAspectName (S.nAspect, S.nCropping));
 			return Text;
 		case 6:
 			if (!S.bSoundEnabled)
@@ -1455,9 +1490,10 @@ const char *CAtariMenu::GetItemValue (unsigned nIndex) const
 		case 0: return VideoName (S.nVideoStandard);
 		case 1: return ArtifactName (S.nArtifact);
 		case 2: return ResolutionName (S.nResolution);
-		case 3: return AspectName (S.nAspect);
-		case 4: return S.bScanlines ? "on" : "off";
-		case 5: return ScanlineFactorName (S.nScanlineFactor);
+		case 3: return CroppingName (S.nCropping);
+		case 4: return PictureAspectName (S.nAspect, S.nCropping);
+		case 5: return S.bScanlines ? "on" : "off";
+		case 6: return ScanlineFactorName (S.nScanlineFactor);
 		}
 		break;
 
@@ -1755,6 +1791,43 @@ void CAtariMenu::AdjustSetting (int nDelta)
 		else if (m_nSelected == 3)
 		{
 			/*
+			 * Cropping is live.  It removes source rows from both edges and
+			 * keeps the source pixels' proportions, so the native picture
+			 * becomes wider instead of taller.
+			 */
+			static const int Crops[] =
+			{
+				AtariCroppingOff,
+				AtariCropping8,
+				AtariCropping16,
+				AtariCropping20,
+				AtariCropping24
+			};
+			const int nCropCount =
+				(int) (sizeof Crops / sizeof Crops[0]);
+
+			int nIndex = 0;
+			for (int i = 0; i < nCropCount; i++)
+			{
+				if (Crops[i] == S.nCropping)
+				{
+					nIndex = i;
+					break;
+				}
+			}
+
+			nIndex = (nIndex + nDelta + nCropCount) % nCropCount;
+			S.nCropping = Crops[nIndex];
+
+			if (m_pVideo != 0)
+			{
+				m_pVideo->SetCropping (S.nCropping);
+				Layout ();
+			}
+		}
+		else if (m_nSelected == 4)
+		{
+			/*
 			 * The aspect ratio is live: the same framebuffer, drawn in a
 			 * different rectangle, so the geometry is recomputed once and the
 			 * next frame uses it.  The panel is re-laid out because an integer
@@ -1815,7 +1888,7 @@ void CAtariMenu::AdjustSetting (int nDelta)
 				}
 			}
 		}
-		else if (m_nSelected == 4)
+		else if (m_nSelected == 5)
 		{
 			/* Live, like the aspect ratio: it changes the next frame only. */
 			S.bScanlines = S.bScanlines ? FALSE : TRUE;

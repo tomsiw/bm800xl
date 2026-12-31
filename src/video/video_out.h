@@ -90,15 +90,24 @@ public:
 	/*
 	 * Pixel scaling.
 	 *
-	 * 0 fits a 4:3 picture to the framebuffer height, which is how the display
-	 * has always been scaled; 2 and 3 give every source pixel a square block of
-	 * that size instead.  The choice is applied immediately: recomputing the
-	 * geometry is arithmetic, and the margins are cleared again on the next fill.
+	 * 0 fits the native picture (4:3 without cropping) to the framebuffer height;
+	 * 2 and 3 give every source pixel a square block of that size instead.  The
+	 * choice is applied immediately: recomputing the geometry is arithmetic, and
+	 * the margins are cleared again on the next fill.
 	 *
 	 * A factor that does not fit the framebuffer is reduced until it does, so
 	 * GetPixelScale() may return less than was asked for; 0 means the 4:3 fit.
 	 */
 	void SetAspect (int nScale);
+
+	/*
+	 * Number of source rows removed from the top and bottom in the native
+	 * aspect.  Cropping keeps the source pixels' proportions, so the picture
+	 * becomes wider rather than taller: 8 lines make it 10:7, 16 lines 20:13,
+	 * 20 lines 8:5 and 24 lines 5:3.  Applied live; integer scales ignore
+	 * cropping.
+	 */
+	void SetCropping (unsigned nLines);
 
 	/*
 	 * Scanlines: each Atari line drawn as one lit block of destination rows and
@@ -282,10 +291,10 @@ private:
 	/*
 	 * Where the scaled Atari picture sits inside the framebuffer.
 	 *
-	 * The picture is a 4:3 rectangle, so it may be letterboxed as well as
-	 * pillarboxed: on a 16:9 display that is 960x720 inside 1280x720, leaving
-	 * bars at the sides only, but on a taller display bars appear top and bottom
-	 * as well.
+	 * The native picture is a 4:3 rectangle without cropping and becomes wider
+	 * with it, so it may be letterboxed as well as pillarboxed: on a 16:9 display
+	 * that is 960x720 inside 1280x720, leaving bars at the sides only, but on a
+	 * taller display bars appear top and bottom as well.
 	 */
 	unsigned m_nDestLeft;
 	unsigned m_nDestTop;
@@ -334,6 +343,9 @@ private:
 
 	/* Requested pixel scale: 0 for the 4:3 fit, 2 or 3 for integer blocks. */
 	int		m_nScaleRequest;
+
+	/* Source rows trimmed at each edge in the native aspect. */
+	unsigned	m_nCropLines;
 
 	/* TRUE when both halves have to be blanked by the next fill. */
 	boolean		m_bClearPending;

@@ -88,6 +88,7 @@ void Settings_SetDefaults (TAtariSettings *pSettings)
 	 * why USB is the default.
 	 */
 	pSettings->nAspect = AtariAspect43;
+	pSettings->nCropping = AtariCroppingOff;
 
 	/*
 	 * The OSD is drawn over a frozen picture, on an opaque panel.
@@ -531,6 +532,18 @@ static void ApplySetting (TAtariSettings *pSettings, const char *pKey, char *pVa
 			pSettings->nAspect = AtariAspect4x;
 		}
 	}
+	else if (strcmp (pKey, "CROPPING") == 0)
+	{
+		if (ParseInt (pValue, &nValue)
+		    && (   nValue == AtariCroppingOff
+			|| nValue == AtariCropping8
+			|| nValue == AtariCropping16
+			|| nValue == AtariCropping20
+			|| nValue == AtariCropping24))
+		{
+			pSettings->nCropping = nValue;
+		}
+	}
 	else if (strcmp (pKey, "SCANLINES") == 0)
 	{
 		if (ParseBool (pValue, &bValue))
@@ -780,6 +793,8 @@ boolean Settings_Save (const CAtariStorage &Storage, const char *pPath,
 #else
 	AppendLine (Buffer, sizeof Buffer, &nUsed, "RESOLUTION=%d\n", Settings.nResolution);
 #endif
+	AppendLine (Buffer, sizeof Buffer, &nUsed, "CROPPING=%d\n",
+		    Settings.nCropping);
 
 	AppendLine (Buffer, sizeof Buffer, &nUsed, "KEYBOARD=%d\n", Settings.nKeyboardMode);
 	AppendLine (Buffer, sizeof Buffer, &nUsed, "NUMPAD_CURSOR=%d\n",

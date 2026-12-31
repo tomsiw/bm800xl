@@ -44,6 +44,10 @@ Atari joystick.*
   is padded left and right with black rather than stretched to 16:9 — or, at the
   press of a menu key, scaled by an exact 2x, 3x or 4x for square, pixel-perfect
   output in a border (4x only where the display can hold 1344x960, i.e. 1080p)
+- Cropping in the Screen menu: Off, or 8, 16, 20 or 24 lines removed from both
+  the top and bottom of the Atari field. Cropping preserves pixel proportions
+  and widens the native picture (10:7, 20:13, 8:5 or 5:3); the integer modes
+  keep the full frame
 - PAL colour blending and NTSC artifacting, selectable
 - Scanlines: a dim band once per Atari line, switched on and off and set to
   85 %, 90 % or 95 % brightness from the menu while the machine runs
@@ -406,12 +410,12 @@ This matters, so it is stated plainly rather than buried.
 The Monitor's assembler/disassembler has been exercised by a host-side test
 harness, and its debugger state transitions have been host-tested. The OSD
 walkthrough has been exercised on hardware; the 1.3.6 layout, command and editor
-fixes from that pass plus the 1.3.7-1.3.29 debugger, logging, help, command
+fixes from that pass plus the 1.3.7-1.3.31 debugger, logging, help, command
 parsing, listing, deposit, history, assembler-error, machine-label and
 Windows-key, meta-action, source-file, source-picker, editor-cursor,
 editor-clipboard, F5 auto-save and routing fixes, crash-Monitor and Atari800
-7.3.3 changes, and the 480p/576p modes and compact OSD await a second
-confirmation.
+7.3.3 changes, the 480p/576p modes, compact OSD, Cropping and the crop row
+alignment fix await a second confirmation.
 
 **Verified on hardware (Raspberry Pi 400, 720p, HDMI):**
 

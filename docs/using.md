@@ -15,7 +15,7 @@ operation is never interrupted by the automatic close.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ BM800XL v1.3.29                                              │
+│ BM800XL v1.3.31                                              │
 ├──────────────────────────────────────────────────────────────┤
 │ Disk drives          2 of 4 loaded                           │
 │ Cartridges           (none)                                  │
@@ -159,8 +159,8 @@ editing, 128-command history, and a MAC/65-syntax source editor that loads and
 saves plain-text source files and assembles directly into emulated memory. See
 [The 6502 Monitor](monitor.md) for the commands, source syntax and write rules.
 
-**Screen** — PAL or NTSC, the artifacting mode, the output resolution, the aspect
-ratio, and the scanline effect with its strength
+**Screen** — PAL or NTSC, the artifacting mode, the output resolution, cropping,
+the aspect ratio, and the scanline effect with its strength
 (the resolution row cycles through 1920x1080, 1280x720, 1024x768, 720x576 and
 720x480). **480p** and **576p** are the 720x480 and 720x576 standard-definition
 timings, with a 12x12 OSD. Changing the resolution stores the new value but
@@ -177,6 +177,18 @@ That is a restart of the **Pi**, not of the emulated machine — the menu's *Pow
 cycle* item rebuilds the emulated Atari and leaves the framebuffer alone, so it
 does not make a resolution change take effect. The tape-mode notice works the
 other way round: it is satisfied by that same *Power cycle* item.
+
+**Cropping** — **Off**, **8 lines**, **16 lines**, **20 lines** or **24 lines**
+removed from both the top and bottom of the Atari field. Off keeps all 240
+source rows; the others leave 224, 208, 200 and 192 rows, the last being the
+standard 24-row Atari picture. The setting is live. It always scales both axes
+together, preserving the source pixels' proportions, so the picture becomes
+wider rather than taller: the native Aspect ratio value reads 4:3 with Cropping
+Off, 10:7 with 8 lines, 20:13 with 16 lines, 8:5 with 20 lines and 5:3 with 24
+lines. The integer 2x, 3x and 4x modes show the full field and ignore Cropping.
+Cropping fills the height where spare width exists — at 720p and 1080p, and
+partly at 480p — but does not enlarge the active picture at 576p or 1024x768,
+where the 4:3 picture already uses the available width.
 
 **Sound** — On or off, volume in 5% steps, stereo (two POKEYs), and the output
 route: HDMI, the 3.5 mm audio jack, or both. Changing the output route takes
@@ -474,23 +486,27 @@ The compatibility code is the only release-level guard.
 `SYSTEM_DIR` is deliberately not on this screen: it is a file-only setting and is
 not used by the running storage setup.
 
-`Aspect ratio` is worth its own note. **`4:3`** is the picture as a
-television showed it: 336x240 fitted to the screen height, every pixel
-stretched a little unevenly to 4:3. **`2x`** and **`3x`** scale the original
-resolution by an integer instead -- 672x480 and 1008x720, every Atari pixel a
-square block of two or three -- so the picture is pixel-exact but smaller, and
-sits in a border. `4x` -- 1344x960 -- is offered only when the display
-can hold it, which in practice means 1080p. The integer modes are also cheaper to draw, which is what
-makes `3x` a good choice at 1080p on a slow board: it is 1008x720 whatever the
-output resolution is.
+`Aspect ratio` is worth its own note. The first option is the native picture and
+its value is the effective ratio: **`4:3`** with Cropping Off (the full 336x240
+field fitted as a television showed it), **`10:7`** with 8 lines cropped,
+**`20:13`** with 16, **`8:5`** with 20, or **`5:3`** with 24. It scales both axes
+together, so a cropped picture keeps the source pixels' proportions and widens
+instead of stretching.
+**`2x`** and **`3x`** scale the original resolution by an integer instead --
+672x480 and 1008x720, every Atari pixel a square block of two or three -- so
+the picture is pixel-exact but smaller, and sits in a border; they ignore
+Cropping. `4x` -- 1344x960 -- is offered only when the display can hold it,
+which in practice means 1080p. The integer modes are also cheaper to draw,
+which is what makes `3x` a good choice at 1080p on a slow board: it is 1008x720
+whatever the output resolution is.
 
 `Scanlines` draws each Atari line as a lit band and a darker one, the way a
-television's line structure looks. The pattern repeats once per Atari line, so at
-720p it is three rows lit and three dim, at 1080p five and five, and at `2x` two
-and two — not every second row, which at these magnifications reads as a fine
-comb. `Scanline factor` sets how dark the dim bands are: 85 %, 90 % or 95 % of
-full brightness, with 90 % the default. All three cost the same, so the choice is
-the look alone.
+television's line structure looks. The pattern repeats once per visible Atari
+line: without cropping it is three rows lit and three dim at 720p, five and five
+at 1080p, and at `2x` two and two — not every second row, which at these
+magnifications reads as a fine comb. `Scanline factor` sets how dark the dim
+bands are: 85 %, 90 % or 95 % of full brightness, with 90 % the default. All
+three cost the same, so the choice is the look alone.
 
 The effect is cheap now: at 1080p with `4:3` the fill is 7.4 ms with scanlines off
 and 7.8 ms with them on, so the effect costs under half a millisecond.  At `2x`
@@ -914,6 +930,7 @@ VOLUME=80
 STEREO=0
 AUDIO_OUTPUT=HDMI
 RESOLUTION=0
+CROPPING=0
 ASPECT=4:3
 KEYBOARD=0
 NUMPAD_CURSOR=1
@@ -946,7 +963,8 @@ SYSTEM_DIR=SD:/ATARI
 | `STEREO` | 0 or 1 — two POKEYs |
 | `AUDIO_OUTPUT` | `HDMI`, `JACK` or `BOTH` — the same setting as the menu's Sound → Output; it takes effect the next time the Pi is switched off and on |
 | `RESOLUTION` | 0 = 1280x720, 1 = 1920x1080, 2 = 1024x768, 3 = 720x480 (480p), 4 = 720x576 (576p) — the same setting as the menu's Screen → Resolution; it takes effect the next time the Pi is switched off and on. On a Pi 5 it is always 1 (1920x1080) |
-| `ASPECT` | `4:3`, `2X`, `3X` or `4X` -- the same setting as the menu's Screen -> Aspect ratio, applied at once; `4X` needs a display that can hold 1344x960, so in practice 1080p |
+| `CROPPING` | 0 = Off, 8, 16, 20 or 24 = remove that many rows from both the top and bottom; the same setting as Screen → Cropping, applied at once. Integer 2X/3X/4X modes ignore it |
+| `ASPECT` | `4:3`, `2X`, `3X` or `4X` -- the same setting as the menu's Screen -> Aspect ratio, applied at once. `4:3` is the native mode: 4:3 with Cropping Off, 10:7 with 8 lines, 20:13 with 16, 8:5 with 20, 5:3 with 24. `4X` needs a display that can hold 1344x960, so in practice 1080p |
 | `SCANLINES` | 0 or 1 — the scanline effect; the same setting as the menu's Screen → Scanlines, applied at once |
 | `SCANLINE_FACTOR` | 85, 90 or 95 — brightness of the dim bands in per cent; the same setting as Screen → Scanline factor, applied at once |
 | `KEYBOARD` | 0 = USB keyboard, 1 = ATARI keyboard through the Pico USB adapter; `usbkeys.cfg` applies only to mode 0 |

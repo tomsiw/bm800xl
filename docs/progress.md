@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 31 December 2026, at version **1.3.29** following `e6f73d3`.
+**Last updated:** 31 December 2026, at version **1.3.31** following `c54e43c`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.3** (`ATARI800_7_3_3`), which includes the
@@ -36,10 +36,13 @@ mode. The OSD uses generated 16x16, 24x24 or 32x32 Atari-character glyph
 families, with all layout dimensions scaled to match, and the panel is centred
 in the picture. Firmware 480p/576p framebuffers are too narrow for the 16x16
 panel, so they use generated 12x12 glyphs (or 8x8 when even that will not fit)
-and may draw the compact panel over the side borders. The transparent-background
-tint is fused into `FillScreen`; stable OSD backgrounds skip idle timed
-redraws. The runtime log carries the 30-second `stats` line with the frame
-budget, skip count when there was one, and OSD open/close.
+and may draw the compact panel over the side borders. The Screen menu's
+Cropping setting can remove 8, 16, 20 or 24 rows from each edge of the native
+picture. It keeps the source pixels' proportions by widening the picture to
+10:7, 20:13, 8:5 or 5:3, and the integer scales ignore it. The
+transparent-background tint is fused into `FillScreen`; stable OSD backgrounds
+skip idle timed redraws. The runtime log carries the 30-second `stats` line
+with the frame budget, skip count when there was one, and OSD open/close.
 See the record below for the older measurements and the corrections they need.
 
 ---
@@ -61,6 +64,7 @@ See the record below for the older measurements and the corrections they need.
 | 6502 Monitor | OSD console with mapped-memory examine/deposit, CPU registers, disassembly, eight breakpoints, single-step, direct PC control and 128-command history; `CRASH_ACTION=MONITOR` opens it at an illegal/CIM opcode or a diagnostic BRK; MAC/65-syntax source editor/assembler with plain-text includes, 256 KiB source-file load/save, a Ctrl+L source-file picker, selection/copy/cut/paste and F5 saving named modified sources. Build and host logic tests pass; first hardware walkthrough done, 1.3.6-1.3.28 changes awaiting confirmation |
 | Activity LED | lit while the machine runs, dark while a file is read or written, 1 Hz blink after a failure; replaces the SD driver's per-transfer blinking |
 | Pixel scaling | 4:3 aspect fit, or exact 2x/3x in a border, chosen in the menu and applied live; 2x costs under half the fill, 3x at 1080p costs what 720p 4:3 used to; 4x (1344x960) is offered only where it fits, i.e. 1080p |
+| Cropping | Off / 8 / 16 / 20 / 24 lines from both top and bottom, applied live; pixel proportions preserved by widening the native picture (4:3, 10:7, 20:13, 8:5 or 5:3); the 2x/3x/4x modes ignore it; OSD font choice is unchanged |
 | Scanlines | off/on and the 85/90/95 % factor, both applied live; the dim band repeats once per upscaled Atari line; at 1080p 4:3 the fill is 7.4 ms off and 7.8 ms on, so the effect is nearly free; also free at 2x and 720p |
 | Boot to first frame | ~6.6 s on Zero 2 W, ~7 s on Pi 400 |
 | USB gamepads | resolver, hot plug and both pad kinds **verified on hardware** — see section 8 |
@@ -678,6 +682,36 @@ current state:
   SD modes and compact OSD have not yet been tested on hardware. The current
   square-pixel 4:3 picture fit is unchanged; how the display interprets the
   480p/576p HDMI aspect signalling still needs to be confirmed on hardware.
+- **Version 1.3.30 native cropping**: the Screen menu now has a Cropping row
+  immediately after Resolution, with Off, 8, 16, 20 and 24 lines. It removes
+  the chosen number of rows from both the top and bottom of the native picture
+  and is live. To preserve the source pixels' proportions both axes scale
+  together, so the picture widens instead of stretching: the native aspect
+  becomes 10:7, 20:13, 8:5 or 5:3, and the Aspect ratio row displays that
+  effective ratio. The integer 2x/3x/4x modes keep the full 240 rows and
+  ignore Cropping. The setting is saved as CROPPING=0/8/16/20/24. The OSD font is
+  still selected from the uncropped picture, so Cropping does not resize the
+  menu. At 720p and 1080p the crop fills the height; at 480p it gains partly,
+  while 576p and 1024x768 are already width-limited and do not enlarge. The Pi
+  3 image builds at 1088.4 KiB with 154.5 KiB headroom; host tests pass. This
+  change has not been tested on hardware.
+- **Version 1.3.31 Cropping row-alignment fix**: at 1080p the 8-line and
+  16-line crops put the left edge of the picture at pixel 189 and 129
+  respectively. Their RGB565 rows therefore began only two-byte aligned, and
+  newlib's memcpy took its byte-at-a-time fallback after its fast-path
+  eight-byte alignment check failed. The 24-line crop began eight-byte aligned
+  but not sixteen-byte aligned; memcpy took its fast path, but every 16-byte
+  store straddled. This accounted for the non-monotonic 1080p results reported
+  on hardware: fill was 7.2 ms for Off, 30.5 ms for 8 lines, 32.9 ms for 16,
+  7.5 ms for 20 and 12.6 ms for 24. The stretched \"emulation\" figure was the
+  Atari800 core's audio-queue sleep inside Atari800_Frame(), charged to the
+  emulation timer by the existing accounting. The native picture's left edge is
+  now rounded to a multiple of eight pixels, making every framebuffer row
+  sixteen-byte aligned. This can move the picture by at most four pixels but
+  leaves its width, height and scale unchanged. At 720p the 8- and 16-line
+  crops were similarly misaligned, and the 480p 8-line crop too. The Pi 3 image
+  builds at 1088.4 KiB with 154.5 KiB headroom; host tests pass. Hardware
+  remeasurement is still needed.
 
 ---
 
@@ -778,7 +812,7 @@ failures. They are listed because they are invisible until they bite.
     said 816 KB while the kernel was 2.2 MB. `build.ps1` and `verify.ps1` now read
     `_end` from the ELF and refuse an image that does not fit; large buffers
     belong on the heap. The 1.2.7 kernel64 image left about 282 KiB of static
-    headroom and the 1.3.29 image leaves about 157 KiB — not a lot, so check
+    headroom and the 1.3.31 image leaves about 155 KiB — not a lot, so check
     before adding another buffer.
 
 15. **The Atari character set is indexed by internal codes, not ASCII, and its
