@@ -8,13 +8,14 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 30 December 2026, at version **1.3.22** following `4c04959`.
+**Last updated:** 31 December 2026, at version **1.3.23** following `d1bd3c4`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
-The Atari800 core is **7.3.1** (`ATARI800_7_3_1`), which brings the POKEY
-timer-IRQ hang fix and the short-gap tape fix. The project title banner is
-unchanged; the package version string in `src/core/config.h` now identifies the
-7.3.1 core.
+The Atari800 core is **7.3.3** (`ATARI800_7_3_3`), which includes the
+7.3.2 zeropage-indirect pointer-wrap fix and the 7.3.3 XEGS 64 KB cartridge
+write fix, plus the turbo/VBL and state-file diagnostic fixes. The project
+title banner is unchanged; the package version string in `src/core/config.h`
+identifies the 7.3.3 core.
 
 The emulator runs on Pi Zero 2 W, Pi 3, Pi 4/400, Pi 5 and Pi 500. It has
 four disk drives over ATR/XFD (read/write) and ATX/VAPI (read-only), XEX loading from the Disk drives screen, CAR
@@ -54,7 +55,7 @@ See the record below for the older measurements and the corrections they need.
 | Keyboard | USB verified direct; `usbkeys.cfg` remapping verified; Pico ATARI-keyboard adapter; keyboard joystick mode; hub unsupported on Zero 2 W |
 | Snapshots | save, save-as-new, load and erase **verified on hardware** |
 | OSD menu | opens, navigates, applies settings; 16x16/24x24/32x32 Atari-character font variants selected by display size; scaled layout; warm reset, cold reset and power cycle; no flicker; stable backgrounds skip idle redraws |
-| 6502 Monitor | OSD console with mapped-memory examine/deposit, CPU registers, disassembly, eight breakpoints, single-step, direct PC control and 128-command history; `CRASH_ACTION=MONITOR` opens it at an illegal/CIM opcode or a diagnostic BRK; MAC/65-syntax source editor/assembler with plain-text includes and 256 KiB source-file load/save. Build and host logic tests pass; first hardware walkthrough done, 1.3.6-1.3.22 changes awaiting confirmation |
+| 6502 Monitor | OSD console with mapped-memory examine/deposit, CPU registers, disassembly, eight breakpoints, single-step, direct PC control and 128-command history; `CRASH_ACTION=MONITOR` opens it at an illegal/CIM opcode or a diagnostic BRK; MAC/65-syntax source editor/assembler with plain-text includes and 256 KiB source-file load/save. Build and host logic tests pass; first hardware walkthrough done, 1.3.6-1.3.23 changes awaiting confirmation |
 | Activity LED | lit while the machine runs, dark while a file is read or written, 1 Hz blink after a failure; replaces the SD driver's per-transfer blinking |
 | Pixel scaling | 4:3 aspect fit, or exact 2x/3x in a border, chosen in the menu and applied live; 2x costs under half the fill, 3x at 1080p costs what 720p 4:3 used to; 4x (1344x960) is offered only where it fits, i.e. 1080p |
 | Scanlines | off/on and the 85/90/95 % factor, both applied live; the dim band repeats once per upscaled Atari line; at 1080p 4:3 the fill is 7.4 ms off and 7.8 ms on, so the effect is nearly free; also free at 2x and 720p |
@@ -350,7 +351,8 @@ current state:
   1920x1080; Circle's Pi 5 firmware framebuffer cannot change the HDMI mode
   (`hdmi_group`/`hdmi_mode` and `video=` have no effect there). The
   `FORCE_RESOLUTION` experiment was removed; do not add it back for Pi 5.
-- **Atari800 core**: `573a9f0` moved the bundled core to 7.3.1.
+- **Atari800 core**: `573a9f0` moved the bundled core to 7.3.1; the current
+  tree uses 7.3.3 (see Version 1.3.23).
 - **OSD and performance**: `565ae21` shared the OSD chrome and added the
   viewport layout; `acda692` added resolution-selected 16x16, 24x24 and 32x32
   Atari-font variants with scaled layout, fused transparent-background tint
@@ -607,6 +609,15 @@ current state:
   no per-instruction check; the debugger's BSS grows from 76 to 84 bytes. Host
   tests cover the new gate and hold; the Pi 3 image builds cleanly at 1075.2 KiB
   with 167.7 KiB headroom.
+- **Version 1.3.23 Atari800 7.3.3**: the vendored core moved from 7.3.1 to
+  7.3.3. Upstream fixes now included are the `(zp,X)`/`(zp),Y` pointer
+  high-byte wrap at `$FF`, XEGS 64 KB cartridge banks 8-15 no longer being
+  writable at `$8000-$9FFF`, the turbo/VBL speed fix and clearer state-file
+  open diagnostics. No project API changes were needed; both patches apply
+  cleanly and the Monitor patch was regenerated for the new line offsets.
+  `external/SOURCES.txt` pins the 7.3.3 archive and hash, and
+  `src/core/config.h` identifies `7.3.3-baremetal`. The Pi 3 image builds
+  cleanly at 1075.2 KiB with 167.7 KiB headroom; the host tests pass.
 
 ---
 
@@ -676,7 +687,7 @@ failures. They are listed because they are invisible until they bite.
 
 12. **`libatari800` treats BRK as the end of the program, not as an instruction.**
     In a `LIBATARI800` build with `HAVE_SETJMP`, the core's 6502 longjmps out of
-    the frame on BRK unless `libatari800_continue_on_brk` is set (`cpu.c:904-908`),
+    the frame on BRK unless `libatari800_continue_on_brk` is set (`cpu.c:909-929`),
     and the jump happens *after* the opcode fetch: the return address is never
     pushed, the I flag is not set, and the vector at `$FFFE` is not taken. A
     program that installs a BRK handler — a debugger is the usual one — is
@@ -707,7 +718,7 @@ failures. They are listed because they are invisible until they bite.
     said 816 KB while the kernel was 2.2 MB. `build.ps1` and `verify.ps1` now read
     `_end` from the ELF and refuse an image that does not fit; large buffers
     belong on the heap. The 1.2.7 kernel64 image left about 282 KiB of static
-    headroom and the 1.3.22 image leaves about 168 KiB — not a lot, so check
+    headroom and the 1.3.23 image leaves about 168 KiB — not a lot, so check
     before adding another buffer.
 
 15. **The Atari character set is indexed by internal codes, not ASCII, and its
@@ -873,7 +884,7 @@ failures. They are listed because they are invisible until they bite.
   `video=` in `cmdline.txt` have no effect. A 720p or 1024x768 buffer is
   therefore shown in the top-left of the native 1080p scanout. The emulator
   fixes the Pi 5 setting at 1920x1080 and the Resolution row does not cycle.
-- **Ultimate 1MB and VBXE are not emulated.** The bundled Atari800 7.3.1
+- **Ultimate 1MB and VBXE are not emulated.** The bundled Atari800 7.3.3
   supports generic 576/1088 KB XE memory banking, now exposed here, but it has
   no U1MB registers, flash slots, PBI BIOS or RTC, and no VBXE
   graphics/blitter implementation. The Atari800MacX fork's U1MB code and the

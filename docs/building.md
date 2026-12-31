@@ -122,11 +122,11 @@ under the makefile's target name.
 The release version is one line in `src/version.h`:
 
 ```cpp
-#define ATARI_VERSION		"1.3.22"
+#define ATARI_VERSION		"1.3.23"
 ```
 
-It appears in the main OSD header as `BM800XL v1.3.22` for Atari XL or
-`BM130XE v1.3.22` for Atari XE, and as `BM800XL v1.3.22` in the first line of
+It appears in the main OSD header as `BM800XL v1.3.23` for Atari XL or
+`BM130XE v1.3.23` for Atari XE, and as `BM800XL v1.3.23` in the first line of
 the boot log (written before settings are loaded). Increment `ATARI_VERSION`
 for every new kernel image produced, so an updated image is identifiable. The
 OSD adds the `v`. The separate updater compatibility code in
@@ -272,8 +272,8 @@ so, in full:
 ```
 circle https://codeload.github.com/rsta2/circle/tar.gz/refs/heads/master \
        circle-master 569e5bf8...8723 patches/circle-8bitdo-xbox.patch
-atari800 https://codeload.github.com/atari800/atari800/tar.gz/refs/tags/ATARI800_7_3_1 \
-       atari800-ATARI800_7_3_1 23a7884a...104c1a3 \
+atari800 https://codeload.github.com/atari800/atari800/tar.gz/refs/tags/ATARI800_7_3_3 \
+       atari800-ATARI800_7_3_3 0ad0bff6...8e5a213 \
        patches/atari800-statesav-size.patch,patches/atari800-monitor-core.patch
 ```
 

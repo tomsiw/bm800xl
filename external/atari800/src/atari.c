@@ -1051,15 +1051,22 @@ int Atari800_Initialise(int *argc, char *argv[])
 #endif
 	
 	/* Load Atari executable, if any */
-	if (run_direct != NULL)
-		BINLOAD_Loader(run_direct);
+	if (run_direct != NULL && !BINLOAD_Loader(run_direct)) {
+		Log_print("Error loading \"%s\"", run_direct);
+		Atari800_ErrExit();
+		return FALSE;
+	}
 
 #ifndef BASIC
 	/* Load state file */
 	if (state_file != NULL) {
-		if (StateSav_ReadAtariState(state_file, "rb"))
-			/* Don't press Start nor Option */
-			GTIA_consol_override = 0;
+		if (!StateSav_ReadAtariState(state_file, "rb")) {
+			Log_print("Error loading state file \"%s\"", state_file);
+			Atari800_ErrExit();
+			return FALSE;
+		}
+		/* Don't press Start nor Option */
+		GTIA_consol_override = 0;
 	}
 #endif
 
@@ -1582,8 +1589,19 @@ void Atari800_Frame(void)
 			else
 				Atari800_display_screen = FALSE;
 		}
-		else
+		else {
+			if (Atari800_turbo && Atari800_turbo_speed > 100) {
+				/* Draw frames at the normal rate, otherwise waiting for
+				   the vertical sync would slow the emulation down. */
+				static int draw_counter = 0;
+				draw_counter += 100;
+				if (draw_counter >= Atari800_turbo_speed)
+					draw_counter %= Atari800_turbo_speed;
+				else
+					Atari800_display_screen = FALSE;
+			}
 			Atari800_Sync();
+		}
 #endif /* BENCHMARK */
 #endif /* LIBATARI800 */
 }

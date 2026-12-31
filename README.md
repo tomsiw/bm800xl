@@ -402,10 +402,10 @@ This matters, so it is stated plainly rather than buried.
 The Monitor's assembler/disassembler has been exercised by a host-side test
 harness, and its debugger state transitions have been host-tested. The OSD
 walkthrough has been exercised on hardware; the 1.3.6 layout, command and editor
-fixes from that pass plus the 1.3.7-1.3.22 debugger, logging, help, command
+fixes from that pass plus the 1.3.7-1.3.23 debugger, logging, help, command
 parsing, listing, deposit, history, assembler-error, machine-label and
-Windows-key, meta-action, source-file and crash-Monitor changes await a second
-confirmation.
+Windows-key, meta-action, source-file, crash-Monitor and Atari800 7.3.3
+changes await a second confirmation.
 
 **Verified on hardware (Raspberry Pi 400, 720p, HDMI):**
 

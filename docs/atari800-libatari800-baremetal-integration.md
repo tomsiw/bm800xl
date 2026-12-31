@@ -1,7 +1,8 @@
 # Atari800 core → bare-metal ARM (Raspberry Pi) integration report
 
-**Source tree:** `external/atari800` (atari800/atari800 tag `ATARI800_7_3_1`, `AC_INIT(Atari800, 7.3.1)` — `configure.ac:24`)
-**Method:** static read of the sources with `read`/`grep`/`glob`. This analysis concerns the save-state patch to `src/libatari800/libatari800.h`; the separate Monitor debug-CPU patch does not affect it. The analysis below is against the 7.3.1 tree. Nothing was compiled for this analysis. All "computed" numbers below are derived from the code with the cited expressions; they are marked *(computed, not run)*.
+**Source tree analysed:** `external/atari800` at the time of this report was tag `ATARI800_7_3_1`, `AC_INIT(Atari800, 7.3.1)` — `configure.ac:24`.
+**Current vendored core:** Atari800 **7.3.3** (see [Atari800 integration](atari800-integration.md)). The 7.3.2/7.3.3 changes do not alter the platform contract or the save-state findings, but the line numbers cited in this report remain those of the 7.3.1 tree.
+**Method:** static read of the sources with `read`/`grep`/`glob`. This analysis concerns the save-state patch to `src/libatari800/libatari800.h`; the separate Monitor debug-CPU patch does not affect it. Nothing was compiled for this analysis. All "computed" numbers below are derived from the code with the cited expressions; they are marked *(computed, not run)*.
 **Target configuration assumed throughout:** the upstream `--target=libatari800` build semantics (`configure.ac:488-491`, `configure.ac:831-835`, `configure.ac:1017-1024`), i.e. `LIBATARI800` defined, `SOUND` defined, `SOUND_CALLBACK` **not** defined, no `GUI_SDL`/`BASIC`/`USE_CURSES`.
 
 ---
@@ -148,13 +149,13 @@ and NOT: SOUND_CALLBACK (configure.ac:1020), NEW_CYCLE_EXACT (see below), CRASH_
 #define CONFIG_H
 
 /* --- package identity (atari.h:12 uses PACKAGE_VERSION) --- */
-#define PACKAGE_VERSION "7.3.1"
-#define PACKAGE_STRING  "Atari800 7.3.1"
+#define PACKAGE_VERSION "7.3.3"
+#define PACKAGE_STRING  "Atari800 7.3.3"
 #define PACKAGE_NAME    "Atari800"
 #define PACKAGE_BUGREPORT "pstehlik@sophics.cz"
 #define PACKAGE_TARNAME "atari800"
 #define PACKAGE         "atari800"
-#define VERSION         "7.3.1"
+#define VERSION         "7.3.3"
 
 /* --- target --- */
 #define LIBATARI800 1

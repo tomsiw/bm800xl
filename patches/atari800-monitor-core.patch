@@ -1,8 +1,8 @@
 diff --git a/src/cpu.c b/src/cpu.c
-index 5061a86..5d03789 100644
+index 6c77943..d391488 100644
 --- a/src/cpu.c
 +++ b/src/cpu.c
-@@ -453,6 +453,13 @@ static const int cycles[256] =
+@@ -448,6 +448,13 @@ static const int cycles[256] =
  	2, 5, 2, 8, 4, 4, 6, 6, 2, 4, 2, 7, 4, 4, 7, 7		/* Fx */
  };
  
@@ -16,7 +16,7 @@ index 5061a86..5d03789 100644
  /* 6502 emulation routine */
  #ifndef NO_GOTO
  __extension__ /* suppress -ansi -pedantic warnings */
-@@ -904,8 +911,26 @@ void CPU_GO(int limit)
+@@ -899,8 +906,26 @@ void CPU_GO(int limit)
  	OPCODE(00)				/* BRK */
  #ifdef LIBATARI800
  #ifdef HAVE_SETJMP
@@ -44,7 +44,7 @@ index 5061a86..5d03789 100644
  #endif /* HAVE_SETJMP */
  #else /* LIBATARI800 */
  #ifdef MONITOR_BREAK
-@@ -2351,6 +2376,23 @@ void CPU_GO(int limit)
+@@ -2346,6 +2371,23 @@ void CPU_GO(int limit)
  		UI_crash_code = insn;
  		UI_Run();
  #else
@@ -68,7 +68,7 @@ index 5061a86..5d03789 100644
  		CPU_cim_encountered = TRUE;
  #ifdef LIBATARI800
  #ifdef HAVE_SETJMP
-@@ -2487,6 +2529,16 @@ void CPU_GO(int limit)
+@@ -2482,6 +2524,16 @@ void CPU_GO(int limit)
  	UPDATE_GLOBAL_REGS;
  }
  

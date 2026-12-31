@@ -3,8 +3,15 @@
 How the Atari800 emulation core is configured and driven by this project, and the
 exact changes made to the upstream sources.
 
-**Revision used:** Atari800 **7.3.1** (`ATARI800_7_3_1`), pinned in
+**Revision used:** Atari800 **7.3.3** (`ATARI800_7_3_3`), pinned in
 `external/SOURCES.txt`.
+
+The migration from 7.3.1 to 7.3.3 left this integration surface unchanged. The
+upstream changes are core fixes: the `(zp,X)`/`(zp),Y` pointer high-byte wrap,
+XEGS 64 KB cartridge write protection, the turbo/VBL speed fix, clearer
+state-file open diagnostics, and SDL-only display fixes. The local patches
+needed no functional changes; the Monitor patch was regenerated for the new
+line offsets.
 
 **Changes to upstream:** two. `src/libatari800/libatari800.h` makes the
 save-state buffer size overridable, and `src/cpu.c` plus the new

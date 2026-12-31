@@ -1,3 +1,49 @@
+Version 7.3.3 (2026/12/31) — fixed NTSC filter, turbo speed and rotated display
+===============================================================================
+
+ Core:
+ -----
+  * Fixed the turbo speed multiplier with vertical synchronization: the
+    emulation was limited to the refresh rate of the display (#301)
+  * The XEGS 64 KB cartridge (banks 8-15, type 67) is no longer writable
+    at $8000-$9FFF (reported by Avery Lee, #311)
+
+ SDL:
+ ----
+  * Fixed the NTSC filter and the 80-column modes with hardware
+    acceleration in SDL2: only the left part of the picture was shown,
+    stretched (#302)
+  * Fixed the picture being too small with hardware acceleration in SDL2
+    when the window is smaller than the picture
+  * Fixed the rotated display (-rotate90): garbled in SDL2 and cut off in
+    SDL1 without hardware acceleration, distorted with it
+
+
+Version 7.3.2 (2026/12/30) — fixed dark vertical lines and CPU emulation
+========================================================================
+
+ Core:
+ -----
+  * Fixed the (zp,X) and (zp),Y addressing modes with the pointer at $FF:
+    its high byte is read from $00, not from $0100 (by İzzet Emre Demir,
+    #307). The assembler CPU core for Falcon still behaves the old way
+  * The emulator exits with an error when the file given with -run or
+    -state cannot be loaded (#308, #309)
+  * Logs the reason why a state file could not be opened
+
+ SDL:
+ ----
+  * Fixed dark vertical lines in the picture at some window sizes with
+    hardware acceleration and CRT beam shape, both enabled by default
+    in SDL2 builds (reported by Avery Lee, the author of Altirra, #310)
+  * Fixed building without sound (--with-sound=no)
+
+ Build/CI:
+ ---------
+  * Windows: the installer is built with NSIS from the UCRT64 packages
+    of MSYS2, as it is no longer available for MINGW64
+
+
 Version 7.3.1 (2026/12/13) — fixed Windows package
 ==================================================
 
@@ -39,11 +85,14 @@ Version 7.3.0 (2026/12/12) — command line recording and important bug fixes
   * START, SELECT and OPTION keys stay pressed for as long as they are
     held, not just for a single frame; regression in 7.2.0 (#300)
   * -grabmouse and LAlt+M work in SDL2 builds, too (#298)
-  * Fixed window resizing in SDL2 builds
+  * Fixed window resizing in SDL2 builds (by Sebastian Igielski, #287,
+    #303)
   * The vertical synchronization setting is respected in SDL2 builds,
     it used to be always enabled in the software video mode
+    (by Sebastian Igielski, #286)
   * Fixed colours after switching from OpenGL to software video mode
     and OpenGL setup when the window gets re-created
+    (by Sebastian Igielski, #288, #289)
 
  Falcon/FireBee:
  ---------------
