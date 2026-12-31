@@ -359,6 +359,37 @@ unsigned s_nCompactGlyphCapacity = 0;
 TFont s_CompactFont;
 
 /*
+ * Sampling patterns for the 12x12 variant.
+ *
+ * 12 is 1.5 times the 8x8 source, so four source pixels must be doubled.
+ * The original integer mapping doubled source columns 0, 2, 4 and 6, which
+ * made otherwise symmetric glyphs lean to one side.  This mapping doubles
+ * source pixels 0, 2, 5 and 7 -- the mirrored pairs (0,7) and (2,5) -- so it
+ * is symmetric about the centre.  The 16-pixel arrow rows use an evenly spaced
+ * symmetric twelve-position selection.
+ */
+const u8 s_TwelveHorizontalMap[12] =
+{
+	0, 0, 1, 2, 2, 3, 4, 5, 5, 6, 7, 7
+};
+
+/*
+ * Vertically, the glyphs are not symmetric: lowercase shapes sit between the
+ * ascender and descender rows.  Doubling the inner rows 1, 2, 5 and 6 instead
+ * of the outer blank rows 0 and 7 gives the x-height letters balanced top and
+ * bottom strokes.  This map is also symmetric about the cell's centre.
+ */
+const u8 s_TwelveVerticalMap[12] =
+{
+	0, 1, 1, 2, 2, 3, 4, 5, 5, 6, 6, 7
+};
+
+const u8 s_TwelveArrowMap[12] =
+{
+	0, 1, 3, 4, 5, 7, 8, 10, 11, 12, 14, 15
+};
+
+/*
  * Recover the original 8x8 row from the stored 16x16 row.  Apart from the two
  * arrow glyphs, the 16x16 data is an exact 2x pixel expansion: every other row
  * and the most significant bit of every two-bit group are the source bits.
@@ -487,12 +518,16 @@ boolean GenerateCompactGlyphs (unsigned nSize)
 
 			if (nGlyph < 2)		// 0x1E and 0x1F: smooth 16x16 arrows
 			{
-				unsigned nSourceY = nY * 16 / nHeight;
+				unsigned nSourceY = nSize == 12
+						  ? s_TwelveArrowMap[nY]
+						  : nY * 2;
 				u16 nSourceLine = s_Glyphs[nGlyph * 16 + nSourceY];
 
 				for (unsigned nX = 0; nX < nWidth; nX++)
 				{
-					unsigned nSourceX = nX * 16 / nWidth;
+					unsigned nSourceX = nSize == 12
+							  ? s_TwelveArrowMap[nX]
+							  : nX * 2;
 					if (nSourceLine & (1 << (15 - nSourceX)))
 					{
 						nLine |= 1u << (nWidth - 1 - nX);
@@ -501,12 +536,14 @@ boolean GenerateCompactGlyphs (unsigned nSize)
 			}
 			else
 			{
-				u8 nSourceLine =
-					SourceGlyphRow (nGlyph, nY * 8 / nHeight);
+				unsigned nSourceY = nSize == 12
+						  ? s_TwelveVerticalMap[nY] : nY;
+				u8 nSourceLine = SourceGlyphRow (nGlyph, nSourceY);
 
 				for (unsigned nX = 0; nX < nWidth; nX++)
 				{
-					unsigned nSourceX = nX * 8 / nWidth;
+					unsigned nSourceX = nSize == 12
+							  ? s_TwelveHorizontalMap[nX] : nX;
 					if (nSourceLine & (1 << (7 - nSourceX)))
 					{
 						nLine |= 1u << (nWidth - 1 - nX);

@@ -410,12 +410,12 @@ This matters, so it is stated plainly rather than buried.
 The Monitor's assembler/disassembler has been exercised by a host-side test
 harness, and its debugger state transitions have been host-tested. The OSD
 walkthrough has been exercised on hardware; the 1.3.6 layout, command and editor
-fixes from that pass plus the 1.3.7-1.3.31 debugger, logging, help, command
+fixes from that pass plus the 1.3.7-1.4.1 debugger, logging, help, command
 parsing, listing, deposit, history, assembler-error, machine-label and
 Windows-key, meta-action, source-file, source-picker, editor-cursor,
 editor-clipboard, F5 auto-save and routing fixes, crash-Monitor and Atari800
-7.3.3 changes, the 480p/576p modes, compact OSD, Cropping and the crop row
-alignment fix await a second confirmation.
+7.3.3 changes, the 480p/576p modes, compact OSD, Cropping, the crop row
+alignment fix and the 12x12 glyph sampling changes await a second confirmation.
 
 **Verified on hardware (Raspberry Pi 400, 720p, HDMI):**
 

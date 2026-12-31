@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 31 December 2026, at version **1.3.31** following `c54e43c`.
+**Last updated:** 31 December 2026, at version **1.4.1** following `7c603d8`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.3** (`ATARI800_7_3_3`), which includes the
@@ -712,6 +712,34 @@ current state:
   crops were similarly misaligned, and the 480p 8-line crop too. The Pi 3 image
   builds at 1088.4 KiB with 154.5 KiB headroom; host tests pass. Hardware
   remeasurement is still needed.
+- **Version 1.3.32 symmetric 12x12 font sampling**: the 12x12 compact font is
+  generated from the 8x8 source because 12 is the only non-integer (1.5x)
+  scale. The old division doubled source columns and rows 0, 2, 4 and 6, which
+  made symmetric glyphs lean to one side and gave uneven strokes. The new
+  symmetric map, used on both axes, is 0 0 1 2 2 3 4 5 5 6 7 7. The smooth
+  16x16 arrow glyphs use the evenly spaced symmetric 16-to-12 selection
+  0 1 3 4 5 7 8 10 11 12 14 15. A host test confirms that H, O, X and the
+  up-arrow are mirror-symmetric in the generated 12x12 data. The Pi 3 image
+  builds at 1088.4 KiB with 154.4 KiB headroom; host tests pass. The visual
+  result still needs hardware confirmation.
+- **Version 1.3.33 improved vertical 12x12 sampling**: the horizontal map
+  remains 0 0 1 2 2 3 4 5 5 6 7 7. On the vertical axis the earlier map
+  doubled the outer rows 0 and 7, which gave lowercase shapes such as o and e
+  a thicker top than bottom and left the glyphs compressed inside the cell.
+  The vertical map is now 0 1 1 2 2 3 4 5 5 6 6 7: the inner rows 1, 2, 5 and 6
+  are doubled and the outer rows stay single. It still reflects about the
+  centre but balances the x-height strokes and uses more of the 12-pixel
+  height. The smooth 16x16 arrow mapping is unchanged. The Pi 3 image builds
+  at 1088.4 KiB with 154.4 KiB headroom; the font symmetry test and host tests
+  pass. The visual result still needs hardware confirmation.
+- **Version 1.4.1 12x12 OSD font mapping**: the compact 12x12 font work is
+  released with the horizontal map 0 0 1 2 2 3 4 5 5 6 7 7 and the vertical
+  map 0 1 1 2 2 3 4 5 5 6 6 7. The horizontal map keeps symmetric glyphs
+  symmetric; the vertical map doubles the inner rows to balance lowercase
+  strokes. The smooth 16x16 arrow glyphs keep the symmetric 16-to-12 mapping
+  0 1 3 4 5 7 8 10 11 12 14 15. The font symmetry test and host tests pass;
+  the hardware visual result is still awaited. The three platform profiles
+  are rebuilt after this release commit.
 
 ---
 
@@ -812,7 +840,7 @@ failures. They are listed because they are invisible until they bite.
     said 816 KB while the kernel was 2.2 MB. `build.ps1` and `verify.ps1` now read
     `_end` from the ELF and refuse an image that does not fit; large buffers
     belong on the heap. The 1.2.7 kernel64 image left about 282 KiB of static
-    headroom and the 1.3.31 image leaves about 155 KiB — not a lot, so check
+    headroom and the 1.4.1 image leaves about 154 KiB — not a lot, so check
     before adding another buffer.
 
 15. **The Atari character set is indexed by internal codes, not ASCII, and its
