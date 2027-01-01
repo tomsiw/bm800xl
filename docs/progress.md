@@ -8,7 +8,7 @@ This document records where the project stands, what has been established by
 measurement rather than assumption, and what to do next. It is written to be read
 cold, without the history that produced it.
 
-**Last updated:** 31 December 2026, at version **1.4.1** following `7c603d8`.
+**Last updated:** 1 January 2027, at version **1.4.2** following `b485420`.
 The tree also records the 1.1.9 fill-path cleanup and the 1.1.10 RAM
 profiles described below.
 The Atari800 core is **7.3.3** (`ATARI800_7_3_3`), which includes the
@@ -740,6 +740,26 @@ current state:
   0 1 3 4 5 7 8 10 11 12 14 15. The font symmetry test and host tests pass;
   the hardware visual result is still awaited. The three platform profiles
   are rebuilt after this release commit.
+- **Version 1.4.2 keyboard click fix**: BASIC key clicks were inaudible while
+  game sound was loud and clear. GTIA, not POKEY, produces the key click: the
+  XL/XE OS writes the GTIA CONSOL register at $D01F, and the core routes that
+  write to the sound mixer. The routing was already compiled in and linked;
+  the fault was that src/core/config.h omitted NONLINEAR_MIXING. Upstream's
+  default and this project's own recommended core configuration both enable
+  it. Without it mzpokeysnd uses its linear fallback, which doubles each
+  POKEY channel level but leaves the GTIA speaker level at 8. A host harness
+  driving the real mixer measured a one-pulse click at 1189 counts
+  peak-to-peak with the old config and 5822 with nonlinear mixing, a factor
+  of about 4.9 (+13.8 dB); the mixer's 120-unit maximum is unchanged. The
+  setting is restored here; the same harness reports the 5822-count click.
+  The nonlinear path stores its mixer change queue as doubles rather than
+  bytes, so .bss grows somewhat: headroom is now about 137.8 KiB for
+  kernel64, 119.0 KiB for kernel64-pi4 and 102.6 KiB for kernel64-pi5, still
+  within Circle's 2 MiB region. Makefile.core now also depends on
+  src/core/config.h, so a configuration change can no longer leave stale
+  core objects behind. All three profiles rebuild warning-free and verify
+  (1087.0, 1102.9 and 1114.6 KiB); the click still needs hardware
+  confirmation.
 
 ---
 
@@ -840,7 +860,7 @@ failures. They are listed because they are invisible until they bite.
     said 816 KB while the kernel was 2.2 MB. `build.ps1` and `verify.ps1` now read
     `_end` from the ELF and refuse an image that does not fit; large buffers
     belong on the heap. The 1.2.7 kernel64 image left about 282 KiB of static
-    headroom and the 1.4.1 image leaves about 154 KiB — not a lot, so check
+    headroom and the 1.4.2 image leaves about 138 KiB — less than before, so check
     before adding another buffer.
 
 15. **The Atari character set is indexed by internal codes, not ASCII, and its

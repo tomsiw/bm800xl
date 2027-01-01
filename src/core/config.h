@@ -240,6 +240,15 @@
  * ========================================================================== */
 
 #define SOUND 1
+/*
+ * Nonlinear mixing is upstream's default for the new POKEY engine and is in
+ * the recommended configuration in docs/atari800-libatari800-baremetal-
+ * integration.md.  Without it the new engine runs in its linear fallback,
+ * which doubles the POKEY channel levels but not the GTIA speaker level:
+ * the BASIC key click measured about 4.9x quieter, enough to disappear
+ * under game audio.  The mixer's maximum output is unchanged either way.
+ */
+#define NONLINEAR_MIXING 1
 #define STEREO 1
 #define STEREO_SOUND 1
 #define INTERPOLATE_SOUND 1

@@ -210,6 +210,10 @@ all: $(LIBDIR)/libatari800.a
 # STATESAV_MAX_SIZE changes; otherwise the state writer and its caller can
 # disagree about the snapshot capacity.
 $(OBJS): Makefile.core
+# The hand-written config.h decides which code paths are compiled in at all.
+# Without this dependency a change such as enabling NONLINEAR_MIXING left every
+# existing object in place and the rebuilt image silently kept the old mixer.
+$(OBJS): $(CURDIR)/src/core/config.h
 $(OBJDIR)/cpu.o: $(SRC)/cpu_go_debug.inc
 
 # Rules for the plain core sources (they live directly in $(SRC)).
